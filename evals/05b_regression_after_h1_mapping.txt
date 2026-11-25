@@ -1,0 +1,2 @@
+asimov 1.0 m/s: 14.6s, 6/10 fell (before change: asimov 14.6s 6/10, g1 11.7s 7/10)
+g1 1.0 m/s: 11.7s, 7/10 fell (before change: asimov 14.6s 6/10, g1 11.7s 7/10)

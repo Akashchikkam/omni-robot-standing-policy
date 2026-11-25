@@ -1,0 +1,262 @@
+# Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
+
+Session: 2026-11-25 → 2026-11-26, Apple M1 MacBook Air (8 GB, CPU only).
+Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
+
+---
+
+## 1. TL;DR — where we are
+
+* A single PPO policy (one network, **no body ID input**) keeps **Asimov 1, Unitree G1 and Unitree H1**
+  standing for the full 20 s with no pushes and recovers from moderate pushes (~0.6 m/s) on all three.
+* **Best all-rounder:** `runs/mixed3_v3_backup` (also `runs/mixed3_v3`).
+* **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
+* **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
+* **Latest:** `runs/mixed3_v4` — a compromise (H1 better than v3, G1/Asimov worse than v3).
+* **Main open problem:** hard pushes (≥1.0 m/s) on all three at once. Without a body ID the policy
+  trades off between bodies — whichever body gets more training improves and the others slip.
+
+Total training: **44M environment steps** across 11 runs, ≈ **4.0 hours** of training time.
+
+---
+
+## 2. Lineage (every checkpoint and what it was trained on)
+
+Each run starts from the previous run's final weights **and** its observation-normalization stats.
+`*_backup` folders are read-only copies (`chmod a-w`) made before the next run started from them.
+
+```
+stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
+ (Asimov)    (Asimov)    (Asimov)            │
+                                             ▼
+                                          g1_v1 ─► mixed_v1 ══► [mixed_v1_backup]
+                                          (G1)    (Asimov+G1)          │
+                                                                       ▼
+                                                                     h1_v1 ══► [h1_v1_backup]
+                                                                     (H1)             │
+                                                                                      ▼
+            mixed3_v1 ══► [mixed3_v1_backup] ─► mixed3_v2 ══► [mixed3_v2_backup] ─► mixed3_v3 ══► [mixed3_v3_backup]
+           (A+G1+H1)                            (A+G1+H1)                          (A+G1+H1, randomized)     │
+                                                                                                              ▼
+                                                                         h1_v2 ══► [h1_v2_backup] ─► mixed3_v4
+                                                                     (H1, randomized)                (3×H1,2×G1,1×A, randomized)
+```
+
+| # | Run | Started from | Bodies (6 parallel envs) | Task | Pushes (ramp, prob/step) | Body randomization | Steps | Train time |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `stand_v1` | scratch | 6× Asimov | stand | 0.6 fixed, 0.01 | – | 3.0M | 43.6 min* |
+| 2 | `stand_v2` | stand_v1 | 6× Asimov | stand | 0.6→1.4, 0.015 | – | 2.0M | 8.9 min |
+| 3 | `stand_v3` | stand_v2 | 6× Asimov | recover (stepping) | 1.0→1.6, 0.01 | – | 4.0M | 19.8 min |
+| 4 | `g1_v1` | stand_v3_asimov_backup | 6× G1 | recover | 0.3→0.8, 0.01 | – | 3.0M | 17.1 min |
+| 5 | `mixed_v1` | g1_v1 | 3× Asimov, 3× G1 | recover | 0.6→1.4, 0.01 | – | 4.0M | 20.1 min |
+| 6 | `h1_v1` | mixed_v1_backup | 6× H1 | recover | 0.3→0.8, 0.01 | – | 3.0M | 10.5 min |
+| 7 | `mixed3_v1` | h1_v1_backup | 2× each | recover | 0.4→1.2, 0.01 | – | 5.0M | 28.0 min |
+| 8 | `mixed3_v2` | mixed3_v1_backup | 2× each | recover | 0.8→1.2, 0.01 | – | 5.0M | 26.3 min |
+| 9 | `mixed3_v3` | mixed3_v2_backup | 2× each | recover | 0.6→1.2, 0.01 | **yes** | 6.0M | 28.6 min |
+| 10 | `h1_v2` | mixed3_v3_backup | 6× H1 | recover | 0.6→1.2, 0.01 | yes | 4.0M | 12.4 min |
+| 11 | `mixed3_v4` | h1_v2_backup | 3× H1, 2× G1, 1× Asimov | recover | 0.4→1.2, 0.01 | yes | 5.0M | 21.8 min |
+
+\* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
+
+Push ramp: speed rises linearly from start→end over the first 70% of the run, then holds.
+`stand_v1`/`stand_v2` predate `config.json`; they use task `stand`, action limit 1.0.
+All later runs: task `recover`, action limit 2.0.
+
+---
+
+## 3. Robot models
+
+| | Asimov 1 (25-DOF) | Unitree G1 (29-DOF + hands) | Unitree H1 |
+|---|---|---|---|
+| Source | `../asimov-1/sim-model/asimov_1_25dof/xml/asimov_1_25dof.xml` (menloresearch/asimov-1) | `../Robot Policy Lab/Robot_Assets/unitree_lerobot/unitree_lerobot/eval_robot/assets/g1/g1_body29_hand14.xml` (Apache-2.0) | `../unitree_mujoco/unitree_robots/h1/scene.xml` (unitreerobotics/unitree_mujoco, BSD-3) |
+| Mass | 35.6 kg | 34.4 kg | 51.6 kg |
+| Stand pelvis height | 0.621 m | 0.780 m | 1.029 m |
+| Leg joints | 6 + 6 | 6 + 6 | **5 + 5 (no ankle roll)** |
+| Waist joint (policy) | `waist_yaw_joint` | `waist_yaw_joint` | `torso_joint` |
+| Foot contact | 4 spheres/foot (upstream) | 4 spheres/foot (upstream, we named them) | sole mesh 30 cm × **3 cm**; we added 4 spheres, mesh made visual-only |
+| Leg torque limits | 17–45 Nm | 50–139 Nm | hips 200, knee 300, **ankle 40 Nm** |
+| Actuators total | 25 | 43 | 19 |
+
+All upstream files are **unmodified**; scenes are built in memory with `MjSpec`
+(`scene.py` for Asimov, `robots.py` for G1/H1) which:
+* removes any existing motors and adds **PD position actuators** on every hinge joint
+  (force-limited to the model's torque limits),
+* names the foot contact spheres `{left,right}_foot{1..4}_collision`,
+* sets physics to Asimov's options (dt 0.005, implicitfast, elliptic cone, impratio 10),
+* adds a `stand` keyframe from the **same canonical stand pose** on every robot
+  (hip pitch −0.2, knee +0.4, ankle pitch −0.2 rad in Asimov's convention), feet placed exactly on the floor.
+
+### PD gains (kp, kd)
+
+| Joint group | Asimov | G1 | H1 |
+|---|---|---|---|
+| hip pitch / roll | 150, 5 | 100, 2.5 | 150, 3 |
+| hip yaw | 80, 3 | 100, 2.5 | 150, 3 |
+| knee | 200, 6 | 150, 4 | 200, 4 |
+| ankle pitch | 100, 4 | 40, 2 | 40, 2 |
+| ankle roll | 50, 2 | 40, 2 | – |
+| waist | 80, 3 | 200, 5 | 300, 6 (torso) |
+| arms / neck / hands | 10–40 | 2–40 | 100 |
+
+Asimov gains are my choice (upstream ships no actuators) — **not** Asimov's real motor settings.
+G1/H1 gains are close to Unitree's published RL defaults.
+
+### Canonical joint mapping (`robots.py`)
+
+The policy always sees/commands 13 joints in **Asimov's** convention. Per robot, each joint gets a
+raw name and a sign (axis direction compared in world frame at the zero pose):
+
+| Canonical joint | G1 sign | H1 joint (sign) |
+|---|---|---|
+| left/right hip_pitch | +1 / −1 | same name (+1 / −1) |
+| left/right hip_roll | +1 / +1 | same name (+1 / +1) |
+| left/right hip_yaw | −1 / −1 | same name (−1 / −1) |
+| left/right knee | +1 / −1 | same name (+1 / −1) |
+| left/right ankle_pitch | +1 / −1 | `left/right_ankle_joint` (+1 / −1) |
+| left/right ankle_roll | −1 / −1 | **none** — output ignored, observation = 0 |
+| waist_yaw | +1 | `torso_joint` (+1) |
+
+Verified kinematically: +0.2 rad on each canonical joint moves the foot the same direction on all three robots.
+Asimov/G1 results were bit-identical before and after adding the mapping code (regression check `evals/05b_*`).
+
+---
+
+## 4. Environment, policy and reward
+
+**Env:** `stand_env.py` (`AsimovStandEnv`, Gymnasium). 50 Hz policy, 200 Hz physics (4 substeps), 20 s episodes.
+
+**Observation (49):** projected gravity in pelvis frame (3), pelvis angular vel ×0.25 (3), pelvis linear vel (3),
+pelvis height − stand height (1), 13 joint offsets from stand pose (canonical, masked), 13 joint velocities ×0.05, last action (13).
+**No body ID / body descriptor.**
+
+**Action (13):** joint target = stand pose + sign × 0.25 rad × action, action ∈ [−2, 2] (±0.5 rad) for `recover`
+runs ([−1, 1] for `stand_v1/v2`). Clipped to joint range. Arms, neck, G1 waist roll/pitch, hands: held by PD.
+
+**Termination:** pelvis < 0.645 × stand height, or tilt > ~53°. −50 reward on fall.
+
+**Reward — `stand` (v1, v2):** alive 1 + upright exp(−tilt²/0.01) + height exp(−dz²/0.001) + 0.5·pose + 0.5·no-drift
+− 0.05·Δaction² − 1e-4·jointvel² − 1e-5·torque².
+
+**Reward — `recover` (v3 onwards):** encourages *stepping when pushed, settling when calm*:
+* alive 1, upright exp(−tilt²/0.02), 0.5·height,
+* `calm = exp(−v²/0.04)`: calm × (0.5·pose + 0.5),
+* `3.0 × (1−calm) × Σ first_contact × clip(air_time − 0.15, −0.15, 0.3)` (reward real steps when moving),
+* −0.5·foot slip, −1 if both feet in the air, −0.3·calm if a foot is lifted while calm,
+* smoothness/velocity/torque penalties as above.
+
+**Pushes:** random instant horizontal velocity kick to the whole robot, magnitude U(0.3,1)×push_speed, random direction.
+
+**Body randomization (`--randomize`, runs 9–11), hidden from policy, new every episode:**
+link masses & inertias ±15% (per link), floor/foot friction ±40%, motor kp ±15% and kd ±15% (per motor), torque limits ±15% (per motor).
+
+**PPO (Stable-Baselines3 2.x, CPU):** 6 SubprocVecEnv, n_steps 1024, batch 2048, 5 epochs, lr 3e-4, γ 0.99, λ 0.95,
+clip 0.2, MLP 256-128-64 ELU (separate π/V), VecNormalize obs+reward. When starting `recover` from a `stand` model the
+action std was raised to ≥ e^−0.8 to re-open exploration.
+
+---
+
+## 5. Evaluation results
+
+Protocol: `evaluate.py`, 10 episodes × 20 s per cell, fixed seeds (1000–1009), deterministic policy.
+Cell = mean survival seconds / falls out of 10. `--vary 0.25` = ±25% mass/kp/torque, ±50% friction
+(**beyond** the ±15% used in training). Raw tables: `evals/`.
+
+> Caveat: 10 episodes per cell → differences of ±1–2 s at hard pushes are within noise.
+
+### 5.1 Asimov-only phase (runs 1–3, on Asimov)
+
+| Push | PD only | v1 | v2 | v3 |
+|---|---|---|---|---|
+| none | 2.4 s, 10 fell | 20.0, 0 | 20.0, 0 | 20.0, 0 |
+| 0.6 m/s | 2.1, 10 | 18.4, 1 | 20.0, 0 | 20.0, 0 |
+| 1.0 m/s | 1.7, 10 | 6.3, 10 | 14.0, 6 | **18.7, 2** |
+| 1.4 m/s | 1.5, 10 | 3.2, 10 | 4.8, 10 | **10.4, 9** |
+| 1.8 m/s | 1.5, 10 | 1.9, 10 | 3.6, 10 | 3.4, 10 |
+
+These Asimov-only tables were printed to the console during the session (not saved as files); values copied here.
+
+### 5.2 Cross-body summary — exact bodies (mean seconds / falls)
+
+| Policy | Asimov none | Asimov 0.6 | Asimov 1.0 | G1 none | G1 0.6 | G1 1.0 | H1 none | H1 0.6 | H1 1.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| PD only | 2.4/10 | 2.1/10 | 1.7/10 | 1.3/10 | 1.3/10 | 1.2/10 | 1.3/10 | 1.3/10 | 1.4/10 |
+| stand_v3 (Asimov) | 20/0 | 20/0 | **18.7/2** | 1.2/10 | 1.2/10 | 1.2/10 | – | – | – |
+| g1_v1 | 20/0 | 20/0 | 11.6/8 | 20/0 | 20/0 | 9.9/9 | – | – | – |
+| mixed_v1 | 20/0 | 20/0 | 14.6/6 | 20/0 | 20/0 | 11.7/7 | 1.4/10 | 1.4/10 | 1.3/10 |
+| h1_v1 | 20/0 | 16.8/4 | 5.1/10 | 4.7/10 | 3.3/10 | 2.8/10 | 20/0 | 20/0 | 5.3/10 |
+| mixed3_v1 | 20/0 | 18.4/1 | 12.7/6 | 20/0 | 18.4/1 | 13.7/7 | 20/0 | 15.3/5 | 6.3/9 |
+| mixed3_v2 | 20/0 | 18.5/1 | 13.5/7 | 20/0 | 20/0 | 13.4/7 | 20/0 | 19.4/1 | 5.9/10 |
+| **mixed3_v3** | 20/0 | **20/0** | **17.3/3** | 20/0 | 20/0 | **15.2/7** | 20/0 | 18.4/1 | 6.3/10 |
+| h1_v2 | 20/0 | 17.3/2 | 10.1/9 | 4.2/10 | 4.1/10 | 2.8/10 | 20/0 | 18.4/1 | **13.4/7** |
+| mixed3_v4 | 20/0 | 18.4/1 | 10.0/9 | 18.9/2 | 17.2/3 | 8.3/10 | 20/0 | **20/0** | 10.8/8 |
+
+At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v3), G1 7.9 s (mixed3_v1), H1 6.0 s (mixed3_v4).
+
+### 5.3 Unseen body variation (±25%) — runs 9–11
+
+| Policy | Asimov none | Asimov 0.6 | Asimov 1.0 | G1 none | G1 0.6 | G1 1.0 | H1 none | H1 0.6 | H1 1.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| mixed3_v2 | 20/0 | 18.2/1 | 13.6/9 | 18.1/1 | 18.1/1 | 9.5/9 | 20/0 | 15.9/4 | 8.4/10 |
+| **mixed3_v3** | 20/0 | 17.4/2 | **13.9/7** | **20/0** | **18.9/2** | 8.9/9 | 20/0 | 17.1/5 | 5.6/10 |
+| h1_v2 | 20/0 | 18.2/1 | 9.3/10 | 3.4/10 | 3.1/10 | 2.7/10 | 20/0 | **19.4/1** | **10.8/9** |
+| mixed3_v4 | 20/0 | 18.1/2 | 9.7/9 | 18.6/3 | 17.3/4 | 7.2/10 | 18.9/1 | 17.7/2 | 7.0/9 |
+
+### 5.4 Zero-shot transfer (before training on the new body)
+
+| Policy → new body | Result |
+|---|---|
+| stand_v3 (Asimov) → G1 | 1.2 s, 10/10 fell (= PD only) |
+| mixed_v1 (Asimov+G1) → H1 | 1.4 s, 10/10 fell (= PD only) |
+
+---
+
+## 6. Observations & learnings
+
+1. **PD alone can't hold a crouch.** On every robot the stand pose under PD falls in 1–4 s: the knees sag and the
+   centre of mass drifts behind the heels (multi-link inverted pendulum). The policy's job is active balance.
+2. **Stepping helps but is bounded.** Pure ankle/hip balance can only absorb roughly ≤0.3–0.4 m/s
+   (capture point ≈ v·√(h/g) vs ~8 cm of foot in front of the ankle). The `recover` reward (v3) roughly doubled
+   survival at 1.0–1.4 m/s on Asimov. Nothing survives 1.8 m/s yet.
+3. **Zero-shot transfer across bodies is zero.** Different height, torque, ankle stiffness and CoM (G1 arms forward)
+   break a single-body policy completely. But fine-tuning from a previous body is fast (G1 learned to stand in ~1.2M
+   steps; H1 in <1M steps — earlier bodies make later ones faster).
+4. **Sequential single-body training causes catastrophic forgetting**, worst between G1 and H1:
+   H1-only training broke G1 standing **twice** (h1_v1: G1 4.7 s; h1_v2: G1 4.2 s) even when starting from a general model.
+   G1-only training kept Asimov standing but lost hard-push recovery.
+5. **Joint (mixed) training fixes forgetting fast** — forgotten skills come back in ~0.5M steps (mixed3_v1 restored G1).
+6. **Hidden body randomization (mixed3_v3) was the best single improvement for generality**: Asimov 1.0 m/s
+   7→3 falls; every body (including unseen ±25% variants) stands with no pushes; G1 slightly better everywhere.
+   H1 did not benefit.
+7. **No-body-ID trade-off:** reweighting which body gets more envs just moves performance between bodies
+   (mixed3_v4: H1 up, Asimov/G1 down). H1 (no ankle roll, 3 cm feet) and G1 (wide feet, ankle roll) want different
+   balance strategies; the policy must infer which body it is from motion alone, so it hedges. This is the main limit now.
+8. **Engineering notes**
+   * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
+     TensorBoard can cut training speed by 3×.
+   * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
+   * macOS: use `mjpython` for `play.py` (passive viewer); give `mujoco.viewer --mjcf=` an **absolute** path.
+   * zsh does not word-split `$VAR` — pass multiple run dirs literally to `evaluate.py`.
+   * Python prompts "find devices on local networks" for TensorBoard — not needed, deny is fine.
+
+---
+
+## 7. Known limitations
+
+* Simulation only; Asimov PD gains are guesses; no actuator latency, sensor noise or delay modelled.
+* Body randomization does not change limb lengths (no re-compilation per episode).
+* 10 episodes per eval cell → noisy at hard pushes.
+* Policy is standing / push-recovery only — no walking, no velocity commands.
+* No ONNX export yet.
+
+---
+
+## 8. Ideas for next session
+
+1. **Long balanced run** from `mixed3_v4` or `mixed3_v3` (2/2/2 envs, ~10M steps, randomization on) — cheapest next try.
+2. **Body-description inputs** (stand height, mass, has-ankle-roll, foot width), zero-initialized so training starts
+   exactly at the current policy — the change most likely to lift all three at once (user preferred not to, so far).
+3. **Policy with history** (stack last N observations or an RNN) — lets it identify the body implicitly from a
+   short history, without a body ID.
+4. **More eval episodes** (50/cell) for less noise; add a "1.0 m/s, varied" leaderboard.
+5. Sim-to-real prep: actuator latency, observation noise, ONNX export for Menlo's humanoid-policy-viewer.
+6. Walking: imitation of `asimov_1_walking.npz` from menloresearch/asimov-1-amp (check licence first).

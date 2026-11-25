@@ -1,0 +1,8 @@
+Body: h1. Mean survival (s, max 20) and falls out of 10
+
+push level                         PD only   mixed_v1_backup
+no pushes                  1.3s 10/10 fell   1.4s 10/10 fell
+v1 training (0.6 m/s)      1.3s 10/10 fell   1.4s 10/10 fell
+1.0 m/s                    1.4s 10/10 fell   1.3s 10/10 fell
+1.4 m/s                    1.3s 10/10 fell   1.4s 10/10 fell
+1.8 m/s (beyond v2)        1.2s 10/10 fell   1.2s 10/10 fell
