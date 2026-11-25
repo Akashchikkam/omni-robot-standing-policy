@@ -1,0 +1,81 @@
+# asimov-stand
+
+Train one standing / push-recovery policy (PPO, CPU) that works on several humanoid bodies in MuJoCo:
+**Asimov 1**, **Unitree G1** and **Unitree H1**. Runs on an Apple M1 laptop.
+
+**Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md).**
+
+## Layout
+
+```
+asimov-stand/
+├── README.md            this file
+├── TRAINING_LOG.md      lineage of every checkpoint, robot models, evals, learnings, next steps
+├── scene.py             Asimov 25-DOF scene: PD actuators, stand keyframe (writes scene_stand.xml)
+├── robots.py            G1 + H1 scenes and the canonical joint mapping (signs, missing joints)
+├── stand_env.py         Gymnasium env: obs/action/reward, pushes, hidden body randomization
+├── train.py             PPO training (Stable-Baselines3), resume, push curriculum, body mix
+├── policy.py            load a run as obs -> action
+├── evaluate.py          survival / falls vs push strength (+ --robot, --vary)
+├── play.py              watch a policy in the MuJoCo viewer (run with mjpython)
+├── runs/<name>/         final_model.zip, vecnormalize.pkl, config.json, checkpoints/, TensorBoard events
+├── runs/*_backup/       read-only copies of key checkpoints
+├── logs/                console training logs per run
+├── evals/               raw evaluation tables
+└── robots_stand.png     the three robots in the shared stand pose
+```
+
+## Dependencies (sibling folders in ~/Projects)
+
+| Folder | What | Licence |
+|---|---|---|
+| `../asimov-1` | menloresearch/asimov-1 (Asimov MJCF + meshes) | GPL-2.0 (software) / CERN-OHL-S (hardware) |
+| `../Robot Policy Lab/Robot_Assets/unitree_lerobot/.../assets/g1` | Unitree G1 MJCF + meshes | Apache-2.0 |
+| `../unitree_mujoco` | unitreerobotics/unitree_mujoco (H1 MJCF + meshes) | BSD-3-Clause |
+
+Python env: `.venv` (Python 3.13) with `mujoco==3.4.0 gymnasium stable-baselines3 torch tensorboard pillow`.
+Recreate with:
+
+```bash
+cd ~/Projects/asimov-stand && python3 -m venv .venv && .venv/bin/pip install "mujoco==3.4.0" gymnasium stable-baselines3 torch tensorboard onnx pillow
+```
+
+## Common commands
+
+Watch the best all-rounder on any body (`asimov`, `g1`, `h1`):
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/mixed3_v3_backup --robot h1
+```
+
+Stronger random shoves:
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/mixed3_v3_backup --robot g1 --push-speed 1.2
+```
+
+Evaluate (exact bodies, or unseen ±25% variations):
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot asimov runs/mixed3_v3_backup runs/mixed3_v4
+```
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot h1 --vary 0.25 runs/mixed3_v3_backup runs/mixed3_v4
+```
+
+Continue training from a checkpoint (example: balanced 3-body run with randomization):
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python -u train.py --resume runs/mixed3_v4 --robot asimov,g1,h1 --randomize --name mixed3_v5 --task recover --action-limit 2.0 --steps 10000000 --push-start 0.6 --push-end 1.2 --push-prob 0.01 | tee logs/runs_mixed3_v5.log
+```
+
+TensorBoard:
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/tensorboard --logdir runs --port 6006
+```
+
+`train.py` flags: `--resume DIR`, `--robot asimov|g1|h1|mixed|comma,list` (envs cycle through the list),
+`--randomize`, `--task stand|recover`, `--action-limit`, `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
+Before starting a new run from a checkpoint, back it up: `cp -R runs/X runs/X_backup && chmod -R a-w runs/X_backup`.

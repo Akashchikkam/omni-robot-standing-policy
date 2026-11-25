@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Large training artifacts (intermediate checkpoints, TensorBoard event files).
+# Each run keeps final_model.zip, vecnormalize.pkl, config.json and progress.csv in git.
+runs/*/checkpoints/
+runs/*/events.out.tfevents.*
+
+# Generated scene (rebuild with: .venv/bin/python scene.py)
+scene_stand.xml
+
+# macOS
+.DS_Store

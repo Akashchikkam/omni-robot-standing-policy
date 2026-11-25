@@ -1,0 +1,239 @@
+"""Gymnasium env: keep Asimov 1 standing in place, recovering from random pushes.
+
+Policy: 50 Hz, outputs residual joint targets for legs + waist (13 joints) on top
+of the stand pose. PD position actuators (in scene_stand.xml) track the targets.
+Arms and neck are held at their default angles by PD only.
+"""
+from pathlib import Path
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+
+import scene
+
+ACTION_SCALE = 0.25   # rad per unit action
+FRAME_SKIP = 4        # 0.005 s physics * 4 = 50 Hz control
+EP_SECONDS = 20.0
+
+
+def load_model():
+    if not scene.SCENE_XML.exists():
+        spec, _ = scene.build_model()
+        scene.SCENE_XML.write_text(spec.to_xml())
+    return mujoco.MjModel.from_xml_path(str(scene.SCENE_XML))
+
+
+class AsimovStandEnv(gym.Env):
+    metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
+
+    def __init__(self, push_prob=0.01, push_speed=0.6, init_noise=0.05, render_mode=None,
+                 task="stand", action_limit=1.0, robot="asimov", randomize=None):
+        """task="stand": stay put (v1/v2). task="recover": allowed and rewarded to step
+        when a push makes standing still impossible, then settle back to the stand pose.
+        action_limit: actions live in [-limit, limit] (x ACTION_SCALE rad)."""
+        self.task, self.action_limit = task, action_limit
+        # randomize: None/False = exact model; dict of +/- fractions, e.g.
+        # {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}. Hidden from the policy.
+        self.randomize = randomize or None
+        self.push_prob, self.push_speed, self.init_noise = push_prob, push_speed, init_noise
+        n = len(scene.POLICY_JOINTS)
+        self.sign = np.ones(n)                 # canonical -> raw joint sign (all +1 for Asimov)
+        self.descriptor = np.zeros(0, np.float32)  # body description appended to obs (multi-body env)
+        if robot == "asimov":
+            self._bind(load_model())
+        else:  # other body, mapped onto Asimov's joint convention (see robots.py)
+            from robots import load_robots
+            r = load_robots(("asimov", robot))[robot]
+            self.sign = r.sign.copy()
+            self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
+        self.robot = robot
+        self.action_space = gym.spaces.Box(-action_limit, action_limit, (n,), np.float32)
+        obs_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
+        self.render_mode = render_mode
+        self._renderer = None
+
+    def _bind(self, model, data=None, joint_map=None, foot_bodies=("left_ankle_roll_link", "right_ankle_roll_link")):
+        """Point the env at a (possibly different) robot model.
+        joint_map: raw joint name per canonical policy joint; None where the robot lacks it."""
+        self.model = m = model
+        self.data = data if data is not None else mujoco.MjData(m)
+        self.key = m.key("stand")
+        self.q_default = self.key.qpos.copy()
+        self.ctrl_default = self.key.ctrl.copy()
+        self.pelvis_z0 = self.q_default[2]
+        jmap = joint_map or list(scene.POLICY_JOINTS)
+        self.valid = np.array([j is not None for j in jmap], dtype=float)  # 0 = joint missing on this body
+        self.pol_act = np.array([m.actuator(j.replace("_joint", "")).id if j else 0 for j in jmap])
+        self.pol_qadr = np.array([m.joint(j).qposadr[0] if j else 0 for j in jmap])
+        self.pol_vadr = np.array([m.joint(j).dofadr[0] if j else 0 for j in jmap])
+        self._act_idx = self.pol_act[self.valid > 0]
+        self.pol_lo = m.actuator_ctrlrange[self.pol_act, 0]
+        self.pol_hi = m.actuator_ctrlrange[self.pol_act, 1]
+        self.max_steps = int(EP_SECONDS / (m.opt.timestep * FRAME_SKIP))
+        self.floor_id = m.geom("floor").id
+        self.foot_geoms = [
+            {m.geom(f"{s}_foot{i}_collision").id for i in range(1, 5)} for s in ("left", "right")
+        ]
+        self.foot_bodies = [m.body(b).id for b in foot_bodies]
+        self._nominal = dict(mass=m.body_mass.copy(), inertia=m.body_inertia.copy(),
+                             friction=m.geom_friction.copy(), gain=m.actuator_gainprm.copy(),
+                             bias=m.actuator_biasprm.copy(), force=m.actuator_forcerange.copy())
+        self._renderer = None
+
+    def _randomize_body(self, rng):
+        """New hidden body variation each episode (masses, friction, motor strength)."""
+        m, nom, r = self.model, self._nominal, self.randomize
+        u = lambda frac, size=None: rng.uniform(1 - frac, 1 + frac, size)
+        k = u(r.get("mass", 0), m.nbody)                       # per-link mass scale
+        m.body_mass[:] = nom["mass"] * k
+        m.body_inertia[:] = nom["inertia"] * k[:, None]
+        m.geom_friction[:] = nom["friction"]
+        m.geom_friction[:, 0] = nom["friction"][:, 0] * u(r.get("friction", 0))
+        kp = u(r.get("kp", 0), m.nu)                            # per-motor stiffness scale
+        m.actuator_gainprm[:] = nom["gain"]
+        m.actuator_biasprm[:] = nom["bias"]
+        m.actuator_gainprm[:, 0] = nom["gain"][:, 0] * kp
+        m.actuator_biasprm[:, 1] = nom["bias"][:, 1] * kp
+        m.actuator_biasprm[:, 2] = nom["bias"][:, 2] * u(r.get("kp", 0), m.nu)
+        m.actuator_forcerange[:] = nom["force"] * u(r.get("torque", 0), m.nu)[:, None]
+
+    def set_push(self, push_prob, push_speed):
+        """Called by the training curriculum to make pushes harder over time."""
+        self.push_prob, self.push_speed = push_prob, push_speed
+
+    # ---- helpers -------------------------------------------------------
+    def _gravity_in_base(self):
+        R = self.data.xmat[1].reshape(3, 3)  # pelvis body rotation (world <- body)
+        return R.T @ np.array([0.0, 0.0, -1.0])
+
+    def _foot_contacts(self):
+        c = [False, False]
+        for k in range(self.data.ncon):
+            con = self.data.contact[k]
+            g = con.geom2 if con.geom1 == self.floor_id else con.geom1 if con.geom2 == self.floor_id else None
+            if g is None:
+                continue
+            for side in (0, 1):
+                if g in self.foot_geoms[side]:
+                    c[side] = True
+        return np.array(c)
+
+    def _obs(self):
+        d = self.data
+        R = d.xmat[1].reshape(3, 3)
+        lin_vel = R.T @ d.qvel[0:3]
+        ang_vel = d.qvel[3:6]  # free-joint angular velocity is in the body frame
+        return np.concatenate([
+            self._gravity_in_base(),
+            ang_vel * 0.25,
+            lin_vel,
+            [d.qpos[2] - self.pelvis_z0],
+            self.valid * self.sign * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr]),
+            self.valid * self.sign * d.qvel[self.pol_vadr] * 0.05,
+            self.last_action,
+            self.descriptor,
+        ]).astype(np.float32)
+
+    # ---- gym API -------------------------------------------------------
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        m, d = self.model, self.data
+        rng = self.np_random
+        if self.randomize:
+            self._randomize_body(rng)
+        mujoco.mj_resetDataKeyframe(m, d, self.key.id)
+        d.qpos[self.pol_qadr] += rng.uniform(-self.init_noise, self.init_noise, len(self.pol_qadr))
+        d.qvel[0:2] = rng.uniform(-0.1, 0.1, 2)
+        d.qvel[3:6] = rng.uniform(-0.2, 0.2, 3)
+        d.ctrl[:] = self.ctrl_default
+        mujoco.mj_forward(m, d)
+        self.last_action = np.zeros(self.action_space.shape, np.float32)
+        self.steps = 0
+        self.air_time = np.zeros(2)
+        self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
+        return self._obs(), {}
+
+    def step(self, action):
+        m, d = self.model, self.data
+        action = np.clip(action, -self.action_limit, self.action_limit).astype(np.float32)
+        target = self.ctrl_default.copy()
+        new = np.clip(self.q_default[self.pol_qadr] + self.sign * ACTION_SCALE * action, self.pol_lo, self.pol_hi)
+        target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored
+        d.ctrl[:] = target
+
+        # random push: instantaneous horizontal velocity kick to the pelvis
+        if self.push_prob > 0 and self.np_random.random() < self.push_prob:
+            ang = self.np_random.uniform(0, 2 * np.pi)
+            d.qvel[0:2] += self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
+
+        mujoco.mj_step(m, d, nstep=FRAME_SKIP)
+        self.steps += 1
+
+        g = self._gravity_in_base()
+        tilt2 = g[0] ** 2 + g[1] ** 2
+        dz = d.qpos[2] - self.pelvis_z0
+        pose_err = self.valid * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr])
+        jvel = self.valid * d.qvel[self.pol_vadr]
+        torque = self.valid * d.actuator_force[self.pol_act]
+
+        if self.task == "stand":
+            reward = (
+                1.0                                            # alive
+                + 1.0 * np.exp(-tilt2 / 0.01)                  # upright torso
+                + 1.0 * np.exp(-dz ** 2 / 0.001)               # pelvis at stand height
+                + 0.5 * np.exp(-np.sum(pose_err ** 2) / 0.1)   # stay near stand pose
+                + 0.5 * np.exp(-np.sum(d.qvel[0:2] ** 2) / 0.05)  # don't drift
+                - 0.05 * np.sum((action - self.last_action) ** 2)  # smooth actions
+                - 1e-4 * np.sum(jvel ** 2)
+                - 1e-5 * np.sum(torque ** 2)
+            )
+        else:
+            reward = self._recover_reward(tilt2, dz, pose_err, jvel, torque, action)
+        self.last_action = action
+
+        fell = d.qpos[2] < 0.645 * self.pelvis_z0 or g[2] > -0.6  # pelvis low or tilted > ~53 deg
+        if fell:
+            reward -= 50.0
+        truncated = self.steps >= self.max_steps
+        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell}
+
+    def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
+        """Stand still when calm; when pushed hard, take real steps to stay up, then settle."""
+        d = self.data
+        dt = self.model.opt.timestep * FRAME_SKIP
+        speed2 = np.sum(d.qvel[0:2] ** 2)
+        calm = np.exp(-speed2 / 0.04)          # ~1 when still, ~0 when moving > 0.3 m/s
+        disturbed = 1.0 - calm
+
+        contact = self._foot_contacts()
+        foot_pos = np.array([d.xpos[b][:2] for b in self.foot_bodies])
+        foot_speed2 = np.sum(((foot_pos - self.foot_pos) / dt) ** 2, axis=1)
+        self.foot_pos = foot_pos.copy()
+
+        # step reward: when a foot lands after a real swing (> 0.15 s in the air)
+        first_contact = contact & (self.air_time > 0)
+        step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
+        self.air_time = np.where(contact, 0.0, self.air_time + dt)
+
+        return (
+            1.0                                                   # alive
+            + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
+            + 0.5 * np.exp(-dz ** 2 / 0.002)                      # pelvis near stand height
+            + calm * 0.5 * np.exp(-np.sum(pose_err ** 2) / 0.1)   # back to stand pose once settled
+            + 0.5 * calm                                          # reward being settled
+            + 3.0 * disturbed * step_rew                          # step when it's needed
+            - 0.5 * np.sum(contact * foot_speed2)                 # no sliding feet
+            - 1.0 * float(not contact.any())                      # no hopping (both feet up)
+            - 0.3 * calm * float(not contact.all())               # no marching in place when calm
+            - 0.05 * np.sum((action - self.last_action) ** 2)
+            - 1e-4 * np.sum(jvel ** 2)
+            - 1e-5 * np.sum(torque ** 2)
+        )
+
+    def render(self):
+        if self._renderer is None:
+            self._renderer = mujoco.Renderer(self.model, 480, 640)
+        self._renderer.update_scene(self.data, camera="side_camera")
+        return self._renderer.render()

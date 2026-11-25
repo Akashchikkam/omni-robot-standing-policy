@@ -1,0 +1,62 @@
+Training 3,000,000 steps with 6 envs -> runs/stand_v1
+[   49,998 steps | 1,623/s] mean episode   1.9s / 20s, reward   190.3
+[   99,996 steps | 1,694/s] mean episode   2.4s / 20s, reward   264.4
+[  149,994 steps | 1,708/s] mean episode   3.2s / 20s, reward   397.1
+[  199,992 steps | 1,710/s] mean episode   3.7s / 20s, reward   487.9
+[  249,990 steps | 1,739/s] mean episode   3.9s / 20s, reward   513.1
+[  299,988 steps | 1,764/s] mean episode   4.6s / 20s, reward   638.8
+[  349,986 steps | 1,780/s] mean episode   4.7s / 20s, reward   645.1
+[  399,984 steps | 1,794/s] mean episode   4.9s / 20s, reward   690.7
+[  449,982 steps | 1,807/s] mean episode   5.3s / 20s, reward   737.1
+[  499,980 steps | 1,812/s] mean episode   4.8s / 20s, reward   662.3
+[  549,978 steps | 1,802/s] mean episode   5.8s / 20s, reward   836.8
+[  599,976 steps | 1,776/s] mean episode   5.8s / 20s, reward   844.4
+[  649,974 steps | 1,361/s] mean episode   5.6s / 20s, reward   811.4
+[  699,972 steps | 1,388/s] mean episode   5.9s / 20s, reward   849.2
+[  749,970 steps | 1,412/s] mean episode   6.7s / 20s, reward   989.3
+[  799,968 steps | 1,431/s] mean episode   7.0s / 20s, reward  1033.5
+[  849,966 steps | 1,443/s] mean episode   7.0s / 20s, reward  1026.6
+[  899,964 steps | 1,443/s] mean episode   8.1s / 20s, reward  1220.8
+[  949,962 steps | 1,434/s] mean episode   8.2s / 20s, reward  1242.4
+[  999,960 steps | 1,424/s] mean episode  10.0s / 20s, reward  1550.5
+[1,049,958 steps | 1,423/s] mean episode   9.7s / 20s, reward  1481.0
+[1,099,956 steps | 1,423/s] mean episode  10.5s / 20s, reward  1630.3
+[1,149,954 steps | 1,419/s] mean episode  11.9s / 20s, reward  1868.3
+[1,199,952 steps | 1,419/s] mean episode  12.4s / 20s, reward  1958.3
+[1,249,950 steps | 1,417/s] mean episode  12.2s / 20s, reward  1933.3
+[1,299,948 steps | 1,414/s] mean episode  11.6s / 20s, reward  1830.8
+[1,349,946 steps | 1,412/s] mean episode  11.7s / 20s, reward  1867.4
+[1,399,944 steps | 1,409/s] mean episode  12.2s / 20s, reward  1948.4
+[1,449,942 steps | 1,403/s] mean episode  13.6s / 20s, reward  2171.4
+[1,499,940 steps | 1,395/s] mean episode  12.9s / 20s, reward  2060.7
+[1,549,938 steps | 1,377/s] mean episode  12.7s / 20s, reward  2028.8
+[1,599,936 steps | 1,336/s] mean episode  13.4s / 20s, reward  2147.2
+[1,649,934 steps | 1,304/s] mean episode  12.1s / 20s, reward  1943.6
+[1,699,932 steps | 1,143/s] mean episode  12.4s / 20s, reward  1990.5
+[1,749,930 steps | 1,034/s] mean episode  13.5s / 20s, reward  2179.3
+[1,799,928 steps | 948/s] mean episode  14.6s / 20s, reward  2368.1
+[1,849,926 steps | 901/s] mean episode  14.1s / 20s, reward  2290.6
+[1,899,924 steps | 869/s] mean episode  13.8s / 20s, reward  2232.0
+[1,949,922 steps | 864/s] mean episode  15.3s / 20s, reward  2505.7
+[1,999,920 steps | 873/s] mean episode  14.9s / 20s, reward  2443.4
+[2,049,918 steps | 887/s] mean episode  14.8s / 20s, reward  2411.0
+[2,099,916 steps | 901/s] mean episode  15.2s / 20s, reward  2479.8
+[2,149,914 steps | 916/s] mean episode  16.1s / 20s, reward  2632.4
+[2,199,912 steps | 931/s] mean episode  16.8s / 20s, reward  2773.8
+[2,249,910 steps | 945/s] mean episode  16.3s / 20s, reward  2668.8
+[2,299,908 steps | 960/s] mean episode  16.4s / 20s, reward  2701.2
+[2,349,906 steps | 975/s] mean episode  16.9s / 20s, reward  2808.1
+[2,399,904 steps | 989/s] mean episode  15.8s / 20s, reward  2622.4
+[2,449,902 steps | 1,004/s] mean episode  16.4s / 20s, reward  2722.9
+[2,499,900 steps | 1,018/s] mean episode  16.3s / 20s, reward  2714.0
+[2,549,898 steps | 1,032/s] mean episode  16.9s / 20s, reward  2819.9
+[2,599,896 steps | 1,046/s] mean episode  17.0s / 20s, reward  2865.4
+[2,649,894 steps | 1,060/s] mean episode  17.5s / 20s, reward  2947.3
+[2,699,892 steps | 1,073/s] mean episode  17.8s / 20s, reward  2976.6
+[2,749,890 steps | 1,087/s] mean episode  18.0s / 20s, reward  3039.4
+[2,799,888 steps | 1,100/s] mean episode  18.1s / 20s, reward  3061.5
+[2,849,886 steps | 1,110/s] mean episode  17.6s / 20s, reward  2972.0
+[2,899,884 steps | 1,122/s] mean episode  17.9s / 20s, reward  3041.8
+[2,949,882 steps | 1,135/s] mean episode  18.4s / 20s, reward  3145.6
+[2,999,880 steps | 1,147/s] mean episode  17.7s / 20s, reward  3035.2
+done
