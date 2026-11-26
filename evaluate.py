@@ -43,18 +43,18 @@ if __name__ == "__main__":
         i = args.index("--vary"); f = float(args[i + 1]); del args[i:i + 2]
         rand = {"mass": f, "kp": f, "torque": f, "friction": min(0.6, 2 * f)}
     runs = args or ["runs/stand_v1"]
-    policies = [("PD only", lambda o: np.zeros(13), 1.0)]
+    policies = [("PD only", lambda o: np.zeros(13), 1.0, 1)]
     for r in runs:
         act, name, cfg = load_policy(r)
-        policies.append((r.rstrip("/").split("/")[-1], act, cfg["action_limit"]))
+        policies.append((r.rstrip("/").split("/")[-1], act, cfg["action_limit"], cfg.get("history", 1)))
 
     print(f"Body: {robot}{' (varied +/-%d%%)' % (rand['mass'] * 100) if rand else ''}. Mean survival (s, max 20) and falls out of {EPISODES}\n")
-    print(f"{'push level':<24}" + "".join(f"{n:>18}" for n, _, _ in policies))
+    print(f"{'push level':<24}" + "".join(f"{n:>18}" for n, *_ in policies))
     for label, prob, speed in LEVELS:
         cells = []
-        for _, act, limit in policies:
+        for _, act, limit, hist in policies:
             env = AsimovStandEnv(push_prob=prob, push_speed=speed, action_limit=limit, robot=robot,
-                                 randomize=rand)
+                                 randomize=rand, history=hist)
             mean_len, falls = run(env, act)
             cells.append(f"{mean_len:5.1f}s {falls:>2}/{EPISODES} fell")
         print(f"{label:<24}" + "".join(f"{c:>18}" for c in cells), flush=True)

@@ -26,19 +26,20 @@ def main():
     ap.add_argument("--push-speed", type=float, default=0.6, help="max random push, m/s")
     args = ap.parse_args()
 
-    limit, robot = 1.0, args.robot or "asimov"
+    limit, robot, hist = 1.0, args.robot or "asimov", 1
     if args.pd_only:
         act = lambda o: np.zeros(13)
     else:
         from policy import load_policy
         act, name, cfg = load_policy(args.run_dir)
-        limit = cfg["action_limit"]
+        limit, hist = cfg["action_limit"], cfg.get("history", 1)
         robot = args.robot or cfg.get("robot", "asimov")
         if robot == "mixed" or "," in robot:
             robot = "asimov"  # trained on several bodies; pick one with --robot
         print("loaded", name, cfg)
     env = AsimovStandEnv(push_prob=0.0 if args.no_pushes else 0.005,
-                         push_speed=args.push_speed, init_noise=0.0, action_limit=limit, robot=robot)
+                         push_speed=args.push_speed, init_noise=0.0, action_limit=limit, robot=robot,
+                         history=hist)
 
     obs, _ = env.reset(seed=0)
     dt = env.model.opt.timestep * 4

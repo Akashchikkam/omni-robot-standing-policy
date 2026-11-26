@@ -22,10 +22,10 @@ from stand_env import AsimovStandEnv
 RANDOMIZE = {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}
 
 
-def make_env(rank, seed, task="stand", action_limit=1.0, robot="asimov", randomize=False):
+def make_env(rank, seed, task="stand", action_limit=1.0, robot="asimov", randomize=False, history=1):
     def _f():
         env = AsimovStandEnv(task=task, action_limit=action_limit, robot=robot,
-                             randomize=RANDOMIZE if randomize else None)
+                             randomize=RANDOMIZE if randomize else None, history=history)
         env.reset(seed=seed + rank)
         return env
     return _f
@@ -66,6 +66,54 @@ class PushCurriculum(BaseCallback):
         return True
 
 
+def new_ppo(venv, seed):
+    return PPO(
+        "MlpPolicy", venv,
+        n_steps=1024, batch_size=2048, n_epochs=5,
+        learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2,
+        ent_coef=0.0, max_grad_norm=1.0, seed=seed, device="cpu",
+        policy_kwargs=dict(net_arch=dict(pi=[256, 128, 64], vf=[256, 128, 64]),
+                           activation_fn=torch.nn.ELU, log_std_init=-1.0),
+        verbose=0,
+    )
+
+
+def expand_history(resume, venv, old_h, new_h, seed):
+    """Warm-start a policy with more observation frames from one with fewer.
+
+    Obs layout is [current frame, previous frames...]. The first old_h frames keep their
+    trained weights; weights for the added frames start at zero, so the new network
+    initially computes exactly what the old one did. Normalization stats for the new
+    frames are copied from the current-frame stats (same features, same distribution).
+    """
+    import pickle
+    old_vn = pickle.load(open(Path(resume) / "vecnormalize.pkl", "rb"))
+    frame = old_vn.obs_rms.mean.shape[0] // old_h
+    venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
+    cur_mean, cur_var = old_vn.obs_rms.mean[:frame], old_vn.obs_rms.var[:frame]
+    venv.obs_rms.mean = np.concatenate([old_vn.obs_rms.mean] + [cur_mean] * (new_h - old_h))
+    venv.obs_rms.var = np.concatenate([old_vn.obs_rms.var] + [cur_var] * (new_h - old_h))
+    venv.obs_rms.count = old_vn.obs_rms.count
+    venv.ret_rms = old_vn.ret_rms
+
+    old = PPO.load(str(Path(resume) / "final_model.zip"), device="cpu")
+    model = new_ppo(venv, seed)
+    old_sd, new_sd = old.policy.state_dict(), model.policy.state_dict()
+    for k, v in new_sd.items():
+        ov = old_sd[k]
+        if ov.shape == v.shape:
+            new_sd[k] = ov.clone()
+        else:  # first layer of policy / value MLP: [out, in_new] vs [out, in_old]
+            assert v.dim() == 2 and v.shape[0] == ov.shape[0], k
+            w = torch.zeros_like(v)
+            w[:, :ov.shape[1]] = ov
+            new_sd[k] = w
+    model.policy.load_state_dict(new_sd)
+    with torch.no_grad():
+        model.policy.log_std.clamp_(min=-0.8)
+    return venv, model
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--steps", type=int, default=3_000_000)
@@ -84,6 +132,9 @@ def main():
     ap.add_argument("--action-limit", type=float, default=1.0,
                     help="action range +/- this (x0.25 rad); 2.0 allows bigger steps")
     ap.add_argument("--push-prob", type=float, default=0.01, help="per-step push probability")
+    ap.add_argument("--history", type=int, default=1,
+                    help="observation frames (current + previous). Resuming a run with fewer frames "
+                         "copies its weights and zero-initializes the new inputs")
     args = ap.parse_args()
 
     torch.set_num_threads(1)  # leave CPU cores for the simulators
@@ -91,16 +142,25 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     json.dump({"task": args.task, "action_limit": args.action_limit, "robot": args.robot,
-               "randomize": RANDOMIZE if args.randomize else None},
+               "randomize": RANDOMIZE if args.randomize else None, "history": args.history},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
-    venv = SubprocVecEnv([make_env(i, args.seed, args.task, args.action_limit, bodies[i], args.randomize)
-                          for i in range(args.envs)])
+    venv = SubprocVecEnv([make_env(i, args.seed, args.task, args.action_limit, bodies[i], args.randomize,
+                                   args.history) for i in range(args.envs)])
     venv = VecMonitor(venv)
-    if args.resume:
+    old_hist = json.load(open(Path(args.resume) / "config.json")).get("history", 1) if args.resume else None
+    if args.resume and old_hist != args.history:
+        venv, model = expand_history(args.resume, venv, old_hist, args.history, args.seed)
+        print(f"Resuming from {args.resume}: history {old_hist} -> {args.history} frames "
+              f"(new inputs zero-initialized)", flush=True)
+    elif args.resume:
         venv = VecNormalize.load(str(Path(args.resume) / "vecnormalize.pkl"), venv)
+        # VecNormalize.load keeps the spaces pickled with the OLD run; use the new env's spaces
+        # (before this fix, --action-limit 2.0 silently stayed at the pickled +/-1).
+        venv.action_space = venv.venv.action_space
+        venv.observation_space = venv.venv.observation_space
         venv.training = True
         # spaces may differ from the resumed run (e.g. wider action range): override them
         model = PPO.load(str(Path(args.resume) / "final_model.zip"), env=venv, device="cpu",
@@ -116,15 +176,7 @@ def main():
         model = None
     venv.env_method("set_push", args.push_prob, args.push_start)
 
-    model = model or PPO(
-        "MlpPolicy", venv,
-        n_steps=1024, batch_size=2048, n_epochs=5,
-        learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_range=0.2,
-        ent_coef=0.0, max_grad_norm=1.0, seed=args.seed, device="cpu",
-        policy_kwargs=dict(net_arch=dict(pi=[256, 128, 64], vf=[256, 128, 64]),
-                           activation_fn=torch.nn.ELU, log_std_init=-1.0),
-        verbose=0,
-    )
+    model = model or new_ppo(venv, args.seed)
     model.set_logger(configure(str(out), ["csv", "tensorboard"]))
     every = max(50_000 // args.envs, 1)
     callbacks = [
