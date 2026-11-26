@@ -1,0 +1,22 @@
+
+Body: h1_varied25. 50 episodes per cell, same seeds for every policy. Survival mean ± 95% CI (max 20 s); falls with 95% interval.
+
+push 0.6 m/s
+  mixed3_v3_backup          13.8 ± 1.9 s   falls 29/50 ( 44– 71%)
+  student_v1_backup         17.1 ± 1.4 s   falls 16/50 ( 21– 46%)   vs mixed3_v3_backup:  +3.4 ± 2.1 s → better
+  teacher_v2_backup         19.4 ± 0.8 s   falls  3/50 (  2– 16%)   vs mixed3_v3_backup:  +5.6 ± 2.1 s → better
+  student_v2_backup         19.4 ± 0.7 s   falls  3/50 (  2– 16%)   vs mixed3_v3_backup:  +5.6 ± 2.0 s → better
+
+push 1.0 m/s
+  mixed3_v3_backup           7.6 ± 1.4 s   falls 48/50 ( 87– 99%)
+  student_v1_backup          9.4 ± 1.8 s   falls 46/50 ( 81– 97%)   vs mixed3_v3_backup:  +1.8 ± 1.8 s → no clear difference
+  teacher_v2_backup         15.6 ± 1.8 s   falls 23/50 ( 33– 60%)   vs mixed3_v3_backup:  +8.1 ± 1.9 s → better
+  student_v2_backup         17.8 ± 1.4 s   falls 14/50 ( 17– 42%)   vs mixed3_v3_backup: +10.2 ± 1.7 s → better
+
+push 1.4 m/s
+  mixed3_v3_backup           3.9 ± 0.8 s   falls 50/50 ( 93–100%)
+  student_v1_backup          4.7 ± 1.0 s   falls 50/50 ( 93–100%)   vs mixed3_v3_backup:  +0.8 ± 0.9 s → no clear difference
+  teacher_v2_backup          9.2 ± 1.8 s   falls 44/50 ( 76– 94%)   vs mixed3_v3_backup:  +5.3 ± 1.7 s → better
+  student_v2_backup          9.9 ± 1.7 s   falls 43/50 ( 74– 93%)   vs mixed3_v3_backup:  +6.0 ± 1.5 s → better
+
+per-episode results: evals/stats/h1_varied25__mixed3_v3_backup__student_v1_backup__teacher_v2_backup__student_v2_backup.csv

@@ -18,7 +18,8 @@ asimov-stand/
 ├── feel_net.py          history encoder ("body sense", --feel) and privileged encoder (RMA teacher, --priv)
 ├── rma_student.py       RMA phase 2: student learns the teacher's body code from feel history
 ├── policy.py            load a run as obs -> action
-├── evaluate.py          survival / falls vs push strength (+ --robot, --vary)
+├── evaluate.py          quick check: survival / falls vs push strength (10 episodes; --robot, --vary)
+├── eval_stats.py        reliable comparison: 50 paired-seed episodes, 95% CIs, "better/worse" verdicts
 ├── play.py              watch a policy in the MuJoCo viewer (run with mjpython)
 ├── runs/<name>/         final_model.zip, vecnormalize.pkl, config.json, checkpoints/, TensorBoard events
 ├── runs/*_backup/       read-only copies of key checkpoints
@@ -64,6 +65,12 @@ cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot asimov runs/m
 
 ```bash
 cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot h1 --vary 0.25 runs/mixed3_v3_backup runs/mixed3_v4
+```
+
+Reliable comparison (first run = baseline):
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python eval_stats.py runs/mixed3_v3_backup runs/student_v2_backup --robot h1 --episodes 50
 ```
 
 Continue training from a checkpoint (example: balanced 3-body run with randomization):
