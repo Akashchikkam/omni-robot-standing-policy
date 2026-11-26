@@ -112,6 +112,10 @@ class AsimovStandEnv(gym.Env):
         m.actuator_biasprm[:, 2] = nom["bias"][:, 2] * u(r.get("kp", 0), m.nu)
         m.actuator_forcerange[:] = nom["force"] * u(r.get("torque", 0), m.nu)[:, None]
 
+    def set_action_limit(self, limit):
+        """Curriculum hook: widen the usable action range gradually (action_space stays at the max)."""
+        self.action_limit = float(limit)
+
     def set_push(self, push_prob, push_speed):
         """Called by the training curriculum to make pushes harder over time."""
         self.push_prob, self.push_speed = push_prob, push_speed
