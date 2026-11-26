@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–15), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -9,18 +9,18 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
 
 * A single PPO policy (one network, **no body ID input**) keeps **Asimov 1, Unitree G1 and Unitree H1**
   standing for the full 20 s with no pushes and recovers from moderate pushes (~0.6 m/s) on all three.
-* **Best balanced across bodies:** `runs/student_v1` (RMA student, no body info at run time) — best H1 of any
-  3-body policy (1.0 m/s ~2× mixed3_v3), best G1 on unseen varied bodies; weaker than mixed3_v3 on exact Asimov/G1
-  at 1.0 m/s (§5.7). **Strongest on exact Asimov/G1:** `runs/mixed3_v3_backup`.
+* **🏆 Best overall: `runs/student_v2_backup`** — RMA student with the real ±0.5 rad leg range, **no body info at run
+  time**. At 1.0 m/s pushes it beats or ties every earlier policy on all three bodies (6-cell total 96.9 s vs 67.2 for
+  mixed3_v3), and robots now sometimes survive 1.4 m/s (§5.8). Its teacher: `runs/teacher_v2_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** RMA teacher–student (runs 14–15): `runs/teacher_v1` learns with privileged body info (training aid only);
-  `runs/student_v1` recognises the body from 0.5 s of "feel" and uses the teacher's reflexes (§5.7).
+* **Latest:** runs 16–17 (`teacher_v2`, `student_v2`) — teacher_v1 given the real ±0.5 rad range (gradually widened),
+  student re-trained on it (§5.8). Before that: RMA teacher–student v1 (runs 14–15, §5.7).
   Earlier experiments: `runs/feel_v1` (feel + memory, on par with mixed3_v3, §5.6), `runs/hist_v1` (no gain, §5.5).
-* **Main open problem:** hard pushes (≥1.0 m/s) on all three at once. Without a body ID the policy
-  trades off between bodies — whichever body gets more training improves and the others slip.
+* **Main open problems now:** pushes ≥1.4 m/s still knock robots over most of the time; eval noise (10 episodes/cell);
+  sim-only setup. The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **73M environment steps** across 15 runs, ≈ **7.3 hours** of training time.
+Total training: **84M environment steps** across 17 runs, ≈ **8.3 hours** of training time.
 
 ---
 
@@ -64,6 +64,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 13 | `feel_v1` | mixed3_v3_backup (+feel, 13×2-step history encoder, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~1 h 45 min |
 | 14 | `teacher_v1` | mixed3_v3_backup (+8 privileged body inputs → body code z, zero-init) | 2× each | recover (PPO) | 0.6→1.2, 0.01 | yes | 6.0M | ~29 min |
 | 15 | `student_v1` | teacher_v1_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 0.6→1.2, 0.01 | yes | 3.0M | ~20 min |
+| 16 | `teacher_v2` | teacher_v1_backup; **action range ±0.25 → ±0.5 rad over the first half** (real, post-fix) | 2× each | recover (PPO) | 0.6→1.2, 0.01 | yes | 8.0M | ~38 min |
+| 17 | `student_v2` | teacher_v2_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 0.6→1.2, 0.01 | yes | 3.0M | ~19 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -203,7 +205,9 @@ These Asimov-only tables were printed to the console during the session (not sav
 | hist_v1 | 20/0 | 18.5/1 | 10.9/8 | 20/0 | 18.6/2 | 11.4/9 | 20/0 | 15.7/4 | 7.6/8 |
 | feel_v1 | 20/0 | 20/0 | 13.6/8 | 20/0 | 20/0 | 14.4/6 | 20/0 | 17.0/2 | 7.0/9 |
 | teacher_v1 *(privileged)* | 20/0 | 18.5/1 | 13.5/6 | 20/0 | 20/0 | 13.8/7 | 20/0 | 18.4/1 | 9.4/9 |
-| **student_v1** | 20/0 | 18.5/1 | 13.3/7 | 20/0 | 19.5/1 | 11.8/8 | 20/0 | 18.4/1 | **11.3/9** |
+| student_v1 | 20/0 | 18.5/1 | 13.3/7 | 20/0 | 19.5/1 | 11.8/8 | 20/0 | 18.4/1 | 11.3/9 |
+| teacher_v2 *(privileged, ±0.5 rad)* | 20/0 | 20/0 | 16.3/3 | 18.1/1 | 18.1/1 | 14.9/6 | 20/0 | 20/0 | 17.0/2 |
+| **student_v2 (±0.5 rad)** | 20/0 | **20/0** | 16.4/3 | 20/0 | 18.2/1 | **15.8/5** | 20/0 | **20/0** | **18.4/1** |
 
 At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v3), G1 7.9 s (mixed3_v1), H1 6.0 s (mixed3_v4).
 
@@ -218,7 +222,9 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 | hist_v1 | 20/0 | 18.2/1 | 10.9/8 | 17.2/2 | 16.0/5 | 6.9/10 | 20/0 | 15.4/6 | 6.7/10 |
 | feel_v1 | 20/0 | 18.2/1 | 11.4/9 | 20/0 | 17.6/2 | 10.7/8 | 18.2/1 | 13.4/7 | 7.6/10 |
 | teacher_v1 *(privileged)* | 20/0 | 18.2/1 | 14.3/6 | 18.6/1 | 17.9/2 | 8.7/9 | 20/0 | **19.5/1** | **10.4/9** |
-| **student_v1** | 20/0 | 18.2/1 | **14.3/6** | 20/0 | **20.0/0** | **10.8/8** | 20/0 | 16.1/4 | 10.3/10 |
+| student_v1 | 20/0 | 18.2/1 | 14.3/6 | 20/0 | 20.0/0 | 10.8/8 | 20/0 | 16.1/4 | 10.3/10 |
+| teacher_v2 *(privileged, ±0.5 rad)* | 20/0 | 20/0 | 14.5/7 | 19.1/1 | 20/0 | 9.8/9 | 20/0 | 20/0 | 15.0/7 |
+| **student_v2 (±0.5 rad)** | 20/0 | **20/0** | **14.9/5** | 20/0 | 19.4/2 | **12.7/5** | 20/0 | 19.8/1 | **18.7/3** |
 
 ### 5.5 Run 12 — observation history (`hist_v1`)
 
@@ -280,6 +286,38 @@ Results (1.0 m/s pushes, mean s / falls; full tables `evals/14_rma__*`):
 * **Even the teacher (perfect body knowledge) only modestly beats mixed3_v3 overall** → recognition is no longer the
   main bottleneck; what the legs can physically do is (all runs are capped at ±0.25 rad corrections, §6 bug note).
 
+### 5.8 Runs 16–17 — real ±0.5 rad leg range (`teacher_v2`, `student_v2`)
+
+**Why:** teacher_v1's raw outputs were at the ±0.25 rad cap on almost every step (measured over 1,500 steps per body:
+any joint capped ~100% of steps; e.g. G1 right ankle roll 97%, right knee 91%; H1 right knee 88%; Asimov right hip yaw
+90%). The policy kept asking for bigger corrections than allowed.
+**How:** resume teacher_v1 with `--action-limit 2.0 --action-limit-start 1.0` — the env clip widens linearly from
+±0.25 to ±0.5 rad over the first half (`ActionLimitCurriculum`), because removing the cap at once would change almost
+every output abruptly. Then re-train the student against teacher_v2 (student uses the teacher's range).
+
+**Training curves (mean episode s, all bodies)** — teacher_v1 → teacher_v2: 1.0 m/s 11.4 → 16.1; 1.2 m/s 9.2 → 14.7.
+
+**Evaluation at 1.0 m/s** (mean s / falls; full tables `evals/16_widerange__*`):
+
+| Body | mixed3_v3 | student_v1 | teacher_v2 | **student_v2** |
+|---|---|---|---|---|
+| Asimov exact | 17.3/3 | 13.3/7 | 16.3/3 | 16.4/3 |
+| Asimov ±25% | 13.9/7 | 14.3/6 | 14.5/7 | **14.9/5** |
+| G1 exact | 15.2/7 | 11.8/8 | 14.9/6 | **15.8/5** |
+| G1 ±25% | 8.9/9 | 10.8/8 | 9.8/9 | **12.7/5** |
+| H1 exact | 6.3/10 | 11.3/9 | 17.0/2 | **18.4/1** |
+| H1 ±25% | 5.6/10 | 10.3/10 | 15.0/7 | **18.7/3** |
+| *sum* | 67.2 | 71.8 | 88.5 | **96.9** |
+
+At **1.4 m/s** (sum of the same 6 cells): mixed3_v3 29.7, student_v1 31.6, teacher_v2 **59.1**, student_v2 54.8 —
+robots now sometimes survive 1.4 m/s (e.g. Asimov 2/10, H1 3/10 for teacher_v2), which no earlier policy did.
+
+* **Biggest single improvement of the project** — the leg-range cap (bug) was the main bottleneck.
+* **The H1 went from the weakest to the strongest body** at 1.0 m/s (6.3 s → 18.4 s, 1 fall in 10).
+* **The student matches or beats its teacher** while never seeing body info.
+* **The body trade-off is largely gone**: student_v2 ≥ mixed3_v3 on 5 of 6 cells at 1.0 m/s; the 6th (Asimov exact,
+  16.4 vs 17.3) is within noise.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
@@ -320,7 +358,10 @@ Results (1.0 m/s pushes, mean s / falls; full tables `evals/14_rma__*`):
 10. **RMA teacher–student (runs 14–15) gave the best balance so far.** The student recognises the body from feel
    (it matches the teacher), and the H1 gained a lot without the G1 collapsing. But the teacher itself — with perfect
    body knowledge — is only modestly better than mixed3_v3, so the remaining limit is capability, not recognition.
-11. **Engineering notes**
+11. **Lifting the leg-range cap was worth more than every perception change combined** (runs 16–17). Measure first:
+   the "always at the cap" check took one minute and pointed straight at the bottleneck. Widen a cap gradually when
+   the policy is saturated against it.
+12. **Engineering notes**
    * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
      TensorBoard can cut training speed by 3×.
    * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
@@ -350,8 +391,8 @@ Results (1.0 m/s pushes, mean s / falls; full tables `evals/14_rma__*`):
 
 0. *(Tried: run 12, 5-frame history — no gain (§5.5); run 13, muscle feel + 0.5 s encoder — modest/uneven (§5.6).)*
 0b. *(Done: RMA teacher–student, runs 14–15 — best balance so far, §5.7.)*
-0c. **Real ±0.5 rad action range for the RMA teacher**, then re-distil the student. The teacher result says capability
-   is now the bottleneck; the action range never actually exceeded ±0.25 rad (bug, fixed). Start with gentler pushes.
+0c. *(Done: real ±0.5 rad range — runs 16–17, biggest gain so far, §5.8.)*
+0e. **Push training harder** (1.4–1.6 m/s) with the wide range; check whether ±0.5 rad is now saturated too.
 0d. **More eval episodes** (≥30/cell) before trusting differences of 2–4 s.
 1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
 1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window

@@ -1,0 +1,1 @@
+{"task": "recover", "action_limit": 2.0, "robot": "asimov,g1,h1", "randomize": {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}, "history": 1, "history_stride": 1, "feel": false, "priv": true}

@@ -64,6 +64,7 @@ class Teacher:
         self.clip = vn.clip_obs
         for p in self.model.policy.parameters():
             p.requires_grad_(False)
+        self.limit = float(json.loads((run / "config.json").read_text()).get("action_limit", 1.0))
 
     def norm(self, x, lo, hi):
         return torch.clamp((x - self.mean[lo:hi]) / self.std[lo:hi], -self.clip, self.clip)
@@ -74,7 +75,7 @@ class Teacher:
     def act(self, base_obs, z):
         feats = torch.cat([self.norm(base_obs, 0, self.base), z], dim=1)
         latent = self.model.policy.mlp_extractor.forward_actor(feats)
-        return torch.clamp(self.model.policy.action_net(latent), -1.0, 1.0)
+        return torch.clamp(self.model.policy.action_net(latent), -self.limit, self.limit)
 
 
 def load_student_policy(run):
@@ -117,11 +118,11 @@ def main():
     torch.set_num_threads(2)
     out = Path("runs") / args.name
     out.mkdir(parents=True, exist_ok=True)
-    json.dump({"type": "rma_student", "teacher": args.teacher, "task": "recover", "action_limit": 1.0,
+    teacher = Teacher(args.teacher)
+    json.dump({"type": "rma_student", "teacher": args.teacher, "task": "recover", "action_limit": teacher.limit,
                "robot": args.robot, "randomize": RANDOMIZE, "history": HISTORY, "history_stride": STRIDE,
                "feel": True, "priv": False}, open(out / "config.json", "w"))
 
-    teacher = Teacher(args.teacher)
     vn = pickle.load(open(Path(args.hist_norm_from) / "vecnormalize.pkl", "rb"))
     h_mean = torch.tensor(vn.obs_rms.mean, dtype=torch.float32)
     h_std = torch.tensor(np.sqrt(vn.obs_rms.var + vn.epsilon), dtype=torch.float32)
@@ -129,7 +130,7 @@ def main():
 
     bodies = (args.robot.split(",") * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
-    venv = SubprocVecEnv([make_env(i, args.seed, "recover", 1.0, bodies[i], True, HISTORY, STRIDE, True, False)
+    venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, HISTORY, STRIDE, True, False)
                           for i in range(args.envs)])
     venv.env_method("set_push", args.push_prob, args.push_start)
 

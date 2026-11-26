@@ -1,0 +1,8 @@
+Body: g1 (varied +/-25%). Mean survival (s, max 20) and falls out of 10
+
+push level                         PD only  mixed3_v3_backup student_v1_backup teacher_v2_backup student_v2_backup
+no pushes                  1.2s 10/10 fell  20.0s  0/10 fell  20.0s  0/10 fell  19.1s  1/10 fell  20.0s  0/10 fell
+v1 training (0.6 m/s)      1.2s 10/10 fell  18.9s  2/10 fell  20.0s  0/10 fell  20.0s  0/10 fell  19.4s  2/10 fell
+1.0 m/s                    1.2s 10/10 fell   8.9s  9/10 fell  10.8s  8/10 fell   9.8s  9/10 fell  12.7s  5/10 fell
+1.4 m/s                    1.1s 10/10 fell   6.2s 10/10 fell   6.4s 10/10 fell   9.1s 10/10 fell   6.9s 10/10 fell
+1.8 m/s (beyond v2)        1.1s 10/10 fell   4.8s 10/10 fell   4.8s 10/10 fell   5.7s 10/10 fell   5.3s 10/10 fell

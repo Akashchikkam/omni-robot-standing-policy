@@ -52,6 +52,22 @@ class SaveNormCallback(BaseCallback):
         return True
 
 
+class ActionLimitCurriculum(BaseCallback):
+    """Widen the env's action clip linearly from start to end over the first half of training."""
+    def __init__(self, total, start, end):
+        super().__init__()
+        self.total, self.start, self.end, self.last = total, start, end, None
+
+    def _on_step(self):
+        frac = min(1.0, self.model.num_timesteps / (0.5 * self.total))
+        lim = round(self.start + frac * (self.end - self.start), 2)
+        if lim != self.last:
+            self.training_env.env_method("set_action_limit", lim)
+            self.logger.record("curriculum/action_limit", lim)
+            self.last = lim
+        return True
+
+
 class PushCurriculum(BaseCallback):
     """Ramp push speed linearly from start to end over the first 70% of training."""
     def __init__(self, total, prob, start, end):
@@ -245,6 +261,9 @@ def main():
     ap.add_argument("--feel", action="store_true",
                     help="muscle feeling (motor torque + tracking error) in every frame, and a conv history "
                          "encoder (feel_net.HistoryEncoder). Resuming a plain run warm-starts exactly.")
+    ap.add_argument("--action-limit-start", type=float, default=None,
+                    help="start the action clip here and widen it to --action-limit over the first half "
+                         "(e.g. 1.0 -> 2.0 when giving a capped policy a wider range)")
     ap.add_argument("--priv", action="store_true",
                     help="RMA teacher: privileged body info as input (training aid only; see rma_student.py)")
     ap.add_argument("--torch-threads", type=int, default=1,
@@ -301,6 +320,8 @@ def main():
         venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
         model = None
     venv.env_method("set_push", args.push_prob, args.push_start)
+    if args.action_limit_start is not None:
+        venv.env_method("set_action_limit", args.action_limit_start)  # before the very first step
 
     model = model or new_ppo(venv, args.seed)
     model.set_logger(configure(str(out), ["csv", "tensorboard"]))
@@ -310,6 +331,8 @@ def main():
         SaveNormCallback(out, every),
         PushCurriculum(args.steps, args.push_prob, args.push_start, args.push_end),
     ]
+    if args.action_limit_start is not None:
+        callbacks.append(ActionLimitCurriculum(args.steps, args.action_limit_start, args.action_limit))
     print(f"Training {args.steps:,} steps with {args.envs} envs -> {out}", flush=True)
     model.learn(total_timesteps=args.steps, callback=callbacks, reset_num_timesteps=True)
     model.save(str(out / "final_model"))
