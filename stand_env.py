@@ -28,10 +28,13 @@ class AsimovStandEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
 
     def __init__(self, push_prob=0.01, push_speed=0.6, init_noise=0.05, render_mode=None,
-                 task="stand", action_limit=1.0, robot="asimov", randomize=None):
+                 task="stand", action_limit=1.0, robot="asimov", randomize=None, history=1):
         """task="stand": stay put (v1/v2). task="recover": allowed and rewarded to step
         when a push makes standing still impossible, then settle back to the stand pose.
-        action_limit: actions live in [-limit, limit] (x ACTION_SCALE rad)."""
+        action_limit: actions live in [-limit, limit] (x ACTION_SCALE rad).
+        history: observation = current frame followed by the previous history-1 frames
+        (newest first), so the policy can infer the body from recent motion."""
+        self.history = int(history)
         self.task, self.action_limit = task, action_limit
         # randomize: None/False = exact model; dict of +/- fractions, e.g.
         # {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}. Hidden from the policy.
@@ -49,7 +52,8 @@ class AsimovStandEnv(gym.Env):
             self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
         self.robot = robot
         self.action_space = gym.spaces.Box(-action_limit, action_limit, (n,), np.float32)
-        obs_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor)
+        self.frame_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor)
+        obs_dim = self.frame_dim * self.history
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.render_mode = render_mode
         self._renderer = None
@@ -120,7 +124,17 @@ class AsimovStandEnv(gym.Env):
                     c[side] = True
         return np.array(c)
 
-    def _obs(self):
+    def _obs(self, reset=False):
+        f = self._frame()
+        if self.history == 1:
+            return f
+        if reset:
+            self._hist = [f] * self.history
+        else:
+            self._hist = [f] + self._hist[:-1]
+        return np.concatenate(self._hist)
+
+    def _frame(self):
         d = self.data
         R = d.xmat[1].reshape(3, 3)
         lin_vel = R.T @ d.qvel[0:3]
@@ -153,7 +167,7 @@ class AsimovStandEnv(gym.Env):
         self.steps = 0
         self.air_time = np.zeros(2)
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
-        return self._obs(), {}
+        return self._obs(reset=True), {}
 
     def step(self, action):
         m, d = self.model, self.data

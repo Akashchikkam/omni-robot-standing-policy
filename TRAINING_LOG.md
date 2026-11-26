@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Session: 2026-11-25 → 2026-11-26, Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon (run 12, history), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -12,11 +12,12 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
 * **Best all-rounder:** `runs/mixed3_v3_backup` (also `runs/mixed3_v3`).
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** `runs/mixed3_v4` — a compromise (H1 better than v3, G1/Asimov worse than v3).
+* **Latest:** `runs/hist_v1` — 5-frame observation history (no body ID), warm-started from mixed3_v4.
+  Did **not** beat mixed3_v3 (see §5.5).
 * **Main open problem:** hard pushes (≥1.0 m/s) on all three at once. Without a body ID the policy
   trades off between bodies — whichever body gets more training improves and the others slip.
 
-Total training: **44M environment steps** across 11 runs, ≈ **4.0 hours** of training time.
+Total training: **54M environment steps** across 12 runs, ≈ **4.8 hours** of training time.
 
 ---
 
@@ -38,8 +39,9 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
             mixed3_v1 ══► [mixed3_v1_backup] ─► mixed3_v2 ══► [mixed3_v2_backup] ─► mixed3_v3 ══► [mixed3_v3_backup]
            (A+G1+H1)                            (A+G1+H1)                          (A+G1+H1, randomized)     │
                                                                                                               ▼
-                                                                         h1_v2 ══► [h1_v2_backup] ─► mixed3_v4
-                                                                     (H1, randomized)                (3×H1,2×G1,1×A, randomized)
+                                                                         h1_v2 ══► [h1_v2_backup] ─► mixed3_v4 ══► [mixed3_v4_backup] ─► hist_v1
+                                                                     (H1, randomized)                (3×H1,2×G1,1×A, randomized)          (2× each, randomized,
+                                                                                                                                             5-frame obs history)
 ```
 
 | # | Run | Started from | Bodies (6 parallel envs) | Task | Pushes (ramp, prob/step) | Body randomization | Steps | Train time |
@@ -55,12 +57,15 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 9 | `mixed3_v3` | mixed3_v2_backup | 2× each | recover | 0.6→1.2, 0.01 | **yes** | 6.0M | 28.6 min |
 | 10 | `h1_v2` | mixed3_v3_backup | 6× H1 | recover | 0.6→1.2, 0.01 | yes | 4.0M | 12.4 min |
 | 11 | `mixed3_v4` | h1_v2_backup | 3× H1, 2× G1, 1× Asimov | recover | 0.4→1.2, 0.01 | yes | 5.0M | 21.8 min |
+| 12 | `hist_v1` | mixed3_v4_backup (history 1→5, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~48 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
 Push ramp: speed rises linearly from start→end over the first 70% of the run, then holds.
 `stand_v1`/`stand_v2` predate `config.json`; they use task `stand`, action limit 1.0.
-All later runs: task `recover`, action limit 2.0.
+All later runs: task `recover`. Their config says action limit 2.0, but **because of a resume bug the
+effective action range was ±1 (±0.25 rad) in every run** — see the correction in §6.8. Training and
+evaluation both used ±1, so all results are consistent.
 
 ---
 
@@ -129,8 +134,8 @@ Asimov/G1 results were bit-identical before and after adding the mapping code (r
 pelvis height − stand height (1), 13 joint offsets from stand pose (canonical, masked), 13 joint velocities ×0.05, last action (13).
 **No body ID / body descriptor.**
 
-**Action (13):** joint target = stand pose + sign × 0.25 rad × action, action ∈ [−2, 2] (±0.5 rad) for `recover`
-runs ([−1, 1] for `stand_v1/v2`). Clipped to joint range. Arms, neck, G1 waist roll/pitch, hands: held by PD.
+**Action (13):** joint target = stand pose + sign × 0.25 rad × action, action ∈ [−1, 1] (±0.25 rad) **in effect for
+all runs** (the ±2 configured for `recover` runs never applied — see §6.8). Clipped to joint range. Arms, neck, G1 waist roll/pitch, hands: held by PD.
 
 **Termination:** pelvis < 0.645 × stand height, or tilt > ~53°. −50 reward on fall.
 
@@ -189,6 +194,7 @@ These Asimov-only tables were printed to the console during the session (not sav
 | **mixed3_v3** | 20/0 | **20/0** | **17.3/3** | 20/0 | 20/0 | **15.2/7** | 20/0 | 18.4/1 | 6.3/10 |
 | h1_v2 | 20/0 | 17.3/2 | 10.1/9 | 4.2/10 | 4.1/10 | 2.8/10 | 20/0 | 18.4/1 | **13.4/7** |
 | mixed3_v4 | 20/0 | 18.4/1 | 10.0/9 | 18.9/2 | 17.2/3 | 8.3/10 | 20/0 | **20/0** | 10.8/8 |
+| hist_v1 | 20/0 | 18.5/1 | 10.9/8 | 20/0 | 18.6/2 | 11.4/9 | 20/0 | 15.7/4 | 7.6/8 |
 
 At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v3), G1 7.9 s (mixed3_v1), H1 6.0 s (mixed3_v4).
 
@@ -200,6 +206,19 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 | **mixed3_v3** | 20/0 | 17.4/2 | **13.9/7** | **20/0** | **18.9/2** | 8.9/9 | 20/0 | 17.1/5 | 5.6/10 |
 | h1_v2 | 20/0 | 18.2/1 | 9.3/10 | 3.4/10 | 3.1/10 | 2.7/10 | 20/0 | **19.4/1** | **10.8/9** |
 | mixed3_v4 | 20/0 | 18.1/2 | 9.7/9 | 18.6/3 | 17.3/4 | 7.2/10 | 18.9/1 | 17.7/2 | 7.0/9 |
+| hist_v1 | 20/0 | 18.2/1 | 10.9/8 | 17.2/2 | 16.0/5 | 6.9/10 | 20/0 | 15.4/6 | 6.7/10 |
+
+### 5.5 Run 12 — observation history (`hist_v1`)
+
+Policy input = current frame + previous 4 frames (5 × 49 = 245). Warm start: first-layer weights for the
+current frame copied from mixed3_v4, history weights zero, history normalization stats copied from the
+current frame; verified identical actions to mixed3_v4 (max diff ~1e-6) on all three bodies before training.
+
+Result after 10M balanced steps: **no overall gain**. Versus its parent mixed3_v4 it shifted performance
+back toward Asimov/G1 (G1 1.0 m/s 8.3 → 11.4 s; G1 no-push falls 2 → 0) and lost H1 (0.6 m/s 0 → 4 falls,
+1.0 m/s 10.8 → 7.6 s). mixed3_v3 is still better on Asimov and G1 at 1.0 m/s.
+It does use the history: mean |first-layer weight| per frame (t, t−1…t−4) = 0.113, 0.029, 0.030, 0.029, 0.030
+(policy) — history weights grew from 0 to ~25% of the current-frame weights.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
@@ -230,13 +249,23 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 7. **No-body-ID trade-off:** reweighting which body gets more envs just moves performance between bodies
    (mixed3_v4: H1 up, Asimov/G1 down). H1 (no ankle roll, 3 cm feet) and G1 (wide feet, ankle roll) want different
    balance strategies; the policy must infer which body it is from motion alone, so it hedges. This is the main limit now.
-8. **Engineering notes**
+8. **A short observation history alone did not break the trade-off** (run 12). The policy learned to use the
+   extra frames, but within 10M steps the balance between bodies just moved again (G1 up, H1 down).
+   Possible reasons: 0.08 s of history is short for identifying a body; the 256-unit first layer now has 5× the
+   inputs; or the bodies genuinely need conflicting strategies and the network needs more capacity/time.
+9. **Engineering notes**
    * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
      TensorBoard can cut training speed by 3×.
    * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
    * macOS: use `mjpython` for `play.py` (passive viewer); give `mujoco.viewer --mjcf=` an **absolute** path.
    * zsh does not word-split `$VAR` — pass multiple run dirs literally to `evaluate.py`.
    * Python prompts "find devices on local networks" for TensorBoard — not needed, deny is fine.
+   * **Bug found 2026-11-26 (fixed in train.py):** `VecNormalize.load()` keeps the action/observation spaces pickled
+     with the run it was saved from. Resuming passed those to PPO, so `--action-limit 2.0` silently stayed at ±1
+     (SB3 clips actions to the model's action space). Every saved model reports ±1, and evaluation clipped to ±1 too,
+     so measured numbers are valid — the "bigger steps" range simply never took effect.
+   (Referred to as §6.8 above; it is the last bullet of the engineering notes.) Fixed by setting
+     `venv.action_space = venv.venv.action_space` after loading. A future run with a real ±2 range is untested.
 
 ---
 
@@ -252,7 +281,12 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 
 ## 8. Ideas for next session
 
-1. **Long balanced run** from `mixed3_v4` or `mixed3_v3` (2/2/2 envs, ~10M steps, randomization on) — cheapest next try.
+0. *(Tried in run 12: 5-frame observation history — no overall gain, see §5.5.)*
+1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
+1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window
+   is more likely to reveal which body it is.
+1c. **Real ±0.5 rad action range** now that the resume bug is fixed (`--action-limit 2.0` actually applies) — may help
+   stepping/recovery at 1.0+ m/s. Changes the action meaning, so start with gentler pushes.
 2. **Body-description inputs** (stand height, mass, has-ankle-roll, foot width), zero-initialized so training starts
    exactly at the current policy — the change most likely to lift all three at once (user preferred not to, so far).
 3. **Policy with history** (stack last N observations or an RNN) — lets it identify the body implicitly from a

@@ -77,5 +77,5 @@ cd ~/Projects/asimov-stand && .venv/bin/tensorboard --logdir runs --port 6006
 ```
 
 `train.py` flags: `--resume DIR`, `--robot asimov|g1|h1|mixed|comma,list` (envs cycle through the list),
-`--randomize`, `--task stand|recover`, `--action-limit`, `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
+`--randomize`, `--task stand|recover`, `--action-limit`, `--history N` (observation frames; resuming from fewer frames zero-initializes the new inputs), `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
 Before starting a new run from a checkpoint, back it up: `cp -R runs/X runs/X_backup && chmod -R a-w runs/X_backup`.
