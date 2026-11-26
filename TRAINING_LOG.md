@@ -17,8 +17,10 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
 * **Latest:** runs 16–17 (`teacher_v2`, `student_v2`) — teacher_v1 given the real ±0.5 rad range (gradually widened),
   student re-trained on it (§5.8). Before that: RMA teacher–student v1 (runs 14–15, §5.7).
   Earlier experiments: `runs/feel_v1` (feel + memory, on par with mixed3_v3, §5.6), `runs/hist_v1` (no gain, §5.5).
-* **Main open problems now:** pushes ≥1.4 m/s still knock robots over most of the time; eval noise (10 episodes/cell);
-  sim-only setup. The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
+* **Confirmed with a 50-episode, paired-seed evaluation (§5.9):** student_v2 is clearly better than mixed3_v3 at
+  1.4 m/s on all 6 body configs and at 1.0 m/s on 5 of 6 (6th: tie); biggest gain on H1 (+10 s at 1.0 m/s).
+* **Main open problems now:** pushes ≥1.4 m/s still knock robots over most of the time (falls 66–92%); a possible
+  small regression on varied G1 at light pushes (more falls than mixed3_v3, not yet significant); sim-only setup. The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
 Total training: **84M environment steps** across 17 runs, ≈ **8.3 hours** of training time.
 
@@ -318,6 +320,45 @@ robots now sometimes survive 1.4 m/s (e.g. Asimov 2/10, H1 3/10 for teacher_v2),
 * **The body trade-off is largely gone**: student_v2 ≥ mixed3_v3 on 5 of 6 cells at 1.0 m/s; the 6th (Asimov exact,
   16.4 vs 17.3) is within noise.
 
+### 5.9 Reliable evaluation — 50 episodes per cell, paired seeds (`eval_stats.py`)
+
+10 episodes per cell was too noisy to trust differences of a few seconds. `eval_stats.py` runs every policy on the
+**same 50 seeds** (same start, pushes and body variation), reports mean survival ± 95% CI, falls with a 95% Wilson
+interval, and the **paired** difference vs a baseline (called "better"/"worse" only if its 95% CI excludes 0).
+Push probability 0.015/step, seeds 5000–5049 (disjoint from evaluate.py's 1000–1009). 3,600 episodes, ~15 min.
+Reports: `evals/stats/report_*.txt`; per-episode CSVs alongside.
+
+**Mean survival (s), 50 episodes — baseline mixed3_v3; ▲ = clearly better, ▼ = clearly worse, · = no clear difference**
+
+| Body | Push | mixed3_v3 | student_v1 | teacher_v2 | **student_v2** |
+|---|---|---|---|---|---|
+| Asimov | 1.0 | 14.8 | 13.5 · | 17.1 ▲ | **16.9 ▲** |
+| Asimov | 1.4 | 6.3 | 6.3 · | 8.9 ▲ | **9.0 ▲** |
+| Asimov ±25% | 1.0 | 15.0 | 13.6 · | 15.1 · | 15.7 · |
+| Asimov ±25% | 1.4 | 6.3 | 5.6 · | 8.4 ▲ | **9.3 ▲** |
+| G1 | 1.0 | 13.2 | 15.9 ▲ | 15.1 · | **16.0 ▲** |
+| G1 | 1.4 | 5.8 | 5.9 · | 8.9 ▲ | **9.8 ▲** |
+| G1 ±25% | 0.6 | 17.9 | 16.2 · | 15.9 · | 16.6 · (17 vs 8 falls) |
+| G1 ±25% | 1.0 | 9.6 | 10.1 · | 11.8 · | **12.2 ▲** |
+| G1 ±25% | 1.4 | 4.6 | 4.8 · | 6.9 ▲ | **7.3 ▲** |
+| H1 | 0.6 | 16.7 | 18.2 · | 20.0 ▲ | **20.0 ▲** (0/50 falls) |
+| H1 | 1.0 | 8.1 | 11.3 ▲ | 17.9 ▲ | **18.0 ▲** (+9.9 s) |
+| H1 | 1.4 | 4.3 | 5.0 · | **13.0 ▲** | 11.4 ▲ |
+| H1 ±25% | 0.6 | 13.8 | 17.1 ▲ | 19.4 ▲ | **19.4 ▲** |
+| H1 ±25% | 1.0 | 7.6 | 9.4 · | 15.6 ▲ | **17.8 ▲** (+10.2 s) |
+| H1 ±25% | 1.4 | 3.9 | 4.7 · | 9.2 ▲ | **9.9 ▲** |
+
+(Asimov / Asimov ±25% / G1 at 0.6 m/s: all policies 19.2–20.0 s, no clear differences.)
+
+* **student_v2 > mixed3_v3 is real:** clearly better at 1.4 m/s on 6/6 configs and at 1.0 m/s on 5/6 (6th a tie).
+* **Earlier 10-episode numbers over-stated mixed3_v3 on Asimov** (17.3 s → 14.8 s with 50 episodes). The "Asimov got
+  worse after mixed3_v3" observation (§6) was mostly noise.
+* **student_v1 vs mixed3_v3:** mostly no clear difference except H1 — RMA without the wider range helped H1 only.
+* **student_v2 ≈ teacher_v2** everywhere (one exception: H1 1.4 m/s, teacher 13.0 vs student 11.4).
+* **Watch item:** G1 ±25% at 0.6 m/s — every newer policy has more falls than mixed3_v3 (student_v2 17/50 vs 8/50);
+  survival difference not significant yet.
+* **Still hard:** at 1.4 m/s the best policy still falls 66–92% of the time.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
@@ -361,7 +402,9 @@ robots now sometimes survive 1.4 m/s (e.g. Asimov 2/10, H1 3/10 for teacher_v2),
 11. **Lifting the leg-range cap was worth more than every perception change combined** (runs 16–17). Measure first:
    the "always at the cap" check took one minute and pointed straight at the bottleneck. Widen a cap gradually when
    the policy is saturated against it.
-12. **Engineering notes**
+12. **Small evals mislead.** With 10 episodes/cell, mixed3_v3's Asimov score was ~2.5 s too high and suggested a
+   regression that wasn't there. Paired seeds + 50 episodes give ±1.5–2 s CIs at ~1 s per episode on this Mac.
+13. **Engineering notes**
    * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
      TensorBoard can cut training speed by 3×.
    * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
@@ -393,7 +436,7 @@ robots now sometimes survive 1.4 m/s (e.g. Asimov 2/10, H1 3/10 for teacher_v2),
 0b. *(Done: RMA teacher–student, runs 14–15 — best balance so far, §5.7.)*
 0c. *(Done: real ±0.5 rad range — runs 16–17, biggest gain so far, §5.8.)*
 0e. **Push training harder** (1.4–1.6 m/s) with the wide range; check whether ±0.5 rad is now saturated too.
-0d. **More eval episodes** (≥30/cell) before trusting differences of 2–4 s.
+0d. *(Done: 50-episode paired evaluation, §5.9 — use `eval_stats.py` for every future comparison.)*
 1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
 1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window
    is more likely to reveal which body it is.
