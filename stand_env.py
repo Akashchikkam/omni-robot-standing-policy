@@ -28,13 +28,17 @@ class AsimovStandEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
 
     def __init__(self, push_prob=0.01, push_speed=0.6, init_noise=0.05, render_mode=None,
-                 task="stand", action_limit=1.0, robot="asimov", randomize=None, history=1):
+                 task="stand", action_limit=1.0, robot="asimov", randomize=None, history=1,
+                 history_stride=1, feel=False):
         """task="stand": stay put (v1/v2). task="recover": allowed and rewarded to step
         when a push makes standing still impossible, then settle back to the stand pose.
         action_limit: actions live in [-limit, limit] (x ACTION_SCALE rad).
         history: observation = current frame followed by the previous history-1 frames
-        (newest first), so the policy can infer the body from recent motion."""
-        self.history = int(history)
+        (newest first), so the policy can infer the body from recent motion.
+        history_stride: control steps between stored frames (stride 2 x 13 frames = 0.5 s).
+        feel: add "muscle feeling" to each frame: motor effort (torque, x0.02 per Nm) and
+        tracking error (commanded - actual angle) for the 13 policy joints."""
+        self.history, self.history_stride, self.feel = int(history), int(history_stride), bool(feel)
         self.task, self.action_limit = task, action_limit
         # randomize: None/False = exact model; dict of +/- fractions, e.g.
         # {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}. Hidden from the policy.
@@ -52,7 +56,7 @@ class AsimovStandEnv(gym.Env):
             self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
         self.robot = robot
         self.action_space = gym.spaces.Box(-action_limit, action_limit, (n,), np.float32)
-        self.frame_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor)
+        self.frame_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor) + (2 * n if self.feel else 0)
         obs_dim = self.frame_dim * self.history
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.render_mode = render_mode
@@ -128,11 +132,12 @@ class AsimovStandEnv(gym.Env):
         f = self._frame()
         if self.history == 1:
             return f
+        span = (self.history - 1) * self.history_stride + 1   # frames kept, newest first
         if reset:
-            self._hist = [f] * self.history
+            self._hist = [f] * span
         else:
-            self._hist = [f] + self._hist[:-1]
-        return np.concatenate(self._hist)
+            self._hist = [f] + self._hist[:span - 1]
+        return np.concatenate(self._hist[::self.history_stride])
 
     def _frame(self):
         d = self.data
@@ -148,7 +153,14 @@ class AsimovStandEnv(gym.Env):
             self.valid * self.sign * d.qvel[self.pol_vadr] * 0.05,
             self.last_action,
             self.descriptor,
+            self._feel() if self.feel else [],
         ]).astype(np.float32)
+
+    def _feel(self):
+        d, vs = self.data, self.valid * self.sign
+        torque = d.actuator_force[self.pol_act] * 0.02                     # ~[-1,1] for 50 Nm
+        err = d.ctrl[self.pol_act] - d.qpos[self.pol_qadr]                 # where it was told vs where it is
+        return np.concatenate([vs * torque, vs * err * 5.0])
 
     # ---- gym API -------------------------------------------------------
     def reset(self, seed=None, options=None):
