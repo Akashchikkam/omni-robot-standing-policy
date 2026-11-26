@@ -47,7 +47,7 @@ if __name__ == "__main__":
     for r in runs:
         act, name, cfg = load_policy(r)
         obs_kw = dict(history=cfg.get("history", 1), history_stride=cfg.get("history_stride", 1),
-                      feel=cfg.get("feel", False))
+                      feel=cfg.get("feel", False), priv=cfg.get("priv", False))
         policies.append((r.rstrip("/").split("/")[-1], act, cfg["action_limit"], obs_kw))
 
     print(f"Body: {robot}{' (varied +/-%d%%)' % (rand['mass'] * 100) if rand else ''}. Mean survival (s, max 20) and falls out of {EPISODES}\n")

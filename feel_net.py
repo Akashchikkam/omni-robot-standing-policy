@@ -31,3 +31,21 @@ class HistoryEncoder(BaseFeaturesExtractor):
         past = obs[:, self.frame_dim:].reshape(obs.shape[0], self.history - 1, self.frame_dim)
         latent = self.head(self.conv(past.transpose(1, 2)))
         return torch.cat([cur, latent], dim=1)
+
+
+class PrivEncoder(BaseFeaturesExtractor):
+    """RMA teacher front-end: obs = [base frame, privileged body info] -> [base frame, body code z].
+
+    z (8 numbers) is the teacher's compressed "who am I" code. The student later learns to
+    produce the same z from feel history alone, so privileged info is never needed at run time.
+    """
+    def __init__(self, observation_space, base_dim, priv_dim, z_dim=8):
+        super().__init__(observation_space, features_dim=base_dim + z_dim)
+        self.base_dim = base_dim
+        self.enc = nn.Sequential(nn.Linear(priv_dim, 32), nn.ELU(), nn.Linear(32, z_dim))
+
+    def body_code(self, obs):
+        return self.enc(obs[:, self.base_dim:])
+
+    def forward(self, obs):
+        return torch.cat([obs[:, :self.base_dim], self.body_code(obs)], dim=1)

@@ -15,7 +15,8 @@ asimov-stand/
 ├── robots.py            G1 + H1 scenes and the canonical joint mapping (signs, missing joints)
 ├── stand_env.py         Gymnasium env: obs/action/reward, pushes, hidden body randomization
 ├── train.py             PPO training (Stable-Baselines3), resume, push curriculum, body mix
-├── feel_net.py          history encoder ("body sense") used with --feel
+├── feel_net.py          history encoder ("body sense", --feel) and privileged encoder (RMA teacher, --priv)
+├── rma_student.py       RMA phase 2: student learns the teacher's body code from feel history
 ├── policy.py            load a run as obs -> action
 ├── evaluate.py          survival / falls vs push strength (+ --robot, --vary)
 ├── play.py              watch a policy in the MuJoCo viewer (run with mjpython)
@@ -71,6 +72,18 @@ Continue training from a checkpoint (example: balanced 3-body run with randomiza
 cd ~/Projects/asimov-stand && .venv/bin/python -u train.py --resume runs/mixed3_v4 --robot asimov,g1,h1 --randomize --name mixed3_v5 --task recover --action-limit 2.0 --steps 10000000 --push-start 0.6 --push-end 1.2 --push-prob 0.01 | tee logs/runs_mixed3_v5.log
 ```
 
+RMA teacher, then student (the student never sees body info at run time):
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python -u train.py --resume runs/mixed3_v3_backup --priv --robot asimov,g1,h1 --randomize --name teacher_v1 --task recover --action-limit 1.0 --steps 6000000 --push-start 0.6 --push-end 1.2
+```
+
+```bash
+cd ~/Projects/asimov-stand && .venv/bin/python -u rma_student.py --teacher runs/teacher_v1_backup --name student_v1 --steps 3000000
+```
+
+Watch the student on any body: `.venv/bin/mjpython play.py runs/student_v1 --robot h1`
+
 TensorBoard:
 
 ```bash
@@ -78,5 +91,5 @@ cd ~/Projects/asimov-stand && .venv/bin/tensorboard --logdir runs --port 6006
 ```
 
 `train.py` flags: `--resume DIR`, `--robot asimov|g1|h1|mixed|comma,list` (envs cycle through the list),
-`--randomize`, `--task stand|recover`, `--action-limit`, `--history N` (observation frames; resuming from fewer frames zero-initializes the new inputs), `--history-stride K`, `--feel` (motor torque + tracking error + conv history encoder in `feel_net.py`), `--torch-threads`, `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
+`--randomize`, `--task stand|recover`, `--action-limit`, `--history N` (observation frames; resuming from fewer frames zero-initializes the new inputs), `--history-stride K`, `--feel` (motor torque + tracking error + conv history encoder in `feel_net.py`), `--priv` (RMA teacher with privileged body info), `--torch-threads`, `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
 Before starting a new run from a checkpoint, back it up: `cp -R runs/X runs/X_backup && chmod -R a-w runs/X_backup`.
