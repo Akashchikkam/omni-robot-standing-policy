@@ -3,7 +3,11 @@
 Train one standing / push-recovery policy (PPO, CPU) that works on several humanoid bodies in MuJoCo:
 **Asimov 1**, **Unitree G1** and **Unitree H1**. Runs on an Apple M1 laptop.
 
-**Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md).**
+**Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md)** — start at its
+"▶ Resume here" section.
+
+**Current best:** `runs/student_v3_backup` (git tag `best-student_v3`) — one policy for all three robots, recognises its
+body from 0.5 s of motor effort / motion (no body ID), ±0.5 rad leg range, trained on pushes up to 1.6 m/s.
 
 ## Layout
 
@@ -45,16 +49,16 @@ cd ~/Projects/asimov-stand && python3 -m venv .venv && .venv/bin/pip install "mu
 
 ## Common commands
 
-Watch the best all-rounder on any body (`asimov`, `g1`, `h1`):
+Watch the best policy on any body (`asimov`, `g1`, `h1`):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/mixed3_v3_backup --robot h1
+cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/student_v3_backup --robot h1
 ```
 
 Stronger random shoves:
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/mixed3_v3_backup --robot g1 --push-speed 1.2
+cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/student_v3_backup --robot g1 --push-speed 1.2
 ```
 
 Evaluate (exact bodies, or unseen ±25% variations):

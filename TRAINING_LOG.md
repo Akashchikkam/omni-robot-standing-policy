@@ -28,6 +28,47 @@ Total training: **95M environment steps** across 19 runs, ≈ **9.3 hours** of t
 
 ---
 
+## ▶ Resume here (paused 2026-11-27 ~01:20)
+
+**State:** 19 runs, 95M steps, ~9.3 h training. Nothing running. Everything committed; key checkpoints have read-only
+`runs/*_backup` copies and git tags. Use the backups (not the working run folders) as starting points.
+
+**Best policy:** `runs/student_v3_backup` (tag `best-student_v3`) + its teacher `runs/teacher_v3_backup`.
+Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodies, hidden randomization, no body ID.
+
+**Priority list (from the session's problem list; ✓ = done):**
+1. ✓ Leg-range cap (±0.25 → ±0.5 rad) — biggest win (§5.8).
+2. ✓ Harder pushes (to 1.6 m/s) — G1/H1 clearly better, Asimov flat (§5.10). Still: falls 58–94% at 1.4 m/s.
+3. ✓ Reliable evaluation — `eval_stats.py`, 50 paired episodes, 95% CIs (§5.9).
+4. Next up → **widen still-capped joints**: hip yaw (Asimov, G1 ~65–84% of steps at cap) and H1 knees (~65%).
+   Likely why Asimov didn't gain from harder pushes. Change only those joints' range, keep others at ±0.5 rad.
+5. Student body-guess precision (imitation loss flat ~0.14–0.17; student ≈ teacher, so low priority now).
+6. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
+7. Randomize limb lengths/proportions for broader generalization.
+8. Walking.
+
+**Recipe that works (copy for the next run):**
+```bash
+cd ~/Projects/asimov-stand
+# 1) teacher from the latest teacher backup (privileged body info is a training aid only)
+.venv/bin/python -u train.py --resume runs/teacher_v3_backup --priv --robot asimov,g1,h1 --randomize \
+    --name teacher_v4 --task recover --action-limit 2.0 --steps 8000000 --push-start 1.0 --push-end 1.6 \
+    | tee logs/runs_teacher_v4.log
+cp -R runs/teacher_v4 runs/teacher_v4_backup && chmod -R a-w runs/teacher_v4_backup
+# 2) student (no body info at run time)
+.venv/bin/python -u rma_student.py --teacher runs/teacher_v4_backup --name student_v4 --steps 3000000 \
+    --push-start 1.0 --push-end 1.6 | tee logs/runs_student_v4.log
+cp -R runs/student_v4 runs/student_v4_backup && chmod -R a-w runs/student_v4_backup
+# 3) reliable comparison vs the current best (repeat per body, with and without --vary 0.25)
+.venv/bin/python eval_stats.py runs/student_v3_backup runs/student_v4_backup --robot g1 --episodes 50 --pushes 0.6 1.0 1.4 1.6
+```
+Then: add a section to this log, `git add -A && git commit`, and `git tag -a run-NN-... -m "..."`.
+
+**Gotchas:** zsh doesn't split `$VAR` lists — write run folders out literally. Don't run a MuJoCo viewer or TensorBoard
+during training (up to 3× slower). On macOS use `mjpython` for `play.py`.
+
+---
+
 ## 2. Lineage (every checkpoint and what it was trained on)
 
 Each run starts from the previous run's final weights **and** its observation-normalization stats.
