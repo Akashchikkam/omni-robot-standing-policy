@@ -34,7 +34,7 @@ def main():
         act, name, cfg = load_policy(args.run_dir)
         limit = cfg["action_limit"]
         obs_kw = dict(history=cfg.get("history", 1), history_stride=cfg.get("history_stride", 1),
-                      feel=cfg.get("feel", False))
+                      feel=cfg.get("feel", False), priv=cfg.get("priv", False))
         robot = args.robot or cfg.get("robot", "asimov")
         if robot == "mixed" or "," in robot:
             robot = "asimov"  # trained on several bodies; pick one with --robot

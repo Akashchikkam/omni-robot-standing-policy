@@ -13,6 +13,7 @@ import numpy as np
 import scene
 
 ACTION_SCALE = 0.25   # rad per unit action
+PRIV_DIM = 8          # privileged body-info vector (RMA teacher only)
 FRAME_SKIP = 4        # 0.005 s physics * 4 = 50 Hz control
 EP_SECONDS = 20.0
 
@@ -29,7 +30,7 @@ class AsimovStandEnv(gym.Env):
 
     def __init__(self, push_prob=0.01, push_speed=0.6, init_noise=0.05, render_mode=None,
                  task="stand", action_limit=1.0, robot="asimov", randomize=None, history=1,
-                 history_stride=1, feel=False):
+                 history_stride=1, feel=False, priv=False):
         """task="stand": stay put (v1/v2). task="recover": allowed and rewarded to step
         when a push makes standing still impossible, then settle back to the stand pose.
         action_limit: actions live in [-limit, limit] (x ACTION_SCALE rad).
@@ -39,6 +40,9 @@ class AsimovStandEnv(gym.Env):
         feel: add "muscle feeling" to each frame: motor effort (torque, x0.02 per Nm) and
         tracking error (commanded - actual angle) for the 13 policy joints."""
         self.history, self.history_stride, self.feel = int(history), int(history_stride), bool(feel)
+        # priv: append PRIVILEGED body info (8 numbers, see _privileged) to each frame.
+        # Only for training an RMA teacher; it is always also returned in info["priv"].
+        self.priv = bool(priv)
         self.task, self.action_limit = task, action_limit
         # randomize: None/False = exact model; dict of +/- fractions, e.g.
         # {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}. Hidden from the policy.
@@ -56,7 +60,8 @@ class AsimovStandEnv(gym.Env):
             self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
         self.robot = robot
         self.action_space = gym.spaces.Box(-action_limit, action_limit, (n,), np.float32)
-        self.frame_dim = 3 + 3 + 3 + 1 + n + n + n + len(self.descriptor) + (2 * n if self.feel else 0)
+        self.frame_dim = (3 + 3 + 3 + 1 + n + n + n + len(self.descriptor) + (2 * n if self.feel else 0)
+                          + (PRIV_DIM if self.priv else 0))
         obs_dim = self.frame_dim * self.history
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.render_mode = render_mode
@@ -154,7 +159,28 @@ class AsimovStandEnv(gym.Env):
             self.last_action,
             self.descriptor,
             self._feel() if self.feel else [],
+            self._priv if self.priv else [],
         ]).astype(np.float32)
+
+    def _privileged(self):
+        """Body facts a real robot is never told (used only to train an RMA teacher):
+        stand height, total mass, has-ankle-roll, foot half-width, and this episode's
+        randomization scales (mass, friction, motor kp, torque limit). Roughly centred on 0."""
+        m, nom = self.model, self._nominal
+        foot_y = max(abs(m.geom_pos[g][1]) for side in self.foot_geoms for g in side)
+        ankle_roll = self.valid[[scene.POLICY_JOINTS.index("left_ankle_roll_joint"),
+                                 scene.POLICY_JOINTS.index("right_ankle_roll_joint")]].mean()
+        act = self._act_idx
+        return np.array([
+            self.pelvis_z0 / 0.8 - 1.0,
+            nom["mass"].sum() / 40.0 - 1.0,
+            ankle_roll - 0.5,
+            foot_y / 0.02 - 1.0,
+            m.body_mass.sum() / nom["mass"].sum() - 1.0,
+            m.geom_friction[self.floor_id, 0] / nom["friction"][self.floor_id, 0] - 1.0,
+            (m.actuator_gainprm[act, 0] / nom["gain"][act, 0]).mean() - 1.0,
+            (m.actuator_forcerange[act, 1] / np.maximum(nom["force"][act, 1], 1e-6)).mean() - 1.0,
+        ], dtype=np.float32) * 4.0
 
     def _feel(self):
         d, vs = self.data, self.valid * self.sign
@@ -169,6 +195,7 @@ class AsimovStandEnv(gym.Env):
         rng = self.np_random
         if self.randomize:
             self._randomize_body(rng)
+        self._priv = self._privileged()
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
         d.qpos[self.pol_qadr] += rng.uniform(-self.init_noise, self.init_noise, len(self.pol_qadr))
         d.qvel[0:2] = rng.uniform(-0.1, 0.1, 2)
@@ -179,7 +206,7 @@ class AsimovStandEnv(gym.Env):
         self.steps = 0
         self.air_time = np.zeros(2)
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
-        return self._obs(reset=True), {}
+        return self._obs(reset=True), {"priv": self._priv}
 
     def step(self, action):
         m, d = self.model, self.data
@@ -223,7 +250,7 @@ class AsimovStandEnv(gym.Env):
         if fell:
             reward -= 50.0
         truncated = self.steps >= self.max_steps
-        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell}
+        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell, "priv": self._priv}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
         """Stand still when calm; when pushed hard, take real steps to stay up, then settle."""

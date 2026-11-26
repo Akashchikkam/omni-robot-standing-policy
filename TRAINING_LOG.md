@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–13), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–15), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -9,16 +9,18 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
 
 * A single PPO policy (one network, **no body ID input**) keeps **Asimov 1, Unitree G1 and Unitree H1**
   standing for the full 20 s with no pushes and recovers from moderate pushes (~0.6 m/s) on all three.
-* **Best all-rounder:** `runs/mixed3_v3_backup` (also `runs/mixed3_v3`).
+* **Best balanced across bodies:** `runs/student_v1` (RMA student, no body info at run time) — best H1 of any
+  3-body policy (1.0 m/s ~2× mixed3_v3), best G1 on unseen varied bodies; weaker than mixed3_v3 on exact Asimov/G1
+  at 1.0 m/s (§5.7). **Strongest on exact Asimov/G1:** `runs/mixed3_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** `runs/feel_v1` — "muscle feel" (motor torque + tracking error) + 0.5 s history encoder, no body ID,
-  warm-started from mixed3_v3. Roughly on par with mixed3_v3 overall (better G1 on varied bodies, worse Asimov at
-  1.0 m/s); see §5.6. `runs/hist_v1` (5-frame history) did not beat mixed3_v3 either (§5.5).
+* **Latest:** RMA teacher–student (runs 14–15): `runs/teacher_v1` learns with privileged body info (training aid only);
+  `runs/student_v1` recognises the body from 0.5 s of "feel" and uses the teacher's reflexes (§5.7).
+  Earlier experiments: `runs/feel_v1` (feel + memory, on par with mixed3_v3, §5.6), `runs/hist_v1` (no gain, §5.5).
 * **Main open problem:** hard pushes (≥1.0 m/s) on all three at once. Without a body ID the policy
   trades off between bodies — whichever body gets more training improves and the others slip.
 
-Total training: **64M environment steps** across 13 runs, ≈ **6.5 hours** of training time.
+Total training: **73M environment steps** across 15 runs, ≈ **7.3 hours** of training time.
 
 ---
 
@@ -60,6 +62,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 11 | `mixed3_v4` | h1_v2_backup | 3× H1, 2× G1, 1× Asimov | recover | 0.4→1.2, 0.01 | yes | 5.0M | 21.8 min |
 | 12 | `hist_v1` | mixed3_v4_backup (history 1→5, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~48 min |
 | 13 | `feel_v1` | mixed3_v3_backup (+feel, 13×2-step history encoder, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~1 h 45 min |
+| 14 | `teacher_v1` | mixed3_v3_backup (+8 privileged body inputs → body code z, zero-init) | 2× each | recover (PPO) | 0.6→1.2, 0.01 | yes | 6.0M | ~29 min |
+| 15 | `student_v1` | teacher_v1_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 0.6→1.2, 0.01 | yes | 3.0M | ~20 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -198,6 +202,8 @@ These Asimov-only tables were printed to the console during the session (not sav
 | mixed3_v4 | 20/0 | 18.4/1 | 10.0/9 | 18.9/2 | 17.2/3 | 8.3/10 | 20/0 | **20/0** | 10.8/8 |
 | hist_v1 | 20/0 | 18.5/1 | 10.9/8 | 20/0 | 18.6/2 | 11.4/9 | 20/0 | 15.7/4 | 7.6/8 |
 | feel_v1 | 20/0 | 20/0 | 13.6/8 | 20/0 | 20/0 | 14.4/6 | 20/0 | 17.0/2 | 7.0/9 |
+| teacher_v1 *(privileged)* | 20/0 | 18.5/1 | 13.5/6 | 20/0 | 20/0 | 13.8/7 | 20/0 | 18.4/1 | 9.4/9 |
+| **student_v1** | 20/0 | 18.5/1 | 13.3/7 | 20/0 | 19.5/1 | 11.8/8 | 20/0 | 18.4/1 | **11.3/9** |
 
 At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v3), G1 7.9 s (mixed3_v1), H1 6.0 s (mixed3_v4).
 
@@ -210,7 +216,9 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 | h1_v2 | 20/0 | 18.2/1 | 9.3/10 | 3.4/10 | 3.1/10 | 2.7/10 | 20/0 | **19.4/1** | **10.8/9** |
 | mixed3_v4 | 20/0 | 18.1/2 | 9.7/9 | 18.6/3 | 17.3/4 | 7.2/10 | 18.9/1 | 17.7/2 | 7.0/9 |
 | hist_v1 | 20/0 | 18.2/1 | 10.9/8 | 17.2/2 | 16.0/5 | 6.9/10 | 20/0 | 15.4/6 | 6.7/10 |
-| feel_v1 | 20/0 | 18.2/1 | 11.4/9 | 20/0 | 17.6/2 | **10.7/8** | 18.2/1 | 13.4/7 | **7.6/10** |
+| feel_v1 | 20/0 | 18.2/1 | 11.4/9 | 20/0 | 17.6/2 | 10.7/8 | 18.2/1 | 13.4/7 | 7.6/10 |
+| teacher_v1 *(privileged)* | 20/0 | 18.2/1 | 14.3/6 | 18.6/1 | 17.9/2 | 8.7/9 | 20/0 | **19.5/1** | **10.4/9** |
+| **student_v1** | 20/0 | 18.2/1 | **14.3/6** | 20/0 | **20.0/0** | **10.8/8** | 20/0 | 16.1/4 | 10.3/10 |
 
 ### 5.5 Run 12 — observation history (`hist_v1`)
 
@@ -241,6 +249,36 @@ Result after 10M steps (~1,600 steps/s; the encoder's first version ran at 1,240
 * Training-curve average across bodies led mixed3_v3 by 1–1.5 s at 0.7–0.8 m/s pushes, then tied from 0.9 m/s up.
 **Verdict:** a modest, uneven change — not the breakthrough on the H1 / G1 trade-off. With 10 episodes per cell the
 differences are mostly within noise.
+
+### 5.7 Runs 14–15 — RMA teacher–student (`teacher_v1`, `student_v1`)
+
+**Teacher** (`train.py --priv`): obs = 49 base + 8 privileged body facts (stand height, total mass, has-ankle-roll,
+foot half-width, this episode's mass / friction / kp / torque scales). `feel_net.PrivEncoder` maps them to an 8-number
+body code z; MLP input = [49 base, z]. Warm-started from mixed3_v3 with z columns zero (verified identical actions).
+**Student** (`rma_student.py`): teacher frozen. A conv encoder over the 0.5 s feel history (13 × 75) predicts z;
+action = teacher controller(base obs, ẑ). DAgger: the student drives; the teacher's true z is mixed in for a share of
+steps that decays 1 → 0 over the first 20%. Loss = MSE(ẑ, z) + MSE(teacher action with ẑ, with z).
+History normalization reused from feel_v1. **Privileged info is only a training label; never an input at run time.**
+
+Results (1.0 m/s pushes, mean s / falls; full tables `evals/14_rma__*`):
+
+| Body | mixed3_v3 | feel_v1 | teacher | **student** |
+|---|---|---|---|---|
+| Asimov exact | **17.3/3** | 13.6/8 | 13.5/6 | 13.3/7 |
+| Asimov ±25% | 13.9/7 | 11.4/9 | **14.3/6** | **14.3/6** |
+| G1 exact | **15.2/7** | 14.4/6 | 13.8/7 | 11.8/8 |
+| G1 ±25% | 8.9/9 | 10.7/8 | 8.7/9 | **10.8/8** |
+| H1 exact | 6.3/10 | 7.0/9 | 9.4/9 | **11.3/9** |
+| H1 ±25% | 5.6/10 | 7.6/10 | **10.4/9** | 10.3/10 |
+| *sum of the 6* | 67.2 | 64.7 | 69.5 | **71.8** |
+
+* **The student ≈ the teacher.** Recognising the body from 0.5 s of feel works about as well as being told.
+* **H1 finally improved without breaking G1:** H1 at 1.0 m/s went from ~6 s (mixed3_v3) to ~10–11 s, while G1 and the
+  varied bodies held or improved. Highest 6-cell total so far.
+* **Exact Asimov and G1 at 1.0 m/s are worse than mixed3_v3** (17.3 → 13.3, 15.2 → 11.8). Every 3-body run after
+  mixed3_v3 shows the same Asimov drop, so part of mixed3_v3's Asimov score may be luck (10 episodes/cell).
+* **Even the teacher (perfect body knowledge) only modestly beats mixed3_v3 overall** → recognition is no longer the
+  main bottleneck; what the legs can physically do is (all runs are capped at ±0.25 rad corrections, §6 bug note).
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
@@ -279,7 +317,10 @@ differences are mostly within noise.
    but within 10M steps the policy did not turn that into body-specific reflexes strongly enough to break the
    trade-off. Next lever is probably a teacher–student (RMA) setup, where the body-specific reflexes are learned
    first with privileged info and the student only has to learn to recognise the body.
-10. **Engineering notes**
+10. **RMA teacher–student (runs 14–15) gave the best balance so far.** The student recognises the body from feel
+   (it matches the teacher), and the H1 gained a lot without the G1 collapsing. But the teacher itself — with perfect
+   body knowledge — is only modestly better than mixed3_v3, so the remaining limit is capability, not recognition.
+11. **Engineering notes**
    * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
      TensorBoard can cut training speed by 3×.
    * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
@@ -290,7 +331,7 @@ differences are mostly within noise.
      with the run it was saved from. Resuming passed those to PPO, so `--action-limit 2.0` silently stayed at ±1
      (SB3 clips actions to the model's action space). Every saved model reports ±1, and evaluation clipped to ±1 too,
      so measured numbers are valid — the "bigger steps" range simply never took effect.
-   (Referred to as §6.8 above; it is the last bullet of the engineering notes.) Fixed by setting
+   (Referred to as §6.8 above; it is in the engineering-notes item of §6.) Fixed by setting
      `venv.action_space = venv.venv.action_space` after loading. A future run with a real ±2 range is untested.
 
 ---
@@ -308,8 +349,10 @@ differences are mostly within noise.
 ## 8. Ideas for next session
 
 0. *(Tried: run 12, 5-frame history — no gain (§5.5); run 13, muscle feel + 0.5 s encoder — modest/uneven (§5.6).)*
-0b. **RMA (teacher–student):** teacher trained with privileged body parameters (only during training), student with
-   `feel_v1`'s encoder learns to imitate the teacher from feel history. Body info is never an input at run time.
+0b. *(Done: RMA teacher–student, runs 14–15 — best balance so far, §5.7.)*
+0c. **Real ±0.5 rad action range for the RMA teacher**, then re-distil the student. The teacher result says capability
+   is now the bottleneck; the action range never actually exceeded ±0.25 rad (bug, fixed). Start with gentler pushes.
+0d. **More eval episodes** (≥30/cell) before trusting differences of 2–4 s.
 1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
 1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window
    is more likely to reveal which body it is.

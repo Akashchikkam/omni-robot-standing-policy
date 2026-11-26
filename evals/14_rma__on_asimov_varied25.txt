@@ -1,0 +1,8 @@
+Body: asimov (varied +/-25%). Mean survival (s, max 20) and falls out of 10
+
+push level                         PD only  mixed3_v3_backup    feel_v1_backup teacher_v1_backup        student_v1
+no pushes                  2.3s 10/10 fell  20.0s  0/10 fell  20.0s  0/10 fell  20.0s  0/10 fell  20.0s  0/10 fell
+v1 training (0.6 m/s)      2.3s 10/10 fell  17.4s  2/10 fell  18.2s  1/10 fell  18.2s  1/10 fell  18.2s  1/10 fell
+1.0 m/s                    1.7s 10/10 fell  13.9s  7/10 fell  11.4s  9/10 fell  14.3s  6/10 fell  14.3s  6/10 fell
+1.4 m/s                    1.6s 10/10 fell   5.9s  9/10 fell   4.4s 10/10 fell   4.5s 10/10 fell   3.6s 10/10 fell
+1.8 m/s (beyond v2)        1.5s 10/10 fell   2.4s 10/10 fell   2.8s 10/10 fell   2.6s 10/10 fell   2.3s 10/10 fell

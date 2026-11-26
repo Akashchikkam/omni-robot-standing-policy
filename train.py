@@ -23,11 +23,11 @@ RANDOMIZE = {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}
 
 
 def make_env(rank, seed, task="stand", action_limit=1.0, robot="asimov", randomize=False, history=1,
-             history_stride=1, feel=False):
+             history_stride=1, feel=False, priv=False):
     def _f():
         env = AsimovStandEnv(task=task, action_limit=action_limit, robot=robot,
                              randomize=RANDOMIZE if randomize else None, history=history,
-                             history_stride=history_stride, feel=feel)
+                             history_stride=history_stride, feel=feel, priv=priv)
         env.reset(seed=seed + rank)
         return env
     return _f
@@ -68,14 +68,19 @@ class PushCurriculum(BaseCallback):
         return True
 
 
-def new_ppo(venv, seed, encoder=None):
-    """encoder: None, or (frame_dim, history) to put feel_net.HistoryEncoder in front of the MLPs."""
+def new_ppo(venv, seed, encoder=None, priv_encoder=None):
+    """encoder: (frame_dim, history) -> feel_net.HistoryEncoder in front of the MLPs.
+    priv_encoder: (base_dim, priv_dim) -> feel_net.PrivEncoder (RMA teacher)."""
     pk = dict(net_arch=dict(pi=[256, 128, 64], vf=[256, 128, 64]),
               activation_fn=torch.nn.ELU, log_std_init=-1.0)
     if encoder:
         from feel_net import HistoryEncoder
         pk.update(features_extractor_class=HistoryEncoder,
                   features_extractor_kwargs=dict(frame_dim=encoder[0], history=encoder[1]))
+    if priv_encoder:
+        from feel_net import PrivEncoder
+        pk.update(features_extractor_class=PrivEncoder,
+                  features_extractor_kwargs=dict(base_dim=priv_encoder[0], priv_dim=priv_encoder[1]))
     return PPO(
         "MlpPolicy", venv,
         n_steps=1024, batch_size=2048, n_epochs=5,
@@ -83,6 +88,48 @@ def new_ppo(venv, seed, encoder=None):
         ent_coef=0.0, max_grad_norm=1.0, seed=seed, device="cpu",
         policy_kwargs=pk, verbose=0,
     )
+
+
+def warm_start_teacher(resume, venv, args, bodies):
+    """Plain 49-input policy -> RMA teacher [base 49 | privileged 8], starting from identical behaviour.
+    The body-code columns of the first MLP layer start at zero; privileged-input normalization comes
+    from a short pre-roll of the old policy on each body."""
+    import pickle
+    from policy import load_policy
+    from stand_env import PRIV_DIM
+    old_vn = pickle.load(open(Path(resume) / "vecnormalize.pkl", "rb"))
+    base = old_vn.obs_rms.mean.shape[0]
+    act, _, _ = load_policy(resume)
+    privs = []
+    for body in dict.fromkeys(bodies):
+        e = AsimovStandEnv(task=args.task, action_limit=args.action_limit, robot=body, priv=True,
+                           randomize=RANDOMIZE if args.randomize else None)
+        for ep in range(60):
+            _, info = e.reset(seed=1000 + ep)
+            privs.append(info["priv"])
+    privs = np.array(privs)
+    venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
+    venv.obs_rms.mean = np.concatenate([old_vn.obs_rms.mean, privs.mean(0)])
+    venv.obs_rms.var = np.concatenate([old_vn.obs_rms.var, privs.var(0) + 1e-2])
+    venv.obs_rms.count = old_vn.obs_rms.count
+    venv.ret_rms = old_vn.ret_rms
+    old = PPO.load(str(Path(resume) / "final_model.zip"), device="cpu")
+    model = new_ppo(venv, args.seed, priv_encoder=(base, PRIV_DIM))
+    old_sd, new_sd = old.policy.state_dict(), model.policy.state_dict()
+    for k, v in new_sd.items():
+        if k not in old_sd:
+            continue
+        ov = old_sd[k]
+        if ov.shape == v.shape:
+            new_sd[k] = ov.clone()
+        else:
+            w = torch.zeros_like(v)
+            w[:, :ov.shape[1]] = ov
+            new_sd[k] = w
+    model.policy.load_state_dict(new_sd)
+    with torch.no_grad():
+        model.policy.log_std.clamp_(min=-0.8)
+    return venv, model
 
 
 def warm_start_feel(resume, venv, args, bodies):
@@ -198,6 +245,8 @@ def main():
     ap.add_argument("--feel", action="store_true",
                     help="muscle feeling (motor torque + tracking error) in every frame, and a conv history "
                          "encoder (feel_net.HistoryEncoder). Resuming a plain run warm-starts exactly.")
+    ap.add_argument("--priv", action="store_true",
+                    help="RMA teacher: privileged body info as input (training aid only; see rma_student.py)")
     ap.add_argument("--torch-threads", type=int, default=1,
                     help="CPU threads for the network update (1 is enough for the plain MLP; "
                          "the history encoder benefits from 3)")
@@ -209,17 +258,22 @@ def main():
 
     json.dump({"task": args.task, "action_limit": args.action_limit, "robot": args.robot,
                "randomize": RANDOMIZE if args.randomize else None, "history": args.history,
-               "history_stride": args.history_stride, "feel": args.feel},
+               "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
     venv = SubprocVecEnv([make_env(i, args.seed, args.task, args.action_limit, bodies[i], args.randomize,
-                                   args.history, args.history_stride, args.feel) for i in range(args.envs)])
+                                   args.history, args.history_stride, args.feel, args.priv)
+                          for i in range(args.envs)])
     venv = VecMonitor(venv)
     old_cfg = json.load(open(Path(args.resume) / "config.json")) if args.resume else {}
     old_hist = old_cfg.get("history", 1) if args.resume else None
-    if args.resume and args.feel and not old_cfg.get("feel"):
+    if args.resume and args.priv and not old_cfg.get("priv"):
+        venv, model = warm_start_teacher(args.resume, venv, args, body_list)
+        print(f"Resuming from {args.resume}: + privileged body info (teacher; new parts zero-initialized)",
+              flush=True)
+    elif args.resume and args.feel and not old_cfg.get("feel"):
         venv, model = warm_start_feel(args.resume, venv, args, body_list)
         print(f"Resuming from {args.resume}: + muscle feel + {args.history}-frame history encoder "
               f"(new parts zero-initialized)", flush=True)

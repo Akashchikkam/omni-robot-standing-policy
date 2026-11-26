@@ -9,6 +9,10 @@ from stable_baselines3 import PPO
 
 def load_policy(run_dir, checkpoint=None):
     run = Path(run_dir)
+    cfg_file = run / "config.json"
+    if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "rma_student":
+        from rma_student import load_student_policy
+        return load_student_policy(run)
     model_path = Path(checkpoint) if checkpoint else run / "final_model.zip"
     if not model_path.exists():  # training still running: use the newest checkpoint
         ckpts = sorted((run / "checkpoints").glob("*.zip"), key=lambda p: p.stat().st_mtime)
