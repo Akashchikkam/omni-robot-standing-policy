@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon (run 12, history), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–13), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -12,12 +12,13 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
 * **Best all-rounder:** `runs/mixed3_v3_backup` (also `runs/mixed3_v3`).
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** `runs/hist_v1` — 5-frame observation history (no body ID), warm-started from mixed3_v4.
-  Did **not** beat mixed3_v3 (see §5.5).
+* **Latest:** `runs/feel_v1` — "muscle feel" (motor torque + tracking error) + 0.5 s history encoder, no body ID,
+  warm-started from mixed3_v3. Roughly on par with mixed3_v3 overall (better G1 on varied bodies, worse Asimov at
+  1.0 m/s); see §5.6. `runs/hist_v1` (5-frame history) did not beat mixed3_v3 either (§5.5).
 * **Main open problem:** hard pushes (≥1.0 m/s) on all three at once. Without a body ID the policy
   trades off between bodies — whichever body gets more training improves and the others slip.
 
-Total training: **54M environment steps** across 12 runs, ≈ **4.8 hours** of training time.
+Total training: **64M environment steps** across 13 runs, ≈ **6.5 hours** of training time.
 
 ---
 
@@ -58,6 +59,7 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 10 | `h1_v2` | mixed3_v3_backup | 6× H1 | recover | 0.6→1.2, 0.01 | yes | 4.0M | 12.4 min |
 | 11 | `mixed3_v4` | h1_v2_backup | 3× H1, 2× G1, 1× Asimov | recover | 0.4→1.2, 0.01 | yes | 5.0M | 21.8 min |
 | 12 | `hist_v1` | mixed3_v4_backup (history 1→5, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~48 min |
+| 13 | `feel_v1` | mixed3_v3_backup (+feel, 13×2-step history encoder, zero-init) | 2× each | recover | 0.6→1.2, 0.01 | yes | 10.0M | ~1 h 45 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -195,6 +197,7 @@ These Asimov-only tables were printed to the console during the session (not sav
 | h1_v2 | 20/0 | 17.3/2 | 10.1/9 | 4.2/10 | 4.1/10 | 2.8/10 | 20/0 | 18.4/1 | **13.4/7** |
 | mixed3_v4 | 20/0 | 18.4/1 | 10.0/9 | 18.9/2 | 17.2/3 | 8.3/10 | 20/0 | **20/0** | 10.8/8 |
 | hist_v1 | 20/0 | 18.5/1 | 10.9/8 | 20/0 | 18.6/2 | 11.4/9 | 20/0 | 15.7/4 | 7.6/8 |
+| feel_v1 | 20/0 | 20/0 | 13.6/8 | 20/0 | 20/0 | 14.4/6 | 20/0 | 17.0/2 | 7.0/9 |
 
 At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v3), G1 7.9 s (mixed3_v1), H1 6.0 s (mixed3_v4).
 
@@ -207,6 +210,7 @@ At 1.4 m/s every policy falls on every body; best values: Asimov 10.4 s (stand_v
 | h1_v2 | 20/0 | 18.2/1 | 9.3/10 | 3.4/10 | 3.1/10 | 2.7/10 | 20/0 | **19.4/1** | **10.8/9** |
 | mixed3_v4 | 20/0 | 18.1/2 | 9.7/9 | 18.6/3 | 17.3/4 | 7.2/10 | 18.9/1 | 17.7/2 | 7.0/9 |
 | hist_v1 | 20/0 | 18.2/1 | 10.9/8 | 17.2/2 | 16.0/5 | 6.9/10 | 20/0 | 15.4/6 | 6.7/10 |
+| feel_v1 | 20/0 | 18.2/1 | 11.4/9 | 20/0 | 17.6/2 | **10.7/8** | 18.2/1 | 13.4/7 | **7.6/10** |
 
 ### 5.5 Run 12 — observation history (`hist_v1`)
 
@@ -219,6 +223,24 @@ back toward Asimov/G1 (G1 1.0 m/s 8.3 → 11.4 s; G1 no-push falls 2 → 0) and 
 1.0 m/s 10.8 → 7.6 s). mixed3_v3 is still better on Asimov and G1 at 1.0 m/s.
 It does use the history: mean |first-layer weight| per frame (t, t−1…t−4) = 0.113, 0.029, 0.030, 0.029, 0.030
 (policy) — history weights grew from 0 to ~25% of the current-frame weights.
+
+### 5.6 Run 13 — muscle feel + 0.5 s history encoder (`feel_v1`)
+
+Each frame adds 26 "feel" inputs: motor torque (×0.02/Nm) and tracking error (commanded − actual angle, ×5) for the
+13 policy joints → 75 per frame. History = 13 frames at 2-step stride (0.5 s) → 975 inputs. A small conv encoder
+(`feel_net.HistoryEncoder`: per-frame 75→32, temporal conv, → 32-d latent) feeds [current frame, latent] into the
+same 256-128-64 MLPs. Warm start from mixed3_v3: old 49 columns copied, feel + latent columns zero; feel-feature
+normalization from a 1,500-step pre-roll per body; verified identical actions (max diff < 1e-6).
+Standing effort alone separates bodies (mean |torque feature| at rest: H1 0.135, Asimov 0.081, G1 0.053).
+
+Result after 10M steps (~1,600 steps/s; the encoder's first version ran at 1,240/s and was made cheaper):
+* vs mixed3_v3: **G1 better on unseen ±25% bodies** (1.0 m/s 8.9 → 10.7 s; 1.4 m/s 6.2 → 7.2 s), G1 exact about equal
+  (fewer falls at 1.0 m/s: 7 → 6), **Asimov worse at 1.0 m/s** (17.3 → 13.6 s), **H1 about equal** (exact 1.0 m/s 6.3 → 7.0 s;
+  varied 0.6 m/s worse 17.1 → 13.4 s).
+* vs hist_v1: better on nearly every cell.
+* Training-curve average across bodies led mixed3_v3 by 1–1.5 s at 0.7–0.8 m/s pushes, then tied from 0.9 m/s up.
+**Verdict:** a modest, uneven change — not the breakthrough on the H1 / G1 trade-off. With 10 episodes per cell the
+differences are mostly within noise.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
@@ -253,7 +275,11 @@ It does use the history: mean |first-layer weight| per frame (t, t−1…t−4) 
    extra frames, but within 10M steps the balance between bodies just moved again (G1 up, H1 down).
    Possible reasons: 0.08 s of history is short for identifying a body; the 256-unit first layer now has 5× the
    inputs; or the bodies genuinely need conflicting strategies and the network needs more capacity/time.
-9. **Engineering notes**
+9. **Muscle feel + 0.5 s memory (run 13) helped a little, unevenly.** The bodies *are* distinguishable from effort,
+   but within 10M steps the policy did not turn that into body-specific reflexes strongly enough to break the
+   trade-off. Next lever is probably a teacher–student (RMA) setup, where the body-specific reflexes are learned
+   first with privileged info and the student only has to learn to recognise the body.
+10. **Engineering notes**
    * On this M1: ~1.8–5.4k env steps/s depending on body mix (H1 fastest, G1 slowest). A running MuJoCo viewer or
      TensorBoard can cut training speed by 3×.
    * MuJoCo's `noslip` solver was not the bottleneck (no speedup when disabled).
@@ -281,7 +307,9 @@ It does use the history: mean |first-layer weight| per frame (t, t−1…t−4) 
 
 ## 8. Ideas for next session
 
-0. *(Tried in run 12: 5-frame observation history — no overall gain, see §5.5.)*
+0. *(Tried: run 12, 5-frame history — no gain (§5.5); run 13, muscle feel + 0.5 s encoder — modest/uneven (§5.6).)*
+0b. **RMA (teacher–student):** teacher trained with privileged body parameters (only during training), student with
+   `feel_v1`'s encoder learns to imitate the teacher from feel history. Body info is never an input at run time.
 1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
 1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window
    is more likely to reveal which body it is.

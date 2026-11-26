@@ -15,6 +15,7 @@ asimov-stand/
 ├── robots.py            G1 + H1 scenes and the canonical joint mapping (signs, missing joints)
 ├── stand_env.py         Gymnasium env: obs/action/reward, pushes, hidden body randomization
 ├── train.py             PPO training (Stable-Baselines3), resume, push curriculum, body mix
+├── feel_net.py          history encoder ("body sense") used with --feel
 ├── policy.py            load a run as obs -> action
 ├── evaluate.py          survival / falls vs push strength (+ --robot, --vary)
 ├── play.py              watch a policy in the MuJoCo viewer (run with mjpython)
@@ -77,5 +78,5 @@ cd ~/Projects/asimov-stand && .venv/bin/tensorboard --logdir runs --port 6006
 ```
 
 `train.py` flags: `--resume DIR`, `--robot asimov|g1|h1|mixed|comma,list` (envs cycle through the list),
-`--randomize`, `--task stand|recover`, `--action-limit`, `--history N` (observation frames; resuming from fewer frames zero-initializes the new inputs), `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
+`--randomize`, `--task stand|recover`, `--action-limit`, `--history N` (observation frames; resuming from fewer frames zero-initializes the new inputs), `--history-stride K`, `--feel` (motor torque + tracking error + conv history encoder in `feel_net.py`), `--torch-threads`, `--steps`, `--envs`, `--push-start/--push-end/--push-prob`.
 Before starting a new run from a checkpoint, back it up: `cp -R runs/X runs/X_backup && chmod -R a-w runs/X_backup`.
