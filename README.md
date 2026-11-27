@@ -18,7 +18,7 @@ body from 0.5 s of motor effort / motion (no body ID), ±0.5 rad leg range, trai
 ## Layout
 
 ```
-asimov-stand/
+omni-robot-standing-policy/
 ├── README.md            this file
 ├── TRAINING_LOG.md      lineage of every checkpoint, robot models, evals, learnings, next steps
 ├── scene.py             Asimov 25-DOF scene: PD actuators, stand keyframe (writes scene_stand.xml)
@@ -52,7 +52,7 @@ Python env: `.venv` (Python 3.13) with `mujoco==3.4.0 gymnasium stable-baselines
 Recreate with:
 
 ```bash
-cd ~/Projects/asimov-stand && python3 -m venv .venv && .venv/bin/pip install "mujoco==3.4.0" gymnasium stable-baselines3 torch tensorboard onnx pillow
+cd ~/Projects/omni-robot-standing-policy && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 ## Common commands
@@ -60,45 +60,45 @@ cd ~/Projects/asimov-stand && python3 -m venv .venv && .venv/bin/pip install "mu
 Watch the best policy on any body (`asimov`, `g1`, `h1`):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/student_v3_backup --robot h1
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/mjpython play.py runs/student_v3_backup --robot h1
 ```
 
 Stronger random shoves:
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/mjpython play.py runs/student_v3_backup --robot g1 --push-speed 1.2
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/mjpython play.py runs/student_v3_backup --robot g1 --push-speed 1.2
 ```
 
 Evaluate (exact bodies, or unseen ±25% variations):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot asimov runs/mixed3_v3_backup runs/mixed3_v4
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python evaluate.py --robot asimov runs/mixed3_v3_backup runs/mixed3_v4
 ```
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python evaluate.py --robot h1 --vary 0.25 runs/mixed3_v3_backup runs/mixed3_v4
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python evaluate.py --robot h1 --vary 0.25 runs/mixed3_v3_backup runs/mixed3_v4
 ```
 
 Reliable comparison (first run = baseline):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python eval_stats.py runs/mixed3_v3_backup runs/student_v2_backup --robot h1 --episodes 50
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python eval_stats.py runs/mixed3_v3_backup runs/student_v2_backup --robot h1 --episodes 50
 ```
 
 Continue training from a checkpoint (example: balanced 3-body run with randomization):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python -u train.py --resume runs/mixed3_v4 --robot asimov,g1,h1 --randomize --name mixed3_v5 --task recover --action-limit 2.0 --steps 10000000 --push-start 0.6 --push-end 1.2 --push-prob 0.01 | tee logs/runs_mixed3_v5.log
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python -u train.py --resume runs/mixed3_v4 --robot asimov,g1,h1 --randomize --name mixed3_v5 --task recover --action-limit 2.0 --steps 10000000 --push-start 0.6 --push-end 1.2 --push-prob 0.01 | tee logs/runs_mixed3_v5.log
 ```
 
 RMA teacher, then student (the student never sees body info at run time):
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python -u train.py --resume runs/mixed3_v3_backup --priv --robot asimov,g1,h1 --randomize --name teacher_v1 --task recover --action-limit 1.0 --steps 6000000 --push-start 0.6 --push-end 1.2
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python -u train.py --resume runs/mixed3_v3_backup --priv --robot asimov,g1,h1 --randomize --name teacher_v1 --task recover --action-limit 1.0 --steps 6000000 --push-start 0.6 --push-end 1.2
 ```
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/python -u rma_student.py --teacher runs/teacher_v1_backup --name student_v1 --steps 3000000
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/python -u rma_student.py --teacher runs/teacher_v1_backup --name student_v1 --steps 3000000
 ```
 
 Watch the student on any body: `.venv/bin/mjpython play.py runs/student_v1 --robot h1`
@@ -106,7 +106,7 @@ Watch the student on any body: `.venv/bin/mjpython play.py runs/student_v1 --rob
 TensorBoard:
 
 ```bash
-cd ~/Projects/asimov-stand && .venv/bin/tensorboard --logdir runs --port 6006
+cd ~/Projects/omni-robot-standing-policy && .venv/bin/tensorboard --logdir runs --port 6006
 ```
 
 `train.py` flags: `--resume DIR`, `--robot asimov|g1|h1|mixed|comma,list` (envs cycle through the list),

@@ -1,0 +1,9 @@
+# Exact versions used for all runs (Python 3.13, Apple M1, CPU only)
+mujoco==3.4.0
+gymnasium==1.4.0
+stable_baselines3==2.9.2
+torch==2.15.0
+numpy==2.5.5
+tensorboard==2.21.0
+onnx==1.23.2
+pillow==13.0.0
