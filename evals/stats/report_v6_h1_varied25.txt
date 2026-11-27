@@ -1,0 +1,24 @@
+
+Body: h1_varied25. 50 episodes per cell, same seeds for every policy. Survival mean ± 95% CI (max 20 s); falls with 95% interval.
+
+push 0.6 m/s
+  student_v3_backup         19.7 ± 0.6 s   falls  2/50 (  1– 13%)
+  teacher_v6_backup         17.6 ± 1.6 s   falls  9/50 ( 10– 31%)   vs student_v3_backup:  -2.1 ± 1.7 s → worse
+  student_v6_backup         17.1 ± 1.5 s   falls 12/50 ( 14– 37%)   vs student_v3_backup:  -2.5 ± 1.5 s → worse
+
+push 1.0 m/s
+  student_v3_backup         17.8 ± 1.3 s   falls 13/50 ( 16– 40%)
+  teacher_v6_backup         10.4 ± 2.0 s   falls 38/50 ( 63– 86%)   vs student_v3_backup:  -7.3 ± 2.3 s → worse
+  student_v6_backup         12.2 ± 2.0 s   falls 35/50 ( 56– 81%)   vs student_v3_backup:  -5.5 ± 2.3 s → worse
+
+push 1.4 m/s
+  student_v3_backup         12.2 ± 2.1 s   falls 32/50 ( 50– 76%)
+  teacher_v6_backup          7.2 ± 1.5 s   falls 47/50 ( 84– 98%)   vs student_v3_backup:  -5.0 ± 1.8 s → worse
+  student_v6_backup          6.9 ± 1.4 s   falls 50/50 ( 93–100%)   vs student_v3_backup:  -5.4 ± 2.0 s → worse
+
+push 1.6 m/s
+  student_v3_backup          8.2 ± 1.8 s   falls 46/50 ( 81– 97%)
+  teacher_v6_backup          5.2 ± 1.1 s   falls 49/50 ( 90–100%)   vs student_v3_backup:  -2.9 ± 1.6 s → worse
+  student_v6_backup          5.6 ± 1.2 s   falls 50/50 ( 93–100%)   vs student_v3_backup:  -2.6 ± 1.5 s → worse
+
+per-episode results: evals/stats/h1_varied25__student_v3_backup__teacher_v6_backup__student_v6_backup.csv
