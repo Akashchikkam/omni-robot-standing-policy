@@ -1,5 +1,9 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
+> **Status: experimental / work in progress.** This log records an ongoing exploration — many runs here are
+> experiments that did not work (they're kept on purpose). Simulation only; nothing is validated on hardware.
+
+
 Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–24), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 

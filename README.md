@@ -1,4 +1,10 @@
-# asimov-stand
+# omni-robot-standing-policy
+
+> **⚠️ Work in progress — not yet in a useful state.**
+> This is an experimental research log, not a finished or production-ready policy. We are still exploring
+> ideas and possibilities, and results change from run to run. Everything here is **simulation-only** (MuJoCo);
+> nothing has been tested on a real robot. Interfaces, file layout and checkpoints may change without notice.
+> Use it to follow along or borrow ideas — not as something to deploy.
 
 Train one standing / push-recovery policy (PPO, CPU) that works on several humanoid bodies in MuJoCo:
 **Asimov 1**, **Unitree G1** and **Unitree H1**. Runs on an Apple M1 laptop.
