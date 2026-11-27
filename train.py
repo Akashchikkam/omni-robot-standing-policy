@@ -250,10 +250,11 @@ def main():
                          "(parallel envs cycle through the list)")
     ap.add_argument("--randomize", action="store_true",
                     help="hidden per-episode body variation: link masses, friction, motor kp/kd, torque limits")
-    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2", "recover3", "recover4"],
+    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2", "recover3", "recover4", "recover5"],
                     help="recover2 = recover + torque-aware terms; recover3 = recover + posture terms when calm "
                          "(normal stance width, feet side by side and forward, untwisted, on the spot); "
-                         "recover4 = recover3 + gradual penalties for twist, toe-out and width")
+                         "recover4 = recover3 + gradual penalties for twist, toe-out and width; "
+                         "recover5 = posture v3: gated by time since last push + stillness penalty")
     ap.add_argument("--quiet-frac", type=float, default=0.0,
                     help="share of episodes with no pushes at all (practise calm standing)")
     ap.add_argument("--action-limit", type=float, default=1.0,

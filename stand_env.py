@@ -303,7 +303,8 @@ class AsimovStandEnv(gym.Env):
 
         extra = (self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2"
                  else self._posture_terms(calm) if self.task == "recover3"
-                 else self._posture_terms(calm, gradual=True) if self.task == "recover4" else 0.0)
+                 else self._posture_terms(calm, gradual=True) if self.task == "recover4"
+                 else self._posture_v3_terms(contact) if self.task == "recover5" else 0.0)
         return extra + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
@@ -330,7 +331,7 @@ class AsimovStandEnv(gym.Env):
         yaw = [np.arctan2(*(R.T @ d.xmat[b].reshape(3, 3)[:, 0])[[1, 0]]) for b in self.foot_bodies]
         return np.array([abs(pl[1] - pr[1]), pl[0] - pr[0], yaw[0], yaw[1]])
 
-    def _posture_terms(self, calm, gradual=False):
+    def _posture_terms(self, calm, gradual=False, pen_scale=1.0, use_grace=True):
         """task="recover3": when calm, stand *properly* (from stance_quality.py, TRAINING_LOG §5.15):
         feet at their normal width, side by side, pointing forward; legs untwisted; on the spot."""
         st, st0 = self._stance(), self._stance0
@@ -354,7 +355,26 @@ class AsimovStandEnv(gym.Env):
         self.last_posture_err = (float(yaw_err), float(foot_err), float(width_err))
         # grace period: free to step for 1 s after a push, then posture ramps in over the next 1 s
         settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        if pen_scale != 1.0:      # posture v3: caller applies its own gate
+            return bonus - pen_scale * (0.5 * yaw_err + 0.5 * foot_err + 3.0 * width_err)
         return calm * settled * (bonus - 0.5 * yaw_err - 0.5 * foot_err - 3.0 * width_err)
+
+    def _posture_v3_terms(self, contact):
+        """task="recover5" (posture v3, TRAINING_LOG §5.17): close the recover4 loophole.
+
+        Gate = time since the last push only (off for 1 s after a push, ramps in over the next 1 s;
+        fully on in push-free stretches) — the policy can't avoid it by moving. When settled:
+          * posture: bonuses + half-strength gradual penalties (twist, toe-out, width/stagger);
+          * stillness: penalize pelvis speed, spinning and lifting a foot (no marching in place).
+        """
+        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        bonus_and_pen = self._posture_terms(1.0, gradual=True, pen_scale=0.5)
+        d = self.data
+        still_pen = (2.0 * np.linalg.norm(d.qvel[0:2])          # wandering / marching
+                     + 0.5 * abs(d.qvel[5])                     # spinning (yaw rate)
+                     + 0.5 * float(not contact.all()))          # foot in the air
+        self.last_still_pen = float(still_pen)
+        return settled * (bonus_and_pen - still_pen)
 
     def _torque_aware_terms(self, torque, dz, disturbed):
         """task="recover2": fit the recovery to the motors (from the fall study, TRAINING_LOG §5.12).
