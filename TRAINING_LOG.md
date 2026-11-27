@@ -62,7 +62,7 @@ Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodi
 
 **Recipe that works (copy for the next run):**
 ```bash
-cd ~/Projects/asimov-stand
+cd ~/Projects/omni-robot-standing-policy
 # 1) teacher from the latest teacher backup (privileged body info is a training aid only)
 .venv/bin/python -u train.py --resume runs/teacher_v3_backup --priv --robot asimov,g1,h1 --randomize \
     --name teacher_v4 --task recover --action-limit 2.0 --steps 8000000 --push-start 1.0 --push-end 1.6 \
