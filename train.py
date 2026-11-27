@@ -250,7 +250,8 @@ def main():
                          "(parallel envs cycle through the list)")
     ap.add_argument("--randomize", action="store_true",
                     help="hidden per-episode body variation: link masses, friction, motor kp/kd, torque limits")
-    ap.add_argument("--task", default="stand", choices=["stand", "recover"])
+    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2"],
+                    help="recover2 = recover + torque-aware terms (motor-effort penalty, stay tall while stepping)")
     ap.add_argument("--action-limit", type=float, default=1.0,
                     help="action range +/- this (x0.25 rad); 2.0 allows bigger steps")
     ap.add_argument("--push-prob", type=float, default=0.01, help="per-step push probability")

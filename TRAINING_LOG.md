@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–21), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–23), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -15,7 +15,10 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 20–21 (`teacher_v4`, `student_v4`) — hip yaw + knees widened to ±0.75 rad. **Did not help**
+* **Latest:** runs 22–23 (`teacher_v5`, `student_v5`) — torque-aware reward (`--task recover2`). **Asimov clearly better at
+  1.4–1.6 m/s, but G1 and H1 clearly worse at 1.0 m/s** — another trade-off; student_v3 stays the best all-rounder,
+  student_v5 is the best *Asimov* policy (§5.13).
+* Runs 20–21 (`teacher_v4`, `student_v4`) — hip yaw + knees widened to ±0.75 rad. **Did not help**
   (G1 clearly worse at 0.6/1.0 m/s, Asimov only a non-significant trend up at 1.4–1.6 m/s); student_v3 stays best (§5.11).
   Before that: harder pushes (runs 18–19, §5.10). Before that:
   real ±0.5 rad range (runs 16–17, §5.8), RMA teacher–student v1 (runs 14–15, §5.7).
@@ -26,7 +29,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **106M environment steps** across 21 runs, ≈ **10.3 hours** of training time.
+Total training: **117M environment steps** across 23 runs, ≈ **11.3 hours** of training time.
 
 ---
 
@@ -44,7 +47,8 @@ Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodi
 3. ✓ Reliable evaluation — `eval_stats.py`, 50 paired episodes, 95% CIs (§5.9).
 4. ✗ Widen still-capped joints (hip yaw, knees → ±0.75 rad) — tried in runs 20–21, **no gain, G1 worse** (§5.11).
    Asimov at hard pushes remains open. **Fall study done (§5.12): Asimov sinks into a lunge because its hip-roll and
-   knee motors hit their 45 Nm limit while stepping.** Next: torque-aware reward and/or a straighter Asimov stance.
+   knee motors hit their 45 Nm limit while stepping.** Torque-aware reward tried (runs 22–23, §5.13): Asimov ▲ at
+   1.4–1.6 m/s but G1/H1 ▼ at 1.0 m/s. Next: effort penalty only (no stay-tall term), or a straighter Asimov stance.
 5. Student body-guess precision (imitation loss flat ~0.14–0.17; student ≈ teacher, so low priority now).
 6. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
 7. Randomize limb lengths/proportions for broader generalization.
@@ -118,6 +122,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 19 | `student_v3` | teacher_v3_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | **1.0→1.6**, 0.01 | yes | 3.0M | ~18 min |
 | 20 | `teacher_v4` | teacher_v3_backup; **hip yaw + knees ±0.5 → ±0.75 rad** over the first half, others ±0.5 | 2× each | recover (PPO) | 1.0→1.6, 0.01 | yes | 8.0M | ~38 min |
 | 21 | `student_v4` | teacher_v4_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
+| 22 | `teacher_v5` | teacher_v3_backup, ±0.5 rad | 2× each | **recover2** (torque-aware) | 1.0→1.6, 0.01 | yes | 8.0M | ~40 min |
+| 23 | `student_v5` | teacher_v5_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -492,6 +498,39 @@ so they're treated as real.
 **Ideas this points to:** (a) a torque-aware reward — penalize running motors at their limit and reward keeping the
 pelvis up while stepping, so the policy learns shorter, quicker, less load-heavy steps; (b) a less crouched stand pose
 for Asimov (straighter knees need less torque); (c) more Asimov share in the body mix; (d) push-from-behind cases.
+
+### 5.13 Runs 22–23 — torque-aware reward (`teacher_v5`, `student_v5`, `--task recover2`)
+
+**Why:** fall study (§5.12): Asimov sinks into a lunge as its 45 Nm hip-roll/knee motors max out.
+**Reward additions** (`stand_env._torque_aware_terms`): (1) effort penalty Σ clip((|τ|/τmax − 0.8)/0.2, 0, 1)² (each
+motor above 80% of its — possibly randomized — limit costs up to −1); (2) when disturbed, +0.5·exp(−dz²/0.002) for
+staying near stand height and −5·(sink below −6 cm). Sanity check on student_v3 rollouts: effort penalty ≈ 0.53/step
+on Asimov vs ≈ 0.015 on G1/H1 — it targets Asimov. Started from teacher_v3; ±0.5 rad; pushes 1.0→1.6 m/s.
+Student imitation loss ended ~0.24 (student_v3: ~0.15).
+
+**50-episode paired evaluation, student_v5 vs student_v3** (▲ better, ▼ worse, · no clear difference;
+`evals/stats/report_v5_*.txt`):
+
+| Body | 0.6 | 1.0 | 1.4 | 1.6 |
+|---|---|---|---|---|
+| Asimov | · | · (18.0) | **▲ +2.5 s (11.9)** | **▲ +1.7 s (8.3)** |
+| Asimov ±25% | · | · | · (+0.5) | · (+1.2) |
+| G1 | · | **▼ −2.0 s** | · (−1.4) | · (−1.1) |
+| G1 ±25% | · | · | · (−1.1) | · (−1.3) |
+| H1 | · | **▼ −2.9 s** | · (−1.5) | · |
+| H1 ±25% | · | **▼ −2.8 s** | · (−1.4) | · (+0.9) |
+
+**Fall study, student_v3 → student_v5** (`evals/falls/student_v5_push1.4.txt`, same seeds): Asimov falls 50 → 43 / 60,
+falls after pushes from behind 43% → 27%, twist while falling 52° → 30°; but its motors still max out about as often
+*when* it falls (knee ~30%, hip roll ~29%). G1 falls 38 → 47 / 60 (now all by sinking; right-side pushes 16% → 36%).
+H1 42 → 45.
+
+* **Asimov improved** — first change that clearly helps Asimov at 1.4–1.6 m/s. It seems to avoid the overloaded
+  situations rather than recover with less effort.
+* **G1 and H1 got clearly worse at 1.0 m/s** — likely the "stay tall while stepping" term (applies to all bodies),
+  which may force a stiffer recovery that doesn't suit them; the effort penalty barely touches them.
+* **Verdict:** another body trade-off. **student_v3 remains the best all-rounder**; **student_v5 is the best Asimov
+  policy** at hard pushes. Next test: keep only the effort penalty (drop the stay-tall term), or weight it per body.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
