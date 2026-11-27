@@ -4,7 +4,7 @@
 > experiments that did not work (they're kept on purpose). Simulation only; nothing is validated on hardware.
 
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–24), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27/28 (runs 18–26), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -19,7 +19,9 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** run 24 (`selfsense_v1`) — student with 1 s memory + direct body-fact estimation ("self-sense").
+* **Latest:** runs 25–26 (`teacher_v6`, `student_v6`) — posture rewards for a *proper* quiet stance (§5.15). Stance
+  partly better (feet side by side, no drift) but **push recovery clearly worse** (−4 to −7 s at 1.0 m/s). Not adopted.
+* Run 24 (`selfsense_v1`) — student with 1 s memory + direct body-fact estimation ("self-sense").
   Senses its body clearly better (friction, motor stiffness/strength) but **balances the same** as student_v3 (§5.14).
 * Runs 22–23 (`teacher_v5`, `student_v5`) — torque-aware reward (`--task recover2`). **Asimov clearly better at
   1.4–1.6 m/s, but G1 and H1 clearly worse at 1.0 m/s** — another trade-off; student_v3 stays the best all-rounder,
@@ -35,7 +37,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **123M environment steps** across 24 runs, ≈ **12.0 hours** of training time.
+Total training: **134M environment steps** across 26 runs, ≈ **13.0 hours** of training time.
 
 ---
 
@@ -130,6 +132,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 21 | `student_v4` | teacher_v4_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
 | 22 | `teacher_v5` | teacher_v3_backup, ±0.5 rad | 2× each | **recover2** (torque-aware) | 1.0→1.6, 0.01 | yes | 8.0M | ~40 min |
 | 23 | `student_v5` | teacher_v5_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
+| 25 | `teacher_v6` | teacher_v3_backup | 2× each, **30% push-free episodes** | **recover3** (posture when calm) | 1.0→1.6, 0.01 | yes | 8.0M | ~39 min |
+| 26 | `student_v6` | teacher_v6_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -568,6 +572,30 @@ cells; one clearly worse (H1 1.0 m/s, −1.4 s); small non-significant ups at 1.
   the performance ceiling right now. Better self-sense should matter more for **new, unseen bodies** — untested yet.
 * Still not proven that it isn't a "3-robot lookup": needs a **hold-out robot** test (e.g. H1-2 / G1-23dof from
   unitree_mujoco, or a scaled Asimov).
+
+### 5.15 Quiet-stance quality and runs 25–26 — posture rewards (`teacher_v6`, `student_v6`)
+
+**Stance check** (`stance_quality.py`, 10 × 18 s, no pushes) of student_v3: stable (0 falls, ~1° lean, no jitter,
+8–13% motor load) but **not proper**: feet spread 2–2.5× the start width (Asimov 22→47 cm, G1 24→62, H1 41→63), legs
+and feet twisted ~25–30° (both hip yaws same way; waist up to 29°), one foot 5–17 cm ahead, uneven knees; H1 drifts
+9 cm and turns 11° in 18 s. Cause: constant pushes since run 16 rewarded a braced "boxer" stance; the calm
+"return to pose" term was weak.
+
+**recover3:** when calm, bonuses for normal stance width (±5 cm), feet side by side, feet pointing forward (±9°),
+untwisted hips/waist, staying on the spot (±10 cm); plus `--quiet-frac 0.3` (30% of episodes push-free). Quiet-episode
+draws only happen when enabled, so evaluation seeds are unchanged (verified: identical student_v3 numbers).
+
+**Stance, student_v3 → student_v6:** feet side by side ✅ (Asimov 4.9→0.3 cm, H1 17.2→0.5 cm); drift ✅ (H1 9.0→1.1 cm,
+turn 11→2°); width partly (Asimov 47→35 cm; G1 62→54; H1 63→59); **twist / toe-out unchanged (~25–30°)**.
+Why twist didn't move: the twist and feet-forward bonuses were too tight (≈0 at 28° off → no learning signal).
+
+**Push recovery (50-episode paired, vs student_v3): clearly worse in 21/24 cells** — e.g. at 1.0 m/s Asimov
+17.8→12.9 s, G1 18.8→15.1 s, H1 19.7→12.6 s. teacher_v6 dropped equally (it's the reward, not distillation).
+Likely cause: right after a recovery the robot slows down, counts as "calm", and is immediately penalized for
+staggered/wide feet → it learned that stepping to recover is punished. **Not adopted; student_v3 stays best.**
+
+**Next (recover4):** gradual penalties for twist/toe-out/width (always a gradient) and a **grace period** — posture
+terms off for 1 s after any push, ramping in over the next 1 s; restart from teacher_v3.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

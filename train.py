@@ -250,8 +250,12 @@ def main():
                          "(parallel envs cycle through the list)")
     ap.add_argument("--randomize", action="store_true",
                     help="hidden per-episode body variation: link masses, friction, motor kp/kd, torque limits")
-    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2"],
-                    help="recover2 = recover + torque-aware terms (motor-effort penalty, stay tall while stepping)")
+    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2", "recover3", "recover4"],
+                    help="recover2 = recover + torque-aware terms; recover3 = recover + posture terms when calm "
+                         "(normal stance width, feet side by side and forward, untwisted, on the spot); "
+                         "recover4 = recover3 + gradual penalties for twist, toe-out and width")
+    ap.add_argument("--quiet-frac", type=float, default=0.0,
+                    help="share of episodes with no pushes at all (practise calm standing)")
     ap.add_argument("--action-limit", type=float, default=1.0,
                     help="action range +/- this (x0.25 rad); 2.0 allows bigger steps")
     ap.add_argument("--push-prob", type=float, default=0.01, help="per-step push probability")
@@ -282,7 +286,7 @@ def main():
     json.dump({"task": args.task, "action_limit": args.action_limit, "robot": args.robot,
                "randomize": RANDOMIZE if args.randomize else None, "history": args.history,
                "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
-               "joint_limits": args.joint_limits},
+               "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
@@ -325,6 +329,8 @@ def main():
         venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
         model = None
     venv.env_method("set_push", args.push_prob, args.push_start)
+    if args.quiet_frac:
+        venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.action_limit_start is not None:
         venv.env_method("set_action_limit", args.action_limit_start)  # before the very first step
 

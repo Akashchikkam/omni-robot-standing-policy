@@ -54,6 +54,7 @@ class AsimovStandEnv(gym.Env):
         # priv: append PRIVILEGED body info (8 numbers, see _privileged) to each frame.
         # Only for training an RMA teacher; it is always also returned in info["priv"].
         self.priv = bool(priv)
+        self.quiet_frac = 0.0     # share of episodes with no pushes at all (set_quiet_frac; recover3 training)
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -226,6 +227,11 @@ class AsimovStandEnv(gym.Env):
         self.steps = 0
         self.air_time = np.zeros(2)
         self.push_log = []
+        # draw only when enabled, so evaluation seeds (push sequences) stay identical to earlier runs
+        self.quiet = bool(self.quiet_frac) and self.np_random.random() < self.quiet_frac
+        self.home_xy = d.qpos[0:2].copy()
+        self.last_push_step = -10_000
+        self._stance0 = self._stance()
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
         return self._obs(reset=True), {"priv": self._priv}
 
@@ -239,11 +245,12 @@ class AsimovStandEnv(gym.Env):
         d.ctrl[:] = target
 
         # random push: instantaneous horizontal velocity kick to the pelvis
-        if self.push_prob > 0 and self.np_random.random() < self.push_prob:
+        if self.push_prob > 0 and self.np_random.random() < self.push_prob and not self.quiet:
             ang = self.np_random.uniform(0, 2 * np.pi)
             dv = self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
             d.qvel[0:2] += dv
             self.push_log.append((self.steps, dv.copy()))   # for analysis (fall_study.py); no effect on training
+            self.last_push_step = self.steps
 
         mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
@@ -294,7 +301,9 @@ class AsimovStandEnv(gym.Env):
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
 
-        extra = self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2" else 0.0
+        extra = (self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2"
+                 else self._posture_terms(calm) if self.task == "recover3"
+                 else self._posture_terms(calm, gradual=True) if self.task == "recover4" else 0.0)
         return extra + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
@@ -309,6 +318,43 @@ class AsimovStandEnv(gym.Env):
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
+
+    def set_quiet_frac(self, frac):
+        self.quiet_frac = float(frac)
+
+    def _stance(self):
+        """Feet relative to the pelvis: (width, fore-aft offset, left foot yaw, right foot yaw)."""
+        d = self.data
+        R = d.xmat[1].reshape(3, 3)
+        pl, pr = (R.T @ (d.xpos[b] - d.xpos[1]) for b in self.foot_bodies)
+        yaw = [np.arctan2(*(R.T @ d.xmat[b].reshape(3, 3)[:, 0])[[1, 0]]) for b in self.foot_bodies]
+        return np.array([abs(pl[1] - pr[1]), pl[0] - pr[0], yaw[0], yaw[1]])
+
+    def _posture_terms(self, calm, gradual=False):
+        """task="recover3": when calm, stand *properly* (from stance_quality.py, TRAINING_LOG §5.15):
+        feet at their normal width, side by side, pointing forward; legs untwisted; on the spot."""
+        st, st0 = self._stance(), self._stance0
+        width = np.exp(-((st[0] - st0[0]) ** 2) / 0.003)                   # ~5 cm tolerance
+        side_by_side = np.exp(-((st[1] - st0[1]) ** 2) / 0.003)
+        feet_fwd = np.exp(-((st[2] - st0[2]) ** 2 + (st[3] - st0[3]) ** 2) / 0.05)   # ~9 deg each
+        yaw_j = [scene.POLICY_JOINTS.index(j) for j in ("left_hip_yaw_joint", "right_hip_yaw_joint", "waist_yaw_joint")]
+        d = self.data
+        twist = np.sum((self.valid * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr]))[yaw_j] ** 2)
+        untwisted = np.exp(-twist / 0.03)
+        home = np.exp(-np.sum((d.qpos[0:2] - self.home_xy) ** 2) / 0.01)    # ~10 cm
+        self.last_posture = float((width + side_by_side + feet_fwd + untwisted + home) / 5)
+        bonus = 0.5 * width + 0.5 * side_by_side + 0.5 * feet_fwd + 0.5 * untwisted + 0.3 * home
+        if not gradual:
+            return calm * bonus
+        # recover4: the tight bonuses above are ~0 far from the target (no learning signal), so add
+        # penalties that grow steadily with the error — always a direction to improve.
+        yaw_err = np.sum(np.abs((self.valid * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr]))[yaw_j]))
+        foot_err = abs(st[2] - st0[2]) + abs(st[3] - st0[3])
+        width_err = abs(st[0] - st0[0]) + abs(st[1] - st0[1])
+        self.last_posture_err = (float(yaw_err), float(foot_err), float(width_err))
+        # grace period: free to step for 1 s after a push, then posture ramps in over the next 1 s
+        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        return calm * settled * (bonus - 0.5 * yaw_err - 0.5 * foot_err - 3.0 * width_err)
 
     def _torque_aware_terms(self, torque, dz, disturbed):
         """task="recover2": fit the recovery to the motors (from the fall study, TRAINING_LOG §5.12).
