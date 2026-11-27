@@ -43,8 +43,8 @@ Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodi
 2. ✓ Harder pushes (to 1.6 m/s) — G1/H1 clearly better, Asimov flat (§5.10). Still: falls 58–94% at 1.4 m/s.
 3. ✓ Reliable evaluation — `eval_stats.py`, 50 paired episodes, 95% CIs (§5.9).
 4. ✗ Widen still-capped joints (hip yaw, knees → ±0.75 rad) — tried in runs 20–21, **no gain, G1 worse** (§5.11).
-   Asimov at hard pushes remains open; next ideas: Asimov-specific study (where/how it falls), more Asimov share in the
-   body mix, or reward tuning for stepping.
+   Asimov at hard pushes remains open. **Fall study done (§5.12): Asimov sinks into a lunge because its hip-roll and
+   knee motors hit their 45 Nm limit while stepping.** Next: torque-aware reward and/or a straighter Asimov stance.
 5. Student body-guess precision (imitation loss flat ~0.14–0.17; student ≈ teacher, so low priority now).
 6. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
 7. Randomize limb lengths/proportions for broader generalization.
@@ -463,6 +463,35 @@ Asimov ±25% 1.0 m/s and H1 1.0 m/s.)
 * **Lesson:** "the policy pushes against the cap" was a great signal at ±0.25 rad, but at ±0.5 rad it no longer means
   the cap is the bottleneck — PPO policies tend to saturate outputs (bang-bang) whatever the range. Extra range on hip
   yaw/knees mostly added ways to over-correct. **student_v3 remains the best policy.**
+
+### 5.12 Fall study — how does the best policy (student_v3) fall? (`fall_study.py`)
+
+60 episodes per robot, pushes up to 1.4 m/s (prob 0.015/step), ~1,500 pushes total. For each push: direction in the
+robot's own frame and whether it fell within 2 s; for each fall: time from the last push, foot lift-offs, tipping
+direction, what ended the episode, and which motors were at their torque limit. `stand_env` now logs pushes
+(`push_log`, no effect on training). Output: `evals/falls/student_v3_push1.4.txt`, GIF of 4 Asimov falls:
+`evals/falls/asimov_falls_student_v3.gif`.
+
+| | Asimov | G1 | H1 |
+|---|---|---|---|
+| Episodes ending in a fall | 50/60 | 38/60 | 42/60 |
+| Worst push direction (fall rate within 2 s) | **from behind 43%** (others 20–28%) | from the front 29% | from the sides 26–28% |
+| Time push → fall (median) | 0.59 s | 0.56 s | 0.80 s |
+| Took 2+ steps before falling | 86% | 84% | 86% |
+| Ended by pelvis sinking (vs tilting) | **48 / 50** | 24 / 38 | 34 / 42 |
+| Motors at torque limit during the fall | **hip roll 26–33%, knee 31%, hip pitch 18%** (4× normal) | ≤3% | ankle pitch 12% |
+| Typical pattern | pushed from behind/right → topples right, twists ~50° | pushed forward → falls backward (over-correction) | pushed sideways → falls to the other side |
+
+**What it means for Asimov:** it *does* step (avg 5.8 lift-offs before falling) — it doesn't fall for lack of
+stepping. It falls by **sinking into a lunge / split** while stepping (GIF), because its **hip-roll and knee motors hit
+their 45 Nm torque limit** during the recovery. The G1 (up to 139 Nm) and H1 (200–300 Nm hips/knees) almost never max
+out their motors. So Asimov's hard-push weakness is mainly **motor strength relative to its body**, not range of motion
+(explains why widening hip yaw/knees didn't help, §5.11). The repo gives no motor specs beyond these MJCF limits,
+so they're treated as real.
+
+**Ideas this points to:** (a) a torque-aware reward — penalize running motors at their limit and reward keeping the
+pelvis up while stepping, so the policy learns shorter, quicker, less load-heavy steps; (b) a less crouched stand pose
+for Asimov (straighter knees need less torque); (c) more Asimov share in the body mix; (d) push-from-behind cases.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

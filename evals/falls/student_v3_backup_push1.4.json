@@ -1,0 +1,56 @@
+{
+ "asimov": {
+  "falls": 50,
+  "median_dt": 0.59,
+  "no_step": 0.04,
+  "mean_liftoffs": 5.78,
+  "fall_rate_by_dir": {
+   "front": 0.20833333333333334,
+   "left": 0.2032520325203252,
+   "back": 0.42857142857142855,
+   "right": 0.2777777777777778
+  },
+  "top_saturated": {
+   "left_hip_roll": 0.3321288777887886,
+   "left_knee": 0.3106534449467234,
+   "right_hip_roll": 0.2627297169396078,
+   "right_hip_pitch": 0.1792236493458181
+  }
+ },
+ "g1": {
+  "falls": 38,
+  "median_dt": 0.56,
+  "no_step": 0.02631578947368421,
+  "mean_liftoffs": 8.421052631578947,
+  "fall_rate_by_dir": {
+   "front": 0.2929936305732484,
+   "left": 0.11042944785276074,
+   "back": 0.14685314685314685,
+   "right": 0.16030534351145037
+  },
+  "top_saturated": {
+   "waist_yaw": 0.02938248370796649,
+   "right_ankle_pitch": 0.009038016212100616,
+   "right_hip_roll": 0.004430719656283566,
+   "left_ankle_pitch": 0.0038442424598031004
+  }
+ },
+ "h1": {
+  "falls": 42,
+  "median_dt": 0.8,
+  "no_step": 0.047619047619047616,
+  "mean_liftoffs": 4.380952380952381,
+  "fall_rate_by_dir": {
+   "front": 0.140625,
+   "left": 0.25757575757575757,
+   "back": 0.21311475409836064,
+   "right": 0.2773109243697479
+  },
+  "top_saturated": {
+   "left_ankle_pitch": 0.11906601425596677,
+   "right_ankle_pitch": 0.020790251129542376,
+   "waist_yaw": 0.00306707516945508,
+   "left_hip_pitch": 0.0
+  }
+ }
+}

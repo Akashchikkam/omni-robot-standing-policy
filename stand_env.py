@@ -225,6 +225,7 @@ class AsimovStandEnv(gym.Env):
         self.last_action = np.zeros(self.action_space.shape, np.float32)
         self.steps = 0
         self.air_time = np.zeros(2)
+        self.push_log = []
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
         return self._obs(reset=True), {"priv": self._priv}
 
@@ -240,7 +241,9 @@ class AsimovStandEnv(gym.Env):
         # random push: instantaneous horizontal velocity kick to the pelvis
         if self.push_prob > 0 and self.np_random.random() < self.push_prob:
             ang = self.np_random.uniform(0, 2 * np.pi)
-            d.qvel[0:2] += self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
+            dv = self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
+            d.qvel[0:2] += dv
+            self.push_log.append((self.steps, dv.copy()))   # for analysis (fall_study.py); no effect on training
 
         mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
