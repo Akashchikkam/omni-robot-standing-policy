@@ -60,7 +60,8 @@ def measure(run, robot, episodes, snap_dir=None):
     for ep in range(episodes):
         obs, _ = env.reset(seed=2000 + ep)
         rec = dict(tilt=[], xy=[], angv=[], yaw=[], dact=[], jvel=[], z=[], knee=[], lift=0, slip=[], wsplit=[],
-                   load=[], over=[])
+                   load=[], over=[], st=[], twist=[])
+        st0 = env._stance()
         prev_act, prev_contact, prev_feet = None, None, None
         fell = False
         for t in range(1000):
@@ -97,6 +98,9 @@ def measure(run, robot, episodes, snap_dir=None):
             load = env.valid * np.abs(d.actuator_force[env.pol_act]) / lim
             rec["load"].append(load[env.valid > 0].mean() * 100)
             rec["over"].append(float((load > 0.8).any()))
+            rec["st"].append(env._stance() - st0)
+            yj = [scene.POLICY_JOINTS.index(j) for j in ("left_hip_yaw_joint", "right_hip_yaw_joint", "waist_yaw_joint")]
+            rec["twist"].append(np.degrees(np.mean(np.abs((env.valid * (d.qpos[env.pol_qadr] - env.q_default[env.pol_qadr]))[yj]))))
         if snap_dir is not None and ep == 0 and not fell:
             r = mujoco.Renderer(m, 360, 300)
             cam = mujoco.MjvCamera(); cam.lookat[:] = [d.qpos[0], d.qpos[1], env.pelvis_z0 * 0.8]
@@ -125,6 +129,10 @@ def measure(run, robot, episodes, snap_dir=None):
             left_weight_pct=np.mean(rec["wsplit"]) if rec["wsplit"] else float("nan"),
             load_pct=np.mean(rec["load"]),
             over80_pct=np.mean(rec["over"]) * 100,
+            width_extra_cm=np.mean([x[0] for x in rec["st"]]) * 100,
+            stagger_cm=abs(np.mean([x[1] for x in rec["st"]])) * 100,
+            toe_deg=np.degrees(np.mean([abs(x[2]) + abs(x[3]) for x in rec["st"]]) / 2),
+            twist_deg=np.mean(rec["twist"]),
         ))
     ok = [r for r in rows if not r["fell"]]
     out = {k: float(np.mean([r[k] for r in ok])) for k in ok[0] if k != "fell"} if ok else {}
@@ -134,6 +142,10 @@ def measure(run, robot, episodes, snap_dir=None):
 
 LABELS = [
     ("falls", "falls (quiet standing)", "{:.0f}"),
+    ("width_extra_cm", "feet wider than start, cm", "{:+.0f}"),
+    ("stagger_cm", "one foot ahead, cm", "{:.1f}"),
+    ("toe_deg", "feet turned, deg", "{:.0f}"),
+    ("twist_deg", "hip/waist twist, deg", "{:.0f}"),
     ("lean_deg", "lean, deg", "{:.1f}"),
     ("sway_cm", "sway, cm", "{:.2f}"),
     ("rock_degps", "rocking, deg/s", "{:.1f}"),
