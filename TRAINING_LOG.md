@@ -44,46 +44,50 @@ Total training: **145M environment steps** across 28 runs, ≈ **14.0 hours** of
 
 ---
 
-## ▶ Resume here (paused 2026-11-27 ~01:20)
+## ▶ Resume here (paused 2026-11-28 ~01:45)
 
-**State:** 19 runs, 95M steps, ~9.3 h training. Nothing running. Everything committed; key checkpoints have read-only
-`runs/*_backup` copies and git tags. Use the backups (not the working run folders) as starting points.
+**State:** 28 runs, ~145M steps, ~14 h training. Nothing running. All committed and pushed to
+https://github.com/Akashchikkam/omni-robot-standing-policy (tags mark every milestone). Start from `runs/*_backup`.
 
-**Best policy:** `runs/student_v3_backup` (tag `best-student_v3`) + its teacher `runs/teacher_v3_backup`.
-Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodies, hidden randomization, no body ID.
+**Best policy (push recovery):** `runs/student_v3_backup` (tag `best-student_v3`) — RMA student, ±0.5 rad, pushes to
+1.6 m/s, recognises its body by feel (no body ID). Teacher: `runs/teacher_v3_backup`.
+Specialists: `student_v5` (best Asimov at hard pushes, §5.13), `selfsense_v1` (best body sensing, §5.14).
 
-**Priority list (from the session's problem list; ✓ = done):**
-1. ✓ Leg-range cap (±0.25 → ±0.5 rad) — biggest win (§5.8).
-2. ✓ Harder pushes (to 1.6 m/s) — G1/H1 clearly better, Asimov flat (§5.10). Still: falls 58–94% at 1.4 m/s.
-3. ✓ Reliable evaluation — `eval_stats.py`, 50 paired episodes, 95% CIs (§5.9).
-4. ✗ Widen still-capped joints (hip yaw, knees → ±0.75 rad) — tried in runs 20–21, **no gain, G1 worse** (§5.11).
-   Asimov at hard pushes remains open. **Fall study done (§5.12): Asimov sinks into a lunge because its hip-roll and
-   knee motors hit their 45 Nm limit while stepping.** Torque-aware reward tried (runs 22–23, §5.13): Asimov ▲ at
-   1.4–1.6 m/s but G1/H1 ▼ at 1.0 m/s. Next: effort penalty only (no stay-tall term), or a straighter Asimov stance.
-5. Student body-guess precision (imitation loss flat ~0.14–0.17; student ≈ teacher, so low priority now).
-6. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
-7. Randomize limb lengths/proportions for broader generalization.
-8. Walking.
+**Current goal: a *proper* quiet stance without losing push recovery** (§5.15–5.16).
+student_v3 stands stably but wide (2–2.5× start width), twisted (~25–30°), staggered; H1 drifts.
+* Posture v1 (`recover3`, runs 25–26): feet side by side ✅, no drift ✅, twist ✗, **pushes much worse** ✗.
+* Posture v2 (`recover4`, runs 27–28): Asimov stance ✅, but **G1/H1 reward-hacked** by marching/spinning (never "calm") ✗.
+* **Posture v3 (`recover5`) — next to run** (code committed, verified that marching is now penalized): posture gated by
+  *time since the last push* (not by speed) + a stand-still penalty + half-strength posture penalties. It was started
+  and stopped at 0.6M steps (discarded). Rerun with:
 
-**Recipe that works (copy for the next run):**
 ```bash
 cd ~/Projects/omni-robot-standing-policy
-# 1) teacher from the latest teacher backup (privileged body info is a training aid only)
 .venv/bin/python -u train.py --resume runs/teacher_v3_backup --priv --robot asimov,g1,h1 --randomize \
-    --name teacher_v4 --task recover --action-limit 2.0 --steps 8000000 --push-start 1.0 --push-end 1.6 \
-    | tee logs/runs_teacher_v4.log
-cp -R runs/teacher_v4 runs/teacher_v4_backup && chmod -R a-w runs/teacher_v4_backup
-# 2) student (no body info at run time)
-.venv/bin/python -u rma_student.py --teacher runs/teacher_v4_backup --name student_v4 --steps 3000000 \
-    --push-start 1.0 --push-end 1.6 | tee logs/runs_student_v4.log
-cp -R runs/student_v4 runs/student_v4_backup && chmod -R a-w runs/student_v4_backup
-# 3) reliable comparison vs the current best (repeat per body, with and without --vary 0.25)
-.venv/bin/python eval_stats.py runs/student_v3_backup runs/student_v4_backup --robot g1 --episodes 50 --pushes 0.6 1.0 1.4 1.6
+    --name teacher_v8 --task recover5 --quiet-frac 0.3 --action-limit 2.0 --steps 8000000 \
+    --push-start 1.0 --push-end 1.6 --push-prob 0.01 | tee logs/runs_teacher_v8.log
+cp -R runs/teacher_v8 runs/teacher_v8_backup && chmod -R a-w runs/teacher_v8_backup
+.venv/bin/python -u rma_student.py --teacher runs/teacher_v8_backup --name student_v8 --steps 3000000 \
+    --push-start 1.0 --push-end 1.6 | tee logs/runs_student_v8.log
+cp -R runs/student_v8 runs/student_v8_backup && chmod -R a-w runs/student_v8_backup
+.venv/bin/python stance_quality.py runs/student_v3_backup runs/student_v8_backup --episodes 10 --snap
+.venv/bin/python eval_stats.py runs/student_v3_backup runs/student_v8_backup --robot h1 --episodes 50 --pushes 0.6 1.0 1.4 1.6
 ```
-Then: add a section to this log, `git add -A && git commit`, and `git tag -a run-NN-... -m "..."`.
+(repeat eval_stats for asimov / g1, with and without `--vary 0.25`). ~1 h 20 min for the whole chain.
+If v3 still trades off pushes: try the **separate "settle" behaviour** (keep student_v3 for recovery, a second small
+policy returns to a proper stance once ~1 s has passed without a push).
 
-**Gotchas:** zsh doesn't split `$VAR` lists — write run folders out literally. Don't run a MuJoCo viewer or TensorBoard
-during training (up to 3× slower). On macOS use `mjpython` for `play.py`.
+**Other open items (priority order):**
+1. Hold-out robot test (e.g. H1-2 / G1-23dof in `../unitree_mujoco`) — prove the self-sense isn't a 3-robot lookup.
+2. Asimov at hard pushes: effort-only reward (torque-aware without the stay-tall term, §5.13).
+3. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
+4. Limb-length randomization for broader generalization. 5. Walking.
+
+**Tools:** `eval_stats.py` (50 paired episodes, CIs — use for every comparison), `stance_quality.py` (quiet-stance
+quality + snapshots), `fall_study.py` (how it falls), `selfsense_probe.py` (body recognition), `play.py` (viewer).
+
+**Gotchas:** zsh doesn't split `$VAR` lists — write run folders out. No viewer/TensorBoard during training (≤3× slower).
+macOS: `mjpython` for `play.py`. Quiet-episode draws only happen with `--quiet-frac`, so eval seeds stay comparable.
 
 ---
 
