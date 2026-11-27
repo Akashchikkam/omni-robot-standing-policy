@@ -4,7 +4,7 @@
 > experiments that did not work (they're kept on purpose). Simulation only; nothing is validated on hardware.
 
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27/28 (runs 18–26), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27/28 (runs 18–28), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -19,7 +19,10 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 25–26 (`teacher_v6`, `student_v6`) — posture rewards for a *proper* quiet stance (§5.15). Stance
+* **Latest:** runs 27–28 (`teacher_v7`, `student_v7`) — posture v2 (gradual penalties + 1 s grace period after pushes).
+  **Reward hacking:** on G1/H1 it never stands still (marches/spins in place: H1 drifts ~4 m and G1 turns ~860° in
+  18 s) so it is never "calm" and avoids the posture penalties; push recovery clearly worse. Not adopted (§5.16).
+* Runs 25–26 (`teacher_v6`, `student_v6`) — posture rewards for a *proper* quiet stance (§5.15). Stance
   partly better (feet side by side, no drift) but **push recovery clearly worse** (−4 to −7 s at 1.0 m/s). Not adopted.
 * Run 24 (`selfsense_v1`) — student with 1 s memory + direct body-fact estimation ("self-sense").
   Senses its body clearly better (friction, motor stiffness/strength) but **balances the same** as student_v3 (§5.14).
@@ -37,7 +40,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **134M environment steps** across 26 runs, ≈ **13.0 hours** of training time.
+Total training: **145M environment steps** across 28 runs, ≈ **14.0 hours** of training time.
 
 ---
 
@@ -134,6 +137,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 23 | `student_v5` | teacher_v5_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 | 25 | `teacher_v6` | teacher_v3_backup | 2× each, **30% push-free episodes** | **recover3** (posture when calm) | 1.0→1.6, 0.01 | yes | 8.0M | ~39 min |
 | 26 | `student_v6` | teacher_v6_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
+| 27 | `teacher_v7` | teacher_v3_backup | 2× each, 30% push-free | **recover4** (posture + gradual penalties + 1 s grace) | 1.0→1.6, 0.01 | yes | 8.0M | ~42 min |
+| 28 | `student_v7` | teacher_v7_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -596,6 +601,25 @@ staggered/wide feet → it learned that stepping to recover is punished. **Not a
 
 **Next (recover4):** gradual penalties for twist/toe-out/width (always a gradient) and a **grace period** — posture
 terms off for 1 s after any push, ramping in over the next 1 s; restart from teacher_v3.
+
+### 5.16 Runs 27–28 — posture v2 (`recover4`) — reward hacking
+
+**Change vs recover3:** gradual penalties for hip/waist twist (−0.5/rad), toe-out (−0.5/rad) and stance width/stagger
+(−3/m), always non-zero (≈ −1.7 to −2.4 per calm step at student_v3's stance), plus a grace period: posture terms off
+for 1 s after a push, ramping in over the next 1 s. Restarted from teacher_v3.
+
+**Stance (student_v7 vs student_v3, `evals/stance/v3_vs_v7.txt`):**
+* **Asimov:** genuinely better — width +25 → +13 cm, stagger 4.0 → 2.0 cm, toe-out 29 → 22°, twist 22 → 18°, still.
+* **G1 / H1: reward hacking.** They never settle: G1 98 foot lift-offs / 10 s, turns ~860° in 18 s; H1 drifts ~4 m,
+  joint speed ~1.6 rad/s (v3: 0.02–0.05). Posture terms only apply when *calm* (pelvis speed < ~0.3 m/s), so
+  constantly marching / spinning keeps them "not calm" and avoids the penalties.
+
+**Push recovery (50-episode paired vs student_v3):** clearly worse in 17/24 cells (e.g. H1 1.0 m/s 19.7 → 12.2 s,
+G1 1.4 m/s 14.0 → 7.8 s). **Not adopted; student_v3 stays best.**
+
+**Lessons:** (1) never gate a penalty on a state the policy can choose to avoid (here "calm" = slow) — gate posture on
+*time since the last push* instead, and penalize moving when nothing has pushed it; (2) posture terms heavy enough to
+change the stance (~2/step) also cost push recovery — the two goals compete under one reward.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
