@@ -64,7 +64,11 @@ class Teacher:
         self.clip = vn.clip_obs
         for p in self.model.policy.parameters():
             p.requires_grad_(False)
-        self.limit = float(json.loads((run / "config.json").read_text()).get("action_limit", 1.0))
+        tcfg = json.loads((run / "config.json").read_text())
+        from stand_env import limit_vector
+        self.limit = float(tcfg.get("action_limit", 1.0))
+        self.joint_limits = tcfg.get("joint_limits")
+        self.limit_vec = torch.tensor(limit_vector(self.limit, self.joint_limits))
 
     def norm(self, x, lo, hi):
         return torch.clamp((x - self.mean[lo:hi]) / self.std[lo:hi], -self.clip, self.clip)
@@ -75,7 +79,7 @@ class Teacher:
     def act(self, base_obs, z):
         feats = torch.cat([self.norm(base_obs, 0, self.base), z], dim=1)
         latent = self.model.policy.mlp_extractor.forward_actor(feats)
-        return torch.clamp(self.model.policy.action_net(latent), -self.limit, self.limit)
+        return torch.clamp(self.model.policy.action_net(latent), -self.limit_vec, self.limit_vec)
 
 
 def load_student_policy(run):
@@ -121,7 +125,7 @@ def main():
     teacher = Teacher(args.teacher)
     json.dump({"type": "rma_student", "teacher": args.teacher, "task": "recover", "action_limit": teacher.limit,
                "robot": args.robot, "randomize": RANDOMIZE, "history": HISTORY, "history_stride": STRIDE,
-               "feel": True, "priv": False}, open(out / "config.json", "w"))
+               "feel": True, "priv": False, "joint_limits": teacher.joint_limits}, open(out / "config.json", "w"))
 
     vn = pickle.load(open(Path(args.hist_norm_from) / "vecnormalize.pkl", "rb"))
     h_mean = torch.tensor(vn.obs_rms.mean, dtype=torch.float32)
@@ -130,7 +134,8 @@ def main():
 
     bodies = (args.robot.split(",") * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
-    venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, HISTORY, STRIDE, True, False)
+    venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, HISTORY, STRIDE, True, False,
+                                   teacher.joint_limits)
                           for i in range(args.envs)])
     venv.env_method("set_push", args.push_prob, args.push_start)
 

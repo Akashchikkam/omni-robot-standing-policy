@@ -64,7 +64,7 @@ def main():
     for r in args.runs:
         act, _, cfg = load_policy(r)
         kw = dict(history=cfg.get("history", 1), history_stride=cfg.get("history_stride", 1),
-                  feel=cfg.get("feel", False), priv=cfg.get("priv", False))
+                  feel=cfg.get("feel", False), priv=cfg.get("priv", False), joint_limits=cfg.get("joint_limits"))
         pols.append((Path(r).name, act, cfg.get("action_limit", 1.0), kw))
 
     label = f"{args.robot}{'_varied%d' % round(args.vary * 100) if args.vary else ''}"

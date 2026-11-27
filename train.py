@@ -23,11 +23,11 @@ RANDOMIZE = {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}
 
 
 def make_env(rank, seed, task="stand", action_limit=1.0, robot="asimov", randomize=False, history=1,
-             history_stride=1, feel=False, priv=False):
+             history_stride=1, feel=False, priv=False, joint_limits=None):
     def _f():
         env = AsimovStandEnv(task=task, action_limit=action_limit, robot=robot,
                              randomize=RANDOMIZE if randomize else None, history=history,
-                             history_stride=history_stride, feel=feel, priv=priv)
+                             history_stride=history_stride, feel=feel, priv=priv, joint_limits=joint_limits)
         env.reset(seed=seed + rank)
         return env
     return _f
@@ -264,12 +264,15 @@ def main():
     ap.add_argument("--action-limit-start", type=float, default=None,
                     help="start the action clip here and widen it to --action-limit over the first half "
                          "(e.g. 1.0 -> 2.0 when giving a capped policy a wider range)")
+    ap.add_argument("--joint-limit", action="append", default=[], metavar="KEYWORD=LIMIT",
+                    help="per-joint action limit override, e.g. --joint-limit hip_yaw=3.0 --joint-limit knee=3.0")
     ap.add_argument("--priv", action="store_true",
                     help="RMA teacher: privileged body info as input (training aid only; see rma_student.py)")
     ap.add_argument("--torch-threads", type=int, default=1,
                     help="CPU threads for the network update (1 is enough for the plain MLP; "
                          "the history encoder benefits from 3)")
     args = ap.parse_args()
+    args.joint_limits = {k: float(v) for k, v in (kv.split("=") for kv in args.joint_limit)} or None
 
     torch.set_num_threads(args.torch_threads)  # leave the other CPU cores for the simulators
     out = Path("runs") / args.name
@@ -277,13 +280,14 @@ def main():
 
     json.dump({"task": args.task, "action_limit": args.action_limit, "robot": args.robot,
                "randomize": RANDOMIZE if args.randomize else None, "history": args.history,
-               "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv},
+               "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
+               "joint_limits": args.joint_limits},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
     venv = SubprocVecEnv([make_env(i, args.seed, args.task, args.action_limit, bodies[i], args.randomize,
-                                   args.history, args.history_stride, args.feel, args.priv)
+                                   args.history, args.history_stride, args.feel, args.priv, args.joint_limits)
                           for i in range(args.envs)])
     venv = VecMonitor(venv)
     old_cfg = json.load(open(Path(args.resume) / "config.json")) if args.resume else {}
@@ -332,7 +336,8 @@ def main():
         PushCurriculum(args.steps, args.push_prob, args.push_start, args.push_end),
     ]
     if args.action_limit_start is not None:
-        callbacks.append(ActionLimitCurriculum(args.steps, args.action_limit_start, args.action_limit))
+        top = max([args.action_limit] + list((args.joint_limits or {}).values()))
+        callbacks.append(ActionLimitCurriculum(args.steps, args.action_limit_start, top))
     print(f"Training {args.steps:,} steps with {args.envs} envs -> {out}", flush=True)
     model.learn(total_timesteps=args.steps, callback=callbacks, reset_num_timesteps=True)
     model.save(str(out / "final_model"))
