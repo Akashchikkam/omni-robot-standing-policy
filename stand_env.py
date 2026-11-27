@@ -294,7 +294,8 @@ class AsimovStandEnv(gym.Env):
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
 
-        return (
+        extra = self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2" else 0.0
+        return extra + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
             + 0.5 * np.exp(-dz ** 2 / 0.002)                      # pelvis near stand height
@@ -308,6 +309,23 @@ class AsimovStandEnv(gym.Env):
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
+
+    def _torque_aware_terms(self, torque, dz, disturbed):
+        """task="recover2": fit the recovery to the motors (from the fall study, TRAINING_LOG §5.12).
+
+        * effort penalty: motors above 80% of their (possibly randomized) torque limit cost reward,
+          quadratically up to -1.0 per motor at 100% — discourages lunges that overload weak joints;
+        * stay tall while stepping: when disturbed, reward pelvis height near stand height and
+          penalize sinking more than 6 cm below it (the way Asimov fell: 48 of 50 falls by sinking).
+        """
+        lim = np.maximum(np.abs(self.model.actuator_forcerange[self.pol_act, 1]), 1e-6)
+        load = self.valid * np.abs(torque) / lim
+        effort = np.sum(np.clip((load - 0.8) / 0.2, 0.0, 1.0) ** 2)
+        self.last_effort = float(effort)
+        sink = max(0.0, -dz - 0.06)
+        return (- 1.0 * effort
+                + 0.5 * disturbed * np.exp(-dz ** 2 / 0.002)
+                - 5.0 * disturbed * sink)
 
     def render(self):
         if self._renderer is None:

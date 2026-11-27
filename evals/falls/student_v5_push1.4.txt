@@ -1,0 +1,28 @@
+policy runs/student_v5_backup, pushes up to 1.4 m/s (each push = U(0.3,1) x max), prob 0.015/step
+
+=== asimov: 43/60 episodes ended in a fall; 492 pushes
+  fall rate within 2 s of a push, by push direction (robot frame):
+   front:   14% (n=112)   left:   22% (n=144)   back:   27% (n=117)  right:   21% (n=119)
+  time from last push to fall: median 0.70 s (25–75%: 0.42–0.88)
+  foot lift-offs between push and fall: none 9%, 1 5%, 2+ 86%  (mean 6.0)
+  pushed from → toppled toward: {('back', 'right'): 12, ('left', 'right'): 10, ('right', 'left'): 6, ('left', 'back'): 2, ('right', 'right'): 2}
+  ended by: {'pelvis low': 39, 'tilt': 4} | median twist during fall 30°
+  motors at torque limit, push→fall window (vs whole episodes): left_knee 30% (8%), left_hip_roll 29% (6%), right_hip_pitch 23% (6%), right_hip_roll 18% (6%)
+
+=== g1: 47/60 episodes ended in a fall; 470 pushes
+  fall rate within 2 s of a push, by push direction (robot frame):
+   front:   23% (n=118)   left:   20% (n=132)   back:   32% (n=101)  right:   36% (n=119)
+  time from last push to fall: median 0.60 s (25–75%: 0.30–0.80)
+  foot lift-offs between push and fall: none 6%, 1 6%, 2+ 87%  (mean 6.8)
+  pushed from → toppled toward: {('back', 'right'): 11, ('right', 'right'): 9, ('left', 'right'): 6, ('front', 'back'): 5, ('left', 'back'): 5}
+  ended by: {'pelvis low': 47} | median twist during fall 55°
+  motors at torque limit, push→fall window (vs whole episodes): waist_yaw 2% (1%), right_ankle_pitch 0% (0%), right_hip_pitch 0% (0%), left_hip_pitch 0% (0%)
+
+=== h1: 45/60 episodes ended in a fall; 518 pushes
+  fall rate within 2 s of a push, by push direction (robot frame):
+   front:   18% (n=123)   left:   22% (n=129)   back:   25% (n=143)  right:   32% (n=123)
+  time from last push to fall: median 0.70 s (25–75%: 0.52–1.00)
+  foot lift-offs between push and fall: none 4%, 1 16%, 2+ 80%  (mean 4.9)
+  pushed from → toppled toward: {('right', 'left'): 12, ('back', 'right'): 7, ('back', 'left'): 6, ('front', 'back'): 5, ('left', 'right'): 4}
+  ended by: {'pelvis low': 34, 'tilt': 11} | median twist during fall 24°
+  motors at torque limit, push→fall window (vs whole episodes): right_ankle_pitch 5% (0%), left_ankle_pitch 4% (0%), waist_yaw 0% (0%), left_hip_pitch 0% (0%)
