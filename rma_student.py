@@ -30,8 +30,10 @@ HISTORY, STRIDE = 13, 2
 
 
 class Student(nn.Module):
-    """Feel history (13 frames x 75) -> body code z_hat (8)."""
-    def __init__(self, frame_dim=75, history=HISTORY, z_dim=8):
+    """Self-sense: feel history (history frames x 75) -> body code z_hat (8).
+    aux_dim > 0 adds a second head that estimates the privileged body facts directly
+    (height, mass, ankle roll, foot width, mass/friction/kp/torque scales)."""
+    def __init__(self, frame_dim=75, history=HISTORY, z_dim=8, aux_dim=0):
         super().__init__()
         self.frame_dim, self.history = frame_dim, history
         self.conv = nn.Sequential(
@@ -42,10 +44,15 @@ class Student(nn.Module):
         with torch.no_grad():
             n = self.conv(torch.zeros(1, frame_dim, history)).numel()
         self.head = nn.Sequential(nn.Flatten(), nn.Linear(n, 64), nn.ELU(), nn.Linear(64, z_dim))
+        self.aux = nn.Linear(64, aux_dim) if aux_dim else None
 
-    def forward(self, hist):  # hist: [B, history*frame], newest frame first, normalized
+    def forward_both(self, hist):  # hist: [B, history*frame], newest frame first, normalized
         x = hist.reshape(hist.shape[0], self.history, self.frame_dim).transpose(1, 2)
-        return self.head(self.conv(x))
+        h = self.head[:3](self.conv(x))
+        return self.head[3](h), (self.aux(h) if self.aux is not None else None)
+
+    def forward(self, hist):
+        return self.forward_both(hist)[0]
 
 
 class Teacher:
@@ -87,7 +94,7 @@ def load_student_policy(run):
     run = Path(run)
     cfg = json.loads((run / "config.json").read_text())
     teacher = Teacher(cfg["teacher"])
-    student = Student()
+    student = Student(history=cfg.get("history", HISTORY), aux_dim=8 if cfg.get("aux_weight", 0) else 0)
     student.load_state_dict(torch.load(run / "student.pt", map_location="cpu"))
     student.eval()
     norm = np.load(run / "hist_norm.npz")
@@ -116,6 +123,10 @@ def main():
     ap.add_argument("--push-end", type=float, default=1.2)
     ap.add_argument("--push-prob", type=float, default=0.01)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--history", type=int, default=HISTORY, help="frames of feel history (25 x stride 2 = 1 s)")
+    ap.add_argument("--stride", type=int, default=STRIDE)
+    ap.add_argument("--aux-weight", type=float, default=0.0,
+                    help="self-sense: also estimate the 8 body facts directly (loss weight)")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -124,22 +135,24 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     teacher = Teacher(args.teacher)
     json.dump({"type": "rma_student", "teacher": args.teacher, "task": "recover", "action_limit": teacher.limit,
-               "robot": args.robot, "randomize": RANDOMIZE, "history": HISTORY, "history_stride": STRIDE,
+               "robot": args.robot, "randomize": RANDOMIZE, "history": args.history, "history_stride": args.stride,
+               "aux_weight": args.aux_weight,
                "feel": True, "priv": False, "joint_limits": teacher.joint_limits}, open(out / "config.json", "w"))
 
     vn = pickle.load(open(Path(args.hist_norm_from) / "vecnormalize.pkl", "rb"))
-    h_mean = torch.tensor(vn.obs_rms.mean, dtype=torch.float32)
-    h_std = torch.tensor(np.sqrt(vn.obs_rms.var + vn.epsilon), dtype=torch.float32)
+    frame = 75                                   # per-frame stats are the same in every history slot
+    h_mean = torch.tensor(np.tile(vn.obs_rms.mean[:frame], args.history), dtype=torch.float32)
+    h_std = torch.tensor(np.tile(np.sqrt(vn.obs_rms.var[:frame] + vn.epsilon), args.history), dtype=torch.float32)
     np.savez(out / "hist_norm.npz", mean=h_mean.numpy(), std=h_std.numpy())
 
     bodies = (args.robot.split(",") * args.envs)[:args.envs]
     print("bodies per env:", bodies, flush=True)
-    venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, HISTORY, STRIDE, True, False,
+    venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, args.history, args.stride, True, False,
                                    teacher.joint_limits)
                           for i in range(args.envs)])
     venv.env_method("set_push", args.push_prob, args.push_start)
 
-    student = Student()
+    student = Student(history=args.history, aux_dim=8 if args.aux_weight else 0)
     opt = torch.optim.Adam(student.parameters(), lr=1e-3)
     buf_h, buf_b, buf_p = [], [], []          # history obs, base obs, privileged info
     BUF = 200_000
@@ -184,8 +197,10 @@ def main():
                 idx = torch.randint(0, DH.shape[0], (512,))
                 hn = torch.clamp((DH[idx] - h_mean) / h_std, -10, 10)
                 zt = teacher.body_code(DP[idx])
-                zh = student(hn)
+                zh, facts = student.forward_both(hn)
                 loss = ((zh - zt) ** 2).mean() + ((teacher.act(DB[idx], zh) - teacher.act(DB[idx], zt)) ** 2).mean()
+                if facts is not None:   # self-sense: estimate the body facts themselves (teacher-normalized)
+                    loss = loss + args.aux_weight * ((facts - teacher.norm(DP[idx], teacher.base, None)) ** 2).mean()
                 opt.zero_grad(); loss.backward(); opt.step()
                 losses.append(loss.item())
 

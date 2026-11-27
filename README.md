@@ -20,7 +20,9 @@ asimov-stand/
 ├── stand_env.py         Gymnasium env: obs/action/reward, pushes, hidden body randomization
 ├── train.py             PPO training (Stable-Baselines3), resume, push curriculum, body mix
 ├── feel_net.py          history encoder ("body sense", --feel) and privileged encoder (RMA teacher, --priv)
-├── rma_student.py       RMA phase 2: student learns the teacher's body code from feel history
+├── rma_student.py       RMA phase 2: student learns the teacher's body code from feel history (--history, --aux-weight)
+├── selfsense_probe.py   how well a student recognises its body (accuracy, R² per hidden property)
+├── fall_study.py        how a policy falls (push direction, steps, torque limits, fall cause)
 ├── policy.py            load a run as obs -> action
 ├── evaluate.py          quick check: survival / falls vs push strength (10 episodes; --robot, --vary)
 ├── eval_stats.py        reliable comparison: 50 paired-seed episodes, 95% CIs, "better/worse" verdicts

@@ -1,0 +1,20 @@
+
+Body: g1. 50 episodes per cell, same seeds for every policy. Survival mean ± 95% CI (max 20 s); falls with 95% interval.
+
+push 0.6 m/s
+  student_v3_backup         20.0 ± 0.0 s   falls  0/50 (  0–  7%)
+  selfsense_v1_backup       20.0 ± 0.0 s   falls  0/50 (  0–  7%)   vs student_v3_backup:  +0.0 ± 0.0 s → no clear difference
+
+push 1.0 m/s
+  student_v3_backup         18.8 ± 1.1 s   falls  9/50 ( 10– 31%)
+  selfsense_v1_backup       18.2 ± 1.2 s   falls 10/50 ( 11– 33%)   vs student_v3_backup:  -0.6 ± 1.7 s → no clear difference
+
+push 1.4 m/s
+  student_v3_backup         13.9 ± 1.8 s   falls 30/50 ( 46– 72%)
+  selfsense_v1_backup       13.4 ± 1.9 s   falls 35/50 ( 56– 81%)   vs student_v3_backup:  -0.5 ± 2.2 s → no clear difference
+
+push 1.6 m/s
+  student_v3_backup          9.8 ± 1.8 s   falls 43/50 ( 74– 93%)
+  selfsense_v1_backup       11.2 ± 2.0 s   falls 38/50 ( 63– 86%)   vs student_v3_backup:  +1.4 ± 2.3 s → no clear difference
+
+per-episode results: evals/stats/g1__student_v3_backup__selfsense_v1_backup.csv

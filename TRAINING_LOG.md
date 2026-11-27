@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–23), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–24), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -15,7 +15,9 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 22–23 (`teacher_v5`, `student_v5`) — torque-aware reward (`--task recover2`). **Asimov clearly better at
+* **Latest:** run 24 (`selfsense_v1`) — student with 1 s memory + direct body-fact estimation ("self-sense").
+  Senses its body clearly better (friction, motor stiffness/strength) but **balances the same** as student_v3 (§5.14).
+* Runs 22–23 (`teacher_v5`, `student_v5`) — torque-aware reward (`--task recover2`). **Asimov clearly better at
   1.4–1.6 m/s, but G1 and H1 clearly worse at 1.0 m/s** — another trade-off; student_v3 stays the best all-rounder,
   student_v5 is the best *Asimov* policy (§5.13).
 * Runs 20–21 (`teacher_v4`, `student_v4`) — hip yaw + knees widened to ±0.75 rad. **Did not help**
@@ -29,7 +31,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **117M environment steps** across 23 runs, ≈ **11.3 hours** of training time.
+Total training: **123M environment steps** across 24 runs, ≈ **12.0 hours** of training time.
 
 ---
 
@@ -124,6 +126,7 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 21 | `student_v4` | teacher_v4_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
 | 22 | `teacher_v5` | teacher_v3_backup, ±0.5 rad | 2× each | **recover2** (torque-aware) | 1.0→1.6, 0.01 | yes | 8.0M | ~40 min |
 | 23 | `student_v5` | teacher_v5_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
+| 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -531,6 +534,36 @@ H1 42 → 45.
   which may force a stiffer recovery that doesn't suit them; the effort penalty barely touches them.
 * **Verdict:** another body trade-off. **student_v3 remains the best all-rounder**; **student_v5 is the best Asimov
   policy** at hard pushes. Next test: keep only the effort penalty (drop the stay-tall term), or weight it per body.
+
+### 5.14 Run 24 — self-sense (`selfsense_v1`)
+
+**Question:** is the student's 0.5 s memory really recognising the body? Probe of student_v3 (`selfsense_probe.py`,
+75 randomized episodes): **which-robot accuracy 100%** after 0.5 s, but it reveals little of the *within-robot*
+details — R² mass 0.46–0.82, friction 0.17–0.22, motor stiffness 0.15–0.32, motor strength 0.02–0.12. Risk: with
+only 3 robots it may be a 3-way lookup.
+**Change (`rma_student.py --history 25 --stride 2 --aux-weight 1.0`):** 1 s of feel history (1,875 inputs) and a
+second head that estimates the 8 body facts directly (teacher-normalized MSE), 6M steps, same teacher (teacher_v3).
+The self-sense is still a separate network feeding the same controller; not a mixture of experts.
+
+**Probe (student_v3 → selfsense_v1; R², asimov / g1 / h1, 1 = fully):**
+
+| | student_v3 | **selfsense_v1** |
+|---|---|---|
+| body-code error after 0.5 s | 47% | 44% |
+| which robot | 100% | 100% |
+| mass | 0.82 / 0.52 / 0.46 | 0.84 / 0.58 / 0.52 |
+| friction | 0.22 / 0.17 / 0.20 | 0.22 / **0.40 / 0.43** |
+| motor stiffness | 0.32 / 0.21 / 0.15 | **0.38 / 0.37 / 0.36** |
+| motor strength | 0.12 / 0.09 / 0.02 | **0.20 / 0.22** / 0.07 |
+
+**50-episode paired evaluation vs student_v3** (`evals/stats/report_ss1_*`): **no clear difference** in 23 of 24
+cells; one clearly worse (H1 1.0 m/s, −1.4 s); small non-significant ups at 1.6 m/s on G1/H1 (+0.7 to +1.4 s).
+
+* **Self-sense improved** — it now senses friction and motor stiffness/strength 2–3× better (G1/H1).
+* **Balance did not change** — consistent with §5.7/§5.8 (student ≈ teacher): the controller, not recognition, sets
+  the performance ceiling right now. Better self-sense should matter more for **new, unseen bodies** — untested yet.
+* Still not proven that it isn't a "3-robot lookup": needs a **hold-out robot** test (e.g. H1-2 / G1-23dof from
+  unitree_mujoco, or a scaled Asimov).
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
