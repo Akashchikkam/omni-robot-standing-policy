@@ -25,11 +25,22 @@ def load_model():
     return mujoco.MjModel.from_xml_path(str(scene.SCENE_XML))
 
 
+def limit_vector(action_limit, joint_limits=None):
+    """Per-policy-joint action limit (units of ACTION_SCALE rad)."""
+    vec = np.full(len(scene.POLICY_JOINTS), float(action_limit), dtype=np.float32)
+    for key, lim in (joint_limits or {}).items():
+        for i, j in enumerate(scene.POLICY_JOINTS):
+            if key in j:
+                vec[i] = float(lim)
+    return vec
+
+
 class AsimovStandEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
 
     def __init__(self, push_prob=0.01, push_speed=0.6, init_noise=0.05, render_mode=None,
                  task="stand", action_limit=1.0, robot="asimov", randomize=None, history=1,
+                 joint_limits=None,
                  history_stride=1, feel=False, priv=False):
         """task="stand": stay put (v1/v2). task="recover": allowed and rewarded to step
         when a push makes standing still impossible, then settle back to the stand pose.
@@ -43,7 +54,12 @@ class AsimovStandEnv(gym.Env):
         # priv: append PRIVILEGED body info (8 numbers, see _privileged) to each frame.
         # Only for training an RMA teacher; it is always also returned in info["priv"].
         self.priv = bool(priv)
-        self.task, self.action_limit = task, action_limit
+        self.task = task
+        # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
+        # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
+        # global cap the curriculum can lower temporarily (effective clip = min(per-joint, cap)).
+        self.limit_vec = limit_vector(action_limit, joint_limits)
+        self.action_limit = float(self.limit_vec.max())
         # randomize: None/False = exact model; dict of +/- fractions, e.g.
         # {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}. Hidden from the policy.
         self.randomize = randomize or None
@@ -59,7 +75,7 @@ class AsimovStandEnv(gym.Env):
             self.sign = r.sign.copy()
             self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
         self.robot = robot
-        self.action_space = gym.spaces.Box(-action_limit, action_limit, (n,), np.float32)
+        self.action_space = gym.spaces.Box(-self.limit_vec, self.limit_vec, dtype=np.float32)
         self.frame_dim = (3 + 3 + 3 + 1 + n + n + n + len(self.descriptor) + (2 * n if self.feel else 0)
                           + (PRIV_DIM if self.priv else 0))
         obs_dim = self.frame_dim * self.history
@@ -214,7 +230,8 @@ class AsimovStandEnv(gym.Env):
 
     def step(self, action):
         m, d = self.model, self.data
-        action = np.clip(action, -self.action_limit, self.action_limit).astype(np.float32)
+        clip = np.minimum(self.limit_vec, self.action_limit)
+        action = np.clip(action, -clip, clip).astype(np.float32)
         target = self.ctrl_default.copy()
         new = np.clip(self.q_default[self.pol_qadr] + self.sign * ACTION_SCALE * action, self.pol_lo, self.pol_hi)
         target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored

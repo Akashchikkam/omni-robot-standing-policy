@@ -1,6 +1,6 @@
 # Training log — one standing policy across Asimov 1, Unitree G1 and Unitree H1
 
-Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–19), Apple M1 MacBook Air (8 GB, CPU only).
+Sessions: 2026-11-25 → 2026-11-26 (runs 1–11), 2026-11-26 afternoon/evening (runs 12–17), 2026-11-27 (runs 18–21), Apple M1 MacBook Air (8 GB, CPU only).
 Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on hardware.
 
 ---
@@ -15,7 +15,9 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 18–19 (`teacher_v3`, `student_v3`) — harder pushes (1.0 → 1.6 m/s), §5.10. Before that:
+* **Latest:** runs 20–21 (`teacher_v4`, `student_v4`) — hip yaw + knees widened to ±0.75 rad. **Did not help**
+  (G1 clearly worse at 0.6/1.0 m/s, Asimov only a non-significant trend up at 1.4–1.6 m/s); student_v3 stays best (§5.11).
+  Before that: harder pushes (runs 18–19, §5.10). Before that:
   real ±0.5 rad range (runs 16–17, §5.8), RMA teacher–student v1 (runs 14–15, §5.7).
   Earlier experiments: `runs/feel_v1` (feel + memory, on par with mixed3_v3, §5.6), `runs/hist_v1` (no gain, §5.5).
 * **Confirmed with a 50-episode, paired-seed evaluation (§5.9):** student_v2 is clearly better than mixed3_v3 at
@@ -24,7 +26,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **95M environment steps** across 19 runs, ≈ **9.3 hours** of training time.
+Total training: **106M environment steps** across 21 runs, ≈ **10.3 hours** of training time.
 
 ---
 
@@ -40,8 +42,9 @@ Action range ±0.5 rad (`--action-limit 2.0`), pushes trained to 1.6 m/s, 3 bodi
 1. ✓ Leg-range cap (±0.25 → ±0.5 rad) — biggest win (§5.8).
 2. ✓ Harder pushes (to 1.6 m/s) — G1/H1 clearly better, Asimov flat (§5.10). Still: falls 58–94% at 1.4 m/s.
 3. ✓ Reliable evaluation — `eval_stats.py`, 50 paired episodes, 95% CIs (§5.9).
-4. Next up → **widen still-capped joints**: hip yaw (Asimov, G1 ~65–84% of steps at cap) and H1 knees (~65%).
-   Likely why Asimov didn't gain from harder pushes. Change only those joints' range, keep others at ±0.5 rad.
+4. ✗ Widen still-capped joints (hip yaw, knees → ±0.75 rad) — tried in runs 20–21, **no gain, G1 worse** (§5.11).
+   Asimov at hard pushes remains open; next ideas: Asimov-specific study (where/how it falls), more Asimov share in the
+   body mix, or reward tuning for stepping.
 5. Student body-guess precision (imitation loss flat ~0.14–0.17; student ≈ teacher, so low priority now).
 6. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
 7. Randomize limb lengths/proportions for broader generalization.
@@ -113,6 +116,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 17 | `student_v2` | teacher_v2_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 0.6→1.2, 0.01 | yes | 3.0M | ~19 min |
 | 18 | `teacher_v3` | teacher_v2_backup, ±0.5 rad | 2× each | recover (PPO) | **1.0→1.6**, 0.01 | yes | 8.0M | ~41 min |
 | 19 | `student_v3` | teacher_v3_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | **1.0→1.6**, 0.01 | yes | 3.0M | ~18 min |
+| 20 | `teacher_v4` | teacher_v3_backup; **hip yaw + knees ±0.5 → ±0.75 rad** over the first half, others ±0.5 | 2× each | recover (PPO) | 1.0→1.6, 0.01 | yes | 8.0M | ~38 min |
+| 21 | `student_v4` | teacher_v4_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
 
@@ -431,6 +436,34 @@ reports `evals/stats/report_v3_*.txt`):
 * **No regression at light pushes**; the varied-G1 watch item from §5.9 improved (falls 17 → 7 of 50).
 * Robots now survive 1.4 m/s in ~30–40% of episodes on G1/H1 (was ~10–15%).
 
+### 5.11 Runs 20–21 — wider hip yaw + knees (`teacher_v4`, `student_v4`) — negative result
+
+**Hypothesis:** Asimov didn't gain from harder pushes because hip yaw (and H1 knees) still hit the ±0.5 rad cap
+(65–84% of steps). **Change:** new per-joint limits (`--joint-limit hip_yaw=3.0 --joint-limit knee=3.0`,
+`stand_env.limit_vector`): those joints ramp ±0.5 → ±0.75 rad over the first half; all others stay ±0.5 rad.
+Verified the start is identical to teacher_v3 (global cap 2.0 until the ramp starts). Training-curve averages were
+slightly ahead of teacher_v3 (~+0.5 s at 1.3–1.5 m/s).
+
+**50-episode paired evaluation, student_v4 vs student_v3** (reports `evals/stats/report_v4_*.txt`):
+
+| Body | 0.6 | 1.0 | 1.4 | 1.6 |
+|---|---|---|---|---|
+| Asimov | 19.7 → 20.0 · | 17.8 → 17.7 · | 9.4 → 11.0 · (+1.7) | 6.7 → 7.8 · (+1.2) |
+| Asimov ±25% | 19.5 → 19.8 · | 16.4 → 14.8 · | 9.2 → 9.2 · | 5.8 → 6.5 · |
+| G1 | 20.0 → 18.7 **▼** | 18.8 → 16.8 **▼** | 13.9 → 12.6 · | 9.8 → 9.6 · |
+| G1 ±25% | 18.5 → 17.4 · | 15.5 → 13.9 · | 9.6 → 7.6 · | 7.2 → 6.3 · |
+| H1 | 20.0 → 19.9 · | 19.7 → 19.0 · | 13.2 → 13.9 · | 10.4 → 11.5 · |
+| H1 ±25% | 19.7 → 19.2 · | 17.8 → 16.2 · | 12.2 → 11.1 · | 8.2 → 9.0 · |
+
+(▼ clearly worse; · no clear difference. teacher_v4 shows the same pattern, incl. clearly worse on G1 1.0 m/s,
+Asimov ±25% 1.0 m/s and H1 1.0 m/s.)
+
+* **No overall gain; G1 got clearly worse** at 0.6 and 1.0 m/s, and most varied-body cells trend down.
+* **Asimov:** only a non-significant upward trend at 1.4–1.6 m/s (+1.2 to +1.7 s).
+* **Lesson:** "the policy pushes against the cap" was a great signal at ±0.25 rad, but at ±0.5 rad it no longer means
+  the cap is the bottleneck — PPO policies tend to saturate outputs (bang-bang) whatever the range. Extra range on hip
+  yaw/knees mostly added ways to over-correct. **student_v3 remains the best policy.**
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
@@ -474,6 +507,8 @@ reports `evals/stats/report_v3_*.txt`):
 11. **Lifting the leg-range cap was worth more than every perception change combined** (runs 16–17). Measure first:
    the "always at the cap" check took one minute and pointed straight at the bottleneck. Widen a cap gradually when
    the policy is saturated against it.
+13. **A saturation signal is only meaningful the first time.** At ±0.25 rad, "always at the cap" pointed at the real
+   bottleneck (huge gain). At ±0.5 rad the same signal reflected PPO's bang-bang habit; widening hurt G1 (runs 20–21).
 12. **Small evals mislead.** With 10 episodes/cell, mixed3_v3's Asimov score was ~2.5 s too high and suggested a
    regression that wasn't there. Paired seeds + 50 episodes give ±1.5–2 s CIs at ~1 s per episode on this Mac.
 13. **Engineering notes**
@@ -508,7 +543,7 @@ reports `evals/stats/report_v3_*.txt`):
 0b. *(Done: RMA teacher–student, runs 14–15 — best balance so far, §5.7.)*
 0c. *(Done: real ±0.5 rad range — runs 16–17, biggest gain so far, §5.8.)*
 0e. *(Done: harder pushes, runs 18–19, §5.10 — G1/H1 better, Asimov flat.)*
-0f. **Widen hip yaw (and H1 knees) further** — the joints still capped at ±0.5 rad; may be what holds Asimov back.
+0f. *(Tried: hip yaw + knees ±0.75 rad, runs 20–21 — negative result, §5.11.)*
 0d. *(Done: 50-episode paired evaluation, §5.9 — use `eval_stats.py` for every future comparison.)*
 1. **Long balanced run** from `mixed3_v3` (best all-rounder) — 2/2/2 envs, randomization on, 10M+ steps.
 1b. **Longer history / recurrent policy** (e.g. 25–50 frames ≈ 0.5–1 s, or SB3-contrib RecurrentPPO) — a longer window
