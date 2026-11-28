@@ -304,7 +304,9 @@ class AsimovStandEnv(gym.Env):
         extra = (self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2"
                  else self._posture_terms(calm) if self.task == "recover3"
                  else self._posture_terms(calm, gradual=True) if self.task == "recover4"
-                 else self._posture_v3_terms(contact) if self.task == "recover5" else 0.0)
+                 else self._posture_v3_terms(contact) if self.task == "recover5"
+                 else self._posture_v3_terms(contact) + self._untwist_terms() if self.task == "recover6"
+                 else 0.0)
         return extra + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
@@ -375,6 +377,27 @@ class AsimovStandEnv(gym.Env):
                      + 0.5 * float(not contact.all()))          # foot in the air
         self.last_still_pen = float(still_pen)
         return settled * (bonus_and_pen - still_pen)
+
+    def _untwist_terms(self):
+        """task="recover6": strong, always-informative reward for an untwisted stance (TRAINING_LOG §5.18).
+
+        Posture v1-v3 never moved the ~28 deg hip-yaw / waist twist: their twist bonus was ~0 that far
+        out and the penalties were weak. Here: a wide bonus (still rewards partial correction at 30 deg)
+        plus a steady per-radian penalty, for hip yaw + waist yaw and for feet pointing forward.
+        Full strength once settled after a push; 25% strength even during recovery, so the policy learns
+        that twisting isn't needed to recover.
+        """
+        d = self.data
+        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        gate = 0.25 + 0.75 * settled
+        yaw_j = [scene.POLICY_JOINTS.index(j) for j in ("left_hip_yaw_joint", "right_hip_yaw_joint", "waist_yaw_joint")]
+        dev = (self.valid * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr]))[yaw_j]
+        twist = float(np.sum(np.abs(dev)))                          # rad, summed over 3 joints
+        st, st0 = self._stance(), self._stance0
+        toe = abs(st[2] - st0[2]) + abs(st[3] - st0[3])             # rad, both feet
+        self.last_twist = (twist, toe)
+        return gate * (1.0 * np.exp(-twist ** 2 / 0.5) - 0.75 * twist
+                       + 0.5 * np.exp(-toe ** 2 / 0.5) - 0.5 * toe)
 
     def _torque_aware_terms(self, torque, dz, disturbed):
         """task="recover2": fit the recovery to the motors (from the fall study, TRAINING_LOG §5.12).
