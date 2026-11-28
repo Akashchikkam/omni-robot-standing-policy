@@ -19,7 +19,10 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **🏆 New best overall: `runs/switch_v3` (mode switch, tag `best-switch_v3`)** — student_v3 recovers from shoves,
+* **🏆 Best overall now: `runs/switch_v4`** (tag `best-switch_v4`) — like switch_v3 but the STAND policy is the
+  G1-weighted `stand_student_v1`: **Asimov fully square** (twist 2°, toes 2°, +9 cm), G1 twist 29→19°, toes 31→15°,
+  push recovery still = student_v3 (23/24 cells). G1/H1 still visibly twisted (~15–19°); G1 slowly turns (§5.20).
+* Previous best: `runs/switch_v3` (mode switch, tag `best-switch_v3`) — student_v3 recovers from shoves,
   student_v9 holds a proper quiet stance; switches on sensed motion, blends back after 1 s calm. **Push recovery = student_v3
   (no clear difference in 23/24 cells)**, quiet stance close to student_v9 (Asimov untwisted, H1 near-normal width and
   still). No new training; no body info at run time (§5.19). G1 stance still wide/twisted.
@@ -50,54 +53,44 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **167M environment steps** across 32 runs, ≈ **16.0 hours** of training time.
+Total training: **176M environment steps** across 34 runs, ≈ **16.9 hours** of training time.
 
 ---
 
-## ▶ Resume here (paused 2026-11-28 ~01:45)
+## ▶ Resume here (paused 2026-11-29 ~01:20)
 
-**State:** 28 runs, ~145M steps, ~14 h training. Nothing running. All committed and pushed to
-https://github.com/Akashchikkam/omni-robot-standing-policy (tags mark every milestone). Start from `runs/*_backup`.
+**State:** 34 runs, ~176M steps, ~17 h training. Nothing running. All committed and pushed to
+https://github.com/Akashchikkam/omni-robot-standing-policy (tag per milestone; this pause = `pause-2026-11-29`).
 
-**Best overall:** `runs/switch_v3` (tag `best-switch_v3`) = student_v3 for recovery + student_v9 for quiet stance (§5.19).
-**Best single policy (push recovery):** `runs/student_v3_backup` (tag `best-student_v3`) — RMA student, ±0.5 rad, pushes to
-1.6 m/s, recognises its body by feel (no body ID). Teacher: `runs/teacher_v3_backup`.
-Specialists: `student_v5` (best Asimov at hard pushes, §5.13), `selfsense_v1` (best body sensing, §5.14).
+**Best overall:** `runs/switch_v4` (tag `best-switch_v4`) — mode switch: `student_v3` recovers from shoves,
+`stand_student_v1` holds the quiet stance (§5.19–5.20). Push recovery = student_v3; Asimov fully square;
+**G1 and H1 still twisted ~15–19°**, G1 slowly turns while standing.
+Single policies: `student_v3` (best recovery), `student_v9` / `stand_student_v1` (better stance).
 
-**Current goal: a *proper* quiet stance without losing push recovery** (§5.15–5.16).
-student_v3 stands stably but wide (2–2.5× start width), twisted (~25–30°), staggered; H1 drifts.
-* Posture v1 (`recover3`, runs 25–26): feet side by side ✅, no drift ✅, twist ✗, **pushes much worse** ✗.
-* Posture v2 (`recover4`, runs 27–28): Asimov stance ✅, but **G1/H1 reward-hacked** by marching/spinning (never "calm") ✗.
-* Posture v3 (`recover5`, runs 29–30): no hacking, very still, width partly ✅; twist ✗; **pushes much worse** ✗ (§5.17).
-* **Next: separate "settle" behaviour** (see below). For reference, posture v3 was run with:
+**Next step — stand policy round 2** (fix G1/H1 twist and G1 turning; push recovery is unaffected because the switch
+uses student_v3 for shoves). ~1 h 25 min for the whole chain:
 
 ```bash
 cd ~/Projects/omni-robot-standing-policy
-.venv/bin/python -u train.py --resume runs/teacher_v3_backup --priv --robot asimov,g1,h1 --randomize \
-    --name teacher_v8 --task recover5 --quiet-frac 0.3 --action-limit 2.0 --steps 8000000 \
-    --push-start 1.0 --push-end 1.6 --push-prob 0.01 | tee logs/runs_teacher_v8.log
-cp -R runs/teacher_v8 runs/teacher_v8_backup && chmod -R a-w runs/teacher_v8_backup
-.venv/bin/python -u rma_student.py --teacher runs/teacher_v8_backup --name student_v8 --steps 3000000 \
-    --push-start 1.0 --push-end 1.6 | tee logs/runs_student_v8.log
-cp -R runs/student_v8 runs/student_v8_backup && chmod -R a-w runs/student_v8_backup
-.venv/bin/python stance_quality.py runs/student_v3_backup runs/student_v8_backup --episodes 10 --snap
-.venv/bin/python eval_stats.py runs/student_v3_backup runs/student_v8_backup --robot h1 --episodes 50 --pushes 0.6 1.0 1.4 1.6
+.venv/bin/python -u train.py --resume runs/stand_teacher_v1_backup --priv --robot g1,h1,g1,asimov,g1,h1 --randomize \
+    --name stand_teacher_v2 --task recover6 --quiet-frac 0.7 --yaw-still 1.5 --min-std 0.4 --action-limit 2.0 \
+    --steps 10000000 --push-start 0.3 --push-end 0.6 --push-prob 0.01 | tee logs/runs_stand_teacher_v2.log
+cp -R runs/stand_teacher_v2 runs/stand_teacher_v2_backup && chmod -R a-w runs/stand_teacher_v2_backup
+.venv/bin/python -u rma_student.py --teacher runs/stand_teacher_v2_backup --name stand_student_v2 --steps 3000000 \
+    --push-start 0.3 --push-end 0.6 | tee logs/runs_stand_student_v2.log
+cp -R runs/stand_student_v2 runs/stand_student_v2_backup && chmod -R a-w runs/stand_student_v2_backup
+# switch_v5 = switch_v3 config with "stand": "runs/stand_student_v2_backup"
+.venv/bin/python stance_quality.py runs/switch_v4 runs/switch_v5 --episodes 10 --snap
+.venv/bin/python eval_stats.py runs/student_v3_backup runs/switch_v5 --robot g1 --episodes 50 --pushes 0.6 1.0 1.4 1.6
 ```
-(repeat eval_stats for asimov / g1, with and without `--vary 0.25`). ~1 h 20 min for the whole chain.
-If v3 still trades off pushes: try the **separate "settle" behaviour** (keep student_v3 for recovery, a second small
-policy returns to a proper stance once ~1 s has passed without a push).
+(repeat eval_stats for asimov / h1, with and without `--vary 0.25`).
 
-**Other open items (priority order):**
-1. Hold-out robot test (e.g. H1-2 / G1-23dof in `../unitree_mujoco`) — prove the self-sense isn't a 3-robot lookup.
-2. Asimov at hard pushes: effort-only reward (torque-aware without the stay-tall term, §5.13).
-3. Sim-to-real realism: real Asimov gains, sensor noise, latency, ONNX export.
-4. Limb-length randomization for broader generalization. 5. Walking.
+**Other open items (priority order):** hold-out robot test (H1-2 / G1-23dof in `../unitree_mujoco`); Asimov hard
+pushes (effort-only reward); sim-to-real (real gains, noise, latency, ONNX); limb-length randomization; walking.
 
-**Tools:** `eval_stats.py` (50 paired episodes, CIs — use for every comparison), `stance_quality.py` (quiet-stance
-quality + snapshots), `fall_study.py` (how it falls), `selfsense_probe.py` (body recognition), `play.py` (viewer).
-
-**Gotchas:** zsh doesn't split `$VAR` lists — write run folders out. No viewer/TensorBoard during training (≤3× slower).
-macOS: `mjpython` for `play.py`. Quiet-episode draws only happen with `--quiet-frac`, so eval seeds stay comparable.
+**Tools:** `eval_stats.py` (use for every comparison), `stance_quality.py`, `fall_study.py`, `selfsense_probe.py`,
+`switch_policy.py`, `play.py`. **Gotchas:** zsh doesn't split `$VAR` lists; no viewer/TensorBoard during training;
+`mjpython` for `play.py`; quiet-episode random draws only happen with `--quiet-frac` (eval seeds stay comparable).
 
 ---
 
@@ -157,6 +150,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 30 | `student_v8` | teacher_v8_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
 | 31 | `teacher_v9` | teacher_v8_backup | 2× each, 30% push-free | **recover6** (posture v3 + strong untwist) | 1.0→1.6, 0.01 | yes | 8.0M | ~40 min |
 | 32 | `student_v9` | teacher_v9_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
+| 33 | `stand_teacher_v1` | teacher_v9_backup, std raised to 0.45 | **4× G1, 1× Asimov, 1× H1**, 70% push-free | recover6 (stand-only) | 0.3→0.6, 0.01 | yes | 6.0M | ~32 min |
+| 34 | `stand_student_v1` | stand_teacher_v1_backup (frozen) + new feel-history student | same | DAgger imitation of z | 0.3→0.6, 0.01 | yes | 3.0M | ~20 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -707,6 +702,31 @@ G1 +34 / 29°.) Reports: `evals/stance/v3_v9_switch.txt`, `evals/stats/report_sw
 * **First approach that improves the stance without costing push recovery** — decoupling the two goals worked.
 * **G1 still wide/twisted** — student_v9 never fixed it either; needs its own fix.
 * Caveat: detection uses pelvis speed, which a real robot must estimate (IMU + leg odometry).
+
+### 5.20 Stand-only policy round 1 (`stand_teacher_v1`, `stand_student_v1`) and `switch_v4`
+
+In the switch the STAND policy never has to handle big shoves (student_v3 does), so it can be trained for posture
+only. **G1 diagnosis:** its twist (hips ~28° one way, waist ~29° the other) is the policy's choice — joints track their
+commands, no self-collision (an earlier "jam" reading was a double-applied sign in my diagnostic).
+**Training:** from teacher_v9, `recover6`, bodies **4× G1 / 1× Asimov / 1× H1**, 70% push-free, light pushes
+(0.3→0.6 m/s), exploration re-opened (`--min-std 0.45`), 6M steps; student 3M.
+Teacher stance (summed twist / toe-out): Asimov 36→**4°** / 26→**3°**; G1 84→58° / 63→32°; H1 60→53° / 34→27°.
+
+**switch_v4** = switch_v3 with STAND = stand_student_v1 (quiet stance, `evals/stance/switch3_vs_switch4.txt`):
+
+| | Asimov | G1 | H1 |
+|---|---|---|---|
+| twist | 11 → **2°** | 29 → **19°** | 20 → 18° |
+| feet turned | 15 → **2°** | 31 → **15°** | 16 → 14° |
+| wider than start | +19 → **+9 cm** | +37 → **+26 cm** | +5 → +10 cm |
+| drift / turn (18 s) | 1.5 cm / 2° | 2.3 → **13 cm / 39°** ✗ | 1.7 → 3.3 cm / 2.5° |
+
+**Push recovery (50-episode paired vs student_v3, `report_switch4_*`):** no clear difference in **23/24** cells
+(G1 1.0 m/s −1.7 s). Viewer session: 11 full episodes, 0 falls on the three robots.
+**User observation:** Asimov looks good; G1 and H1 still visibly twisted.
+
+**Round 2 (planned, started then stopped at 2.3M/10M steps, discarded):** continue from stand_teacher_v1 with bodies
+3× G1 / 2× H1 / 1× Asimov, turning penalty ×3 (`--yaw-still 1.5`), 10M steps → stand_student_v2 → switch_v5.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
