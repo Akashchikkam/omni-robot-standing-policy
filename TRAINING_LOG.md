@@ -19,7 +19,10 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 29–30 (`teacher_v8`, `student_v8`) — posture v3 (loophole closed). No reward hacking and the robots
+* **Latest:** runs 31–32 (`teacher_v9`, `student_v9`) — strong untwist rewards (`recover6`). **First posture version to
+  fix the twist:** Asimov twist 22→12°, toe-out 29→15°; H1 width +21→+4 cm, twist 25→20°, toe-out 24→16°; G1 unchanged.
+  But push recovery clearly worse in 21/24 cells (§5.18). **Best quiet stance = student_v9; best recovery = student_v3.**
+* Runs 29–30 (`teacher_v8`, `student_v8`) — posture v3 (loophole closed). No reward hacking and the robots
   stand very still, but **stance shape barely improved** (twist/toe-out unchanged) and **push recovery clearly worse in
   20/24 cells** — third posture attempt with the same trade-off (§5.17). student_v3 stays best.
 * Runs 27–28 (`teacher_v7`, `student_v7`) — posture v2 (gradual penalties + 1 s grace period after pushes).
@@ -43,7 +46,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **156M environment steps** across 30 runs, ≈ **15.0 hours** of training time.
+Total training: **167M environment steps** across 32 runs, ≈ **16.0 hours** of training time.
 
 ---
 
@@ -147,6 +150,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 28 | `student_v7` | teacher_v7_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 | 29 | `teacher_v8` | teacher_v3_backup | 2× each, 30% push-free | **recover5** (posture v3: time-gated + stillness) | 1.0→1.6, 0.01 | yes | 8.0M | ~38 min |
 | 30 | `student_v8` | teacher_v8_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~19 min |
+| 31 | `teacher_v9` | teacher_v8_backup | 2× each, 30% push-free | **recover6** (posture v3 + strong untwist) | 1.0→1.6, 0.01 | yes | 8.0M | ~40 min |
+| 32 | `student_v9` | teacher_v9_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -648,6 +653,33 @@ G1 −5.7 s, H1 −6.4 s; varied G1 even at 0.6 m/s (−5.5 s). **Not adopted.**
 stance costs 2–7 s of push recovery, and the ~28° twist never moves (the braced, twisted stance is likely part of how
 these policies recover). Next: decouple the two — keep student_v3 for recovery and add a **separate settle behaviour**
 that returns to a proper stance once ~1 s passes without a push.
+
+### 5.18 Runs 31–32 — strong untwist rewards (`recover6`): the twist finally moves
+
+**Change (on top of recover5):** for hip yaw + waist yaw twist τ (rad, summed) and toe-out φ (rad, both feet):
+`gate · (1.0·exp(−τ²/0.5) − 0.75·τ + 0.5·exp(−φ²/0.5) − 0.5·φ)`, gate = 0.25 during recovery → 1.0 once settled.
+Wide bonuses still reward partial correction at ~30°; the linear penalties always pull toward square. A 2× stronger
+version was rejected because it made total reward negative while twisted (risk: learning to fall to end penalties).
+Started from teacher_v8 (action std had narrowed to 0.27).
+
+**Stance (student_v3 → v8 → v9, `evals/stance/v3_v8_v9.txt`, snapshots `evals/stance/v3_vs_v9.png`):**
+
+| | Asimov | G1 | H1 |
+|---|---|---|---|
+| feet wider than start | +25 → +15 → **+13 cm** | +34 → +31 → +29 cm | +21 → +14 → **+4 cm** |
+| hip/waist twist | 22 → 23 → **12°** | 29 → 29 → 29° | 25 → 26 → **20°** |
+| feet turned | 29 → 30 → **15°** | 31 → 30 → 30° | 24 → 24 → **16°** |
+| drift over 18 s | 1.7 → 0.0 → 0.1 cm | 0.8 → 3.6 → 1.4 cm | 9.0 → 0.6 → 1.9 cm |
+
+**Push recovery (50-episode paired vs student_v3): clearly worse in 21/24 cells**, larger than v8 (e.g. 1.0 m/s:
+Asimov −4.6 s, G1 −6.5 s, H1 −8.8 s).
+
+* **First version that fixes the twist** (Asimov roughly halved, H1 −20 to −35%) and gives the H1 a near-normal width.
+* **G1 didn't move** — its twist includes the waist and seems most tied to its balance.
+* **The trade-off is now very clear:** the more square/untwisted the stance, the worse the push recovery. The wide,
+  twisted stance is part of how these policies recover. One policy can't currently do both.
+* **We now have both behaviours:** student_v3 (best recovery) and student_v9 (best quiet stance). Both use the same
+  inputs (13 × 2 feel history), so they can be combined with a **mode switch** — no new training needed.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
