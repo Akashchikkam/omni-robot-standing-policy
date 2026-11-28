@@ -19,7 +19,11 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **Latest:** runs 31–32 (`teacher_v9`, `student_v9`) — strong untwist rewards (`recover6`). **First posture version to
+* **🏆 New best overall: `runs/switch_v3` (mode switch, tag `best-switch_v3`)** — student_v3 recovers from shoves,
+  student_v9 holds a proper quiet stance; switches on sensed motion, blends back after 1 s calm. **Push recovery = student_v3
+  (no clear difference in 23/24 cells)**, quiet stance close to student_v9 (Asimov untwisted, H1 near-normal width and
+  still). No new training; no body info at run time (§5.19). G1 stance still wide/twisted.
+* Runs 31–32 (`teacher_v9`, `student_v9`) — strong untwist rewards (`recover6`). **First posture version to
   fix the twist:** Asimov twist 22→12°, toe-out 29→15°; H1 width +21→+4 cm, twist 25→20°, toe-out 24→16°; G1 unchanged.
   But push recovery clearly worse in 21/24 cells (§5.18). **Best quiet stance = student_v9; best recovery = student_v3.**
 * Runs 29–30 (`teacher_v8`, `student_v8`) — posture v3 (loophole closed). No reward hacking and the robots
@@ -55,7 +59,8 @@ Total training: **167M environment steps** across 32 runs, ≈ **16.0 hours** of
 **State:** 28 runs, ~145M steps, ~14 h training. Nothing running. All committed and pushed to
 https://github.com/Akashchikkam/omni-robot-standing-policy (tags mark every milestone). Start from `runs/*_backup`.
 
-**Best policy (push recovery):** `runs/student_v3_backup` (tag `best-student_v3`) — RMA student, ±0.5 rad, pushes to
+**Best overall:** `runs/switch_v3` (tag `best-switch_v3`) = student_v3 for recovery + student_v9 for quiet stance (§5.19).
+**Best single policy (push recovery):** `runs/student_v3_backup` (tag `best-student_v3`) — RMA student, ±0.5 rad, pushes to
 1.6 m/s, recognises its body by feel (no body ID). Teacher: `runs/teacher_v3_backup`.
 Specialists: `student_v5` (best Asimov at hard pushes, §5.13), `selfsense_v1` (best body sensing, §5.14).
 
@@ -680,6 +685,28 @@ Asimov −4.6 s, G1 −6.5 s, H1 −8.8 s).
   twisted stance is part of how these policies recover. One policy can't currently do both.
 * **We now have both behaviours:** student_v3 (best recovery) and student_v9 (best quiet stance). Both use the same
   inputs (13 × 2 feel history), so they can be combined with a **mode switch** — no new training needed.
+
+### 5.19 Mode switch — best of both (`switch_policy.py`, `runs/switch_v1..v3`)
+
+Posture runs 25–32 showed one policy can't have both a proper quiet stance and strong push recovery. But student_v3
+(best recovery) and student_v9 (best quiet stance) use identical inputs, so `switch_policy.py` runs both every step:
+**RECOVER** (student_v3) whenever pelvis speed > `lin_thresh`, roll/pitch rate > `ang_thresh` or tilt > `tilt_thresh`;
+after `calm_s` = 1 s without that, blend linearly to **STAND** (student_v9) over `blend_s`. Thresholds from measured
+sensor ranges (quiet standing ≤ 0.04 m/s, ≤ 0.09 rad/s, ≤ 1.5°; just after a push ~0.4 m/s). `policy.load_policy`
+loads `"type": "switch"` run folders, so evaluate/eval_stats/play/stance_quality work unchanged.
+
+| setting | lin / ang / tilt / blend | quiet stance (width, twist) | push recovery vs student_v3 |
+|---|---|---|---|
+| switch_v1 | 0.12 m/s / 0.4 rad/s / 4° / 0.5 s | flip-flops: v9 steps the feet in → trips detector → v3 widens again (H1 drifts 29 cm) | 24/24 no clear difference |
+| switch_v2 | 0.25 / 0.8 / 6° / 1.0 s | better (H1 +10 cm, drift 11 cm) | – |
+| **switch_v3** | **0.35 / 1.2 / 8° / 1.0 s** | **Asimov +19 cm, twist 11°, toe 15°; H1 +5 cm, twist 20°, drift 1.7 cm; G1 +37 cm, 29°** | **23/24 no clear difference** (H1 1.0 m/s −1.4 s) |
+
+(student_v9 alone: Asimov +13 cm / 12°, H1 +4 cm / 20°, G1 +29 cm / 29°; student_v3: Asimov +25 / 22°, H1 +21 / 25°,
+G1 +34 / 29°.) Reports: `evals/stance/v3_v9_switch.txt`, `evals/stats/report_switch_*`, `report_switch3_*`.
+
+* **First approach that improves the stance without costing push recovery** — decoupling the two goals worked.
+* **G1 still wide/twisted** — student_v9 never fixed it either; needs its own fix.
+* Caveat: detection uses pelvis speed, which a real robot must estimate (IMU + leg odometry).
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

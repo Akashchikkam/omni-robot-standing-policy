@@ -12,8 +12,10 @@ Train one standing / push-recovery policy (PPO, CPU) that works on several human
 **Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md)** — start at its
 "▶ Resume here" section.
 
-**Current best:** `runs/student_v3_backup` (git tag `best-student_v3`) — one policy for all three robots, recognises its
-body from 0.5 s of motor effort / motion (no body ID), ±0.5 rad leg range, trained on pushes up to 1.6 m/s.
+**Current best:** `runs/switch_v3` (git tag `best-switch_v3`) — a mode switch over two students: `student_v3` recovers
+from shoves, `student_v9` holds a proper (untwisted, narrower) quiet stance; it switches on sensed motion and blends back
+after 1 s of calm. Push recovery equals student_v3; no body ID at run time. Watch it:
+`.venv/bin/mjpython play.py runs/switch_v3 --robot h1`
 
 ## Layout
 
@@ -29,7 +31,9 @@ omni-robot-standing-policy/
 ├── rma_student.py       RMA phase 2: student learns the teacher's body code from feel history (--history, --aux-weight)
 ├── selfsense_probe.py   how well a student recognises its body (accuracy, R² per hidden property)
 ├── fall_study.py        how a policy falls (push direction, steps, torque limits, fall cause)
-├── policy.py            load a run as obs -> action
+├── policy.py            load a run as obs -> action (plain, RMA student, or mode switch)
+├── switch_policy.py     mode switch: one student recovers from shoves, another holds the quiet stance
+├── stance_quality.py    quiet-standing quality (width, twist, stagger, sway, drift, …) + snapshots
 ├── evaluate.py          quick check: survival / falls vs push strength (10 episodes; --robot, --vary)
 ├── eval_stats.py        reliable comparison: 50 paired-seed episodes, 95% CIs, "better/worse" verdicts
 ├── play.py              watch a policy in the MuJoCo viewer (run with mjpython)
