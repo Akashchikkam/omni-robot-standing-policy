@@ -275,6 +275,8 @@ def main():
                     help="per-joint action limit override, e.g. --joint-limit hip_yaw=3.0 --joint-limit knee=3.0")
     ap.add_argument("--priv", action="store_true",
                     help="RMA teacher: privileged body info as input (training aid only; see rma_student.py)")
+    ap.add_argument("--min-std", type=float, default=None,
+                    help="when resuming, raise the policy's action std to at least this (re-open exploration)")
     ap.add_argument("--torch-threads", type=int, default=1,
                     help="CPU threads for the network update (1 is enough for the plain MLP; "
                          "the history encoder benefits from 3)")
@@ -326,6 +328,9 @@ def main():
             # re-open exploration so it can discover stepping (stand policy had narrowed it)
             with torch.no_grad():
                 model.policy.log_std.clamp_(min=-0.8)
+        if args.min_std:
+            with torch.no_grad():
+                model.policy.log_std.clamp_(min=float(np.log(args.min_std)))
         print(f"Resuming from {args.resume} (action std {model.policy.log_std.exp().mean():.2f})", flush=True)
     else:
         venv = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, gamma=0.99)
