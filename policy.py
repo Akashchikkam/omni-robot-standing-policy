@@ -10,6 +10,9 @@ from stable_baselines3 import PPO
 def load_policy(run_dir, checkpoint=None):
     run = Path(run_dir)
     cfg_file = run / "config.json"
+    if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "switch":
+        from switch_policy import load_switch_policy
+        return load_switch_policy(run)
     if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "rma_student":
         from rma_student import load_student_policy
         return load_student_policy(run)
