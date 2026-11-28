@@ -277,6 +277,8 @@ def main():
                     help="RMA teacher: privileged body info as input (training aid only; see rma_student.py)")
     ap.add_argument("--min-std", type=float, default=None,
                     help="when resuming, raise the policy's action std to at least this (re-open exploration)")
+    ap.add_argument("--yaw-still", type=float, default=None,
+                    help="recover5/6: stand-still penalty per rad/s of turning (default 0.5)")
     ap.add_argument("--torch-threads", type=int, default=1,
                     help="CPU threads for the network update (1 is enough for the plain MLP; "
                          "the history encoder benefits from 3)")
@@ -290,7 +292,8 @@ def main():
     json.dump({"task": args.task, "action_limit": args.action_limit, "robot": args.robot,
                "randomize": RANDOMIZE if args.randomize else None, "history": args.history,
                "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
-               "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac},
+               "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac,
+               "yaw_still": args.yaw_still},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
@@ -338,6 +341,8 @@ def main():
     venv.env_method("set_push", args.push_prob, args.push_start)
     if args.quiet_frac:
         venv.env_method("set_quiet_frac", args.quiet_frac)
+    if args.yaw_still is not None:
+        venv.env_method("set_yaw_still", args.yaw_still)
     if args.action_limit_start is not None:
         venv.env_method("set_action_limit", args.action_limit_start)  # before the very first step
 

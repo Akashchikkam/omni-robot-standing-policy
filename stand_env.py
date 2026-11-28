@@ -55,6 +55,7 @@ class AsimovStandEnv(gym.Env):
         # Only for training an RMA teacher; it is always also returned in info["priv"].
         self.priv = bool(priv)
         self.quiet_frac = 0.0     # share of episodes with no pushes at all (set_quiet_frac; recover3 training)
+        self.yaw_still_w = 0.5    # recover5/6 stand-still penalty per rad/s of turning (set_yaw_still)
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -322,6 +323,9 @@ class AsimovStandEnv(gym.Env):
             - 1e-5 * np.sum(torque ** 2)
         )
 
+    def set_yaw_still(self, w):
+        self.yaw_still_w = float(w)
+
     def set_quiet_frac(self, frac):
         self.quiet_frac = float(frac)
 
@@ -373,7 +377,7 @@ class AsimovStandEnv(gym.Env):
         bonus_and_pen = self._posture_terms(1.0, gradual=True, pen_scale=0.5)
         d = self.data
         still_pen = (2.0 * np.linalg.norm(d.qvel[0:2])          # wandering / marching
-                     + 0.5 * abs(d.qvel[5])                     # spinning (yaw rate)
+                     + self.yaw_still_w * abs(d.qvel[5])        # spinning / slow turning (yaw rate)
                      + 0.5 * float(not contact.all()))          # foot in the air
         self.last_still_pen = float(still_pen)
         return settled * (bonus_and_pen - still_pen)
