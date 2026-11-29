@@ -11,15 +11,15 @@ Train one standing / push-recovery policy (PPO, CPU) that works on several human
 **Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md)** — start at its
 "▶ Resume here" section.
 
-**Current best:** `runs/switch_v6` (git tag `best-switch_v6`) — a mode switch over two students: `student_v3` recovers
-from shoves, `stand_student_v3` holds a proper quiet stance (Asimov fully square; G1 still wide, H1 toes still turned); it
+**Current best:** `runs/switch_v7` (git tag `best-switch_v7`) — a mode switch over two students: `student_v3` recovers
+from shoves, `stand_student_v4` holds a proper quiet stance (Asimov and H1 fully square; G1 still a bit wide and twisted); it
 switches on sensed motion and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
-Watch it: `.venv/bin/mjpython play.py runs/switch_v6 --robot g1`
+Watch it: `.venv/bin/mjpython play.py runs/switch_v7 --robot g1`
 
 ## Progress so far: before vs now
 
 > Still an experiment — the numbers below are from simulation only, and the stance isn't fully "done" yet
-> (G1 still stands too wide, H1's toes still point outward). See [TRAINING_LOG.md](TRAINING_LOG.md) for every run.
+> (the G1 still stands a bit wide and twisted, and slowly turns). See [TRAINING_LOG.md](TRAINING_LOG.md) for every run.
 
 ### Standing posture (quiet standing, no pushes)
 
@@ -27,19 +27,20 @@ Watch it: `.venv/bin/mjpython play.py runs/switch_v6 --robot g1`
 
 | | Asimov 1 | Unitree G1 | Unitree H1 |
 |---|---|---|---|
-| **Hip/waist twist** | 22° → **1°** | 29° → **13°** | 25° → **10°** |
-| **Feet turned out** | 29° → **2°** | 31° → **5°** | 24° → **13°** |
-| **Feet wider than normal** | +25 cm → **+5 cm** | +34 cm → **+26 cm** | +21 cm → **+2 cm** |
-| **Drift while standing still (18 s)** | 1.7 → **0.0 cm** | 0.8 → **5 cm** | 9.0 → **4 cm** |
+| **Hip/waist twist** | 22° → **2°** | 29° → **12°** | 25° → **2°** |
+| **Feet turned out** | 29° → **2°** | 31° → **4°** | 24° → **2°** |
+| **Feet wider than normal** | +25 cm → **+3 cm** | +34 cm → **+17 cm** | +21 cm → **+2 cm** |
+| **Drift while standing still (18 s)** | 1.7 → **1.0 cm** | 0.8 → **8 cm** | 9.0 → **0.6 cm** |
 
 *Before* = `student_v3`, our best push-recovery policy before the posture work: it stood stable but in a wide, twisted,
-staggered "boxer's stance". *Now* = `switch_v6`.
+staggered "boxer's stance". *Now* = `switch_v7`.
 
 ### Push recovery (random shoves, 50 paired episodes per robot)
 
 ![Before vs now: push recovery](docs/images/push_before_now.png)
 
-*Before* = `mixed3_v3`, one plain PPO policy trained on all three robots. *Now* = `switch_v6`.
+*Before* = `mixed3_v3`, one plain PPO policy trained on all three robots. *Now* = `switch_v6` (the current `switch_v7` uses
+the same push-recovery policy and is within noise of it).
 For reference, the robots with no policy at all (just motors holding the pose) fall in ~1.5–2.5 s.
 The biggest gains are on the G1 and H1 (H1 at 1.0 m/s: 8.1 s → 18.2 s). Shoves of 1.4 m/s and above still knock the
 robots over most of the time.
@@ -63,9 +64,10 @@ robots over most of the time.
    holds the stance once it's been calm for 1 s. Push recovery stays equal to student_v3 (23/24 tests), and the
    stance policy can be trained purely for posture.
 7. **Posture practice.** Starting half the training episodes already twisted/wide (so every episode is practice at
-   correcting it), plus a faster G1 simulation and 8 parallel robots, produced the current stance.
+   correcting it), plus a faster G1 simulation and 8 parallel robots, fixed most of the stance; a 4th round with
+   stronger stance-width and feet-forward rewards fixed the H1.
 
-**Still open:** G1 stance width, H1 toe-out, hard pushes ≥1.4 m/s, testing on a robot it has never seen, real-robot
+**Still open:** G1 stance (width, twist, slow turning), hard pushes ≥1.4 m/s, testing on a robot it has never seen, real-robot
 realism, and walking.
 
 ## Layout
