@@ -125,6 +125,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--history", type=int, default=HISTORY, help="frames of feel history (25 x stride 2 = 1 s)")
     ap.add_argument("--stride", type=int, default=STRIDE)
+    ap.add_argument("--beta-frac", type=float, default=0.2,
+                    help="teacher-code share decays 1 -> 0 over this fraction of training (DAgger)")
+    ap.add_argument("--quiet-frac", type=float, default=0.0, help="share of push-free episodes")
+    ap.add_argument("--bad-start", type=float, default=0.0, help="share of episodes starting twisted/wide")
     ap.add_argument("--aux-weight", type=float, default=0.0,
                     help="self-sense: also estimate the 8 body facts directly (loss weight)")
     args = ap.parse_args()
@@ -151,6 +155,10 @@ def main():
                                    teacher.joint_limits)
                           for i in range(args.envs)])
     venv.env_method("set_push", args.push_prob, args.push_start)
+    if args.quiet_frac:
+        venv.env_method("set_quiet_frac", args.quiet_frac)
+    if args.bad_start:
+        venv.env_method("set_bad_start", args.bad_start)
 
     student = Student(history=args.history, aux_dim=8 if args.aux_weight else 0)
     opt = torch.optim.Adam(student.parameters(), lr=1e-3)
@@ -162,7 +170,7 @@ def main():
     t0, last_print, losses = time.time(), 0, []
     while steps < args.steps:
         frac = steps / args.steps
-        beta = max(0.0, 1.0 - frac / 0.2)     # teacher-z share: 1 -> 0 over the first 20%
+        beta = max(0.0, 1.0 - frac / args.beta_frac)   # teacher-z share: 1 -> 0 over the first beta_frac
         speed = args.push_start + min(1.0, frac / 0.7) * (args.push_end - args.push_start)
         if steps % 30_000 < args.envs:
             venv.env_method("set_push", args.push_prob, round(speed, 2))
