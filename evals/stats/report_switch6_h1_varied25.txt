@@ -1,0 +1,20 @@
+
+Body: h1_varied25. 50 episodes per cell, same seeds for every policy. Survival mean ± 95% CI (max 20 s); falls with 95% interval.
+
+push 0.6 m/s
+  student_v3_backup         19.7 ± 0.6 s   falls  2/50 (  1– 13%)
+  switch_v6                 19.9 ± 0.1 s   falls  2/50 (  1– 13%)   vs student_v3_backup:  +0.3 ± 0.6 s → no clear difference
+
+push 1.0 m/s
+  student_v3_backup         17.8 ± 1.3 s   falls 13/50 ( 16– 40%)
+  switch_v6                 17.7 ± 1.4 s   falls 12/50 ( 14– 37%)   vs student_v3_backup:  -0.0 ± 1.4 s → no clear difference
+
+push 1.4 m/s
+  student_v3_backup         12.2 ± 2.1 s   falls 32/50 ( 50– 76%)
+  switch_v6                 10.9 ± 2.0 s   falls 36/50 ( 58– 83%)   vs student_v3_backup:  -1.3 ± 1.4 s → no clear difference
+
+push 1.6 m/s
+  student_v3_backup          8.2 ± 1.8 s   falls 46/50 ( 81– 97%)
+  switch_v6                  8.5 ± 1.9 s   falls 43/50 ( 74– 93%)   vs student_v3_backup:  +0.3 ± 1.0 s → no clear difference
+
+per-episode results: evals/stats/h1_varied25__student_v3_backup__switch_v6.csv
