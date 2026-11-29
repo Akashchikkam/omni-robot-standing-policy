@@ -1,0 +1,22 @@
+Quiet standing (no pushes), 10 episodes x 18 s after a 2 s settle
+
+                                    switch_v6 asimov          switch_v6 g1          switch_v6 h1      switch_v7 asimov          switch_v7 g1          switch_v7 h1
+falls (quiet standing)                             0                     0                     0                     0                     0                     0
+feet wider than start, cm                         +5                   +26                    +2                    +3                   +17                    +2
+one foot ahead, cm                               2.1                   4.8                   2.5                   2.8                   2.2                   5.2
+feet turned, deg                                   2                     5                    13                     2                     4                     2
+hip/waist twist, deg                               1                    13                    10                     2                    12                     2
+lean, deg                                        0.8                   2.4                   1.5                   1.6                   2.2                   0.4
+sway, cm                                        0.00                  0.92                  0.95                  0.19                  1.95                  0.16
+rocking, deg/s                                   0.0                   3.4                   1.7                   0.4                   4.6                   0.4
+drift over 18 s, cm                              0.0                   5.0                   4.2                   1.0                   7.9                   0.6
+turn over 18 s, deg                              0.0                   8.0                   3.7                   3.7                  14.9                   2.5
+command jitter, rad/step                       0.000                 0.003                 0.002                 0.000                 0.004                 0.000
+joint speed, rad/s                              0.00                  0.04                  0.03                  0.00                  0.06                  0.01
+pelvis vs stand height, cm                      +0.8                  +0.2                  +0.7                  +1.0                  +0.8                  +0.9
+extra knee bend, deg                           -22.8                 -17.8                 -15.8                 -22.7                 -18.0                 -17.4
+foot lift-offs per 10 s                          0.0                   0.2                   0.5                   0.1                   0.8                   0.0
+foot sliding, cm/s                              0.00                  0.91                  0.30                  0.07                  1.38                  0.02
+weight on left foot, %                            55                    55                    51                    60                    57                    50
+motor load, % of limit                             9                     8                     7                     9                    11                     5
+time any motor >80%, %                             0                     0                     0                     0                     0                     0
