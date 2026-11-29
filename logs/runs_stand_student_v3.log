@@ -1,0 +1,82 @@
+bodies per env: ['g1fast', 'h1', 'asimov', 'g1fast', 'h1', 'g1fast', 'h1', 'asimov']
+[   50,000 steps | 3,492/s] mean episode  19.0s / 20s, imitation loss 0.0548, teacher-z share 0.98, push 0.31 m/s
+[  100,000 steps | 3,459/s] mean episode  16.7s / 20s, imitation loss 0.0482, teacher-z share 0.95, push 0.31 m/s
+[  150,000 steps | 3,330/s] mean episode  18.8s / 20s, imitation loss 0.0452, teacher-z share 0.93, push 0.32 m/s
+[  200,000 steps | 3,184/s] mean episode  16.9s / 20s, imitation loss 0.0424, teacher-z share 0.90, push 0.32 m/s
+[  250,000 steps | 3,197/s] mean episode  19.2s / 20s, imitation loss 0.0416, teacher-z share 0.88, push 0.33 m/s
+[  300,000 steps | 3,259/s] mean episode  18.8s / 20s, imitation loss 0.0413, teacher-z share 0.85, push 0.33 m/s
+[  350,000 steps | 3,304/s] mean episode  18.3s / 20s, imitation loss 0.0386, teacher-z share 0.83, push 0.34 m/s
+[  400,000 steps | 3,327/s] mean episode  18.0s / 20s, imitation loss 0.0369, teacher-z share 0.80, push 0.34 m/s
+[  450,000 steps | 3,349/s] mean episode  18.6s / 20s, imitation loss 0.0350, teacher-z share 0.78, push 0.35 m/s
+[  500,000 steps | 3,373/s] mean episode  19.0s / 20s, imitation loss 0.0344, teacher-z share 0.75, push 0.35 m/s
+[  550,000 steps | 3,387/s] mean episode  18.2s / 20s, imitation loss 0.0342, teacher-z share 0.73, push 0.36 m/s
+[  600,000 steps | 3,406/s] mean episode  18.9s / 20s, imitation loss 0.0326, teacher-z share 0.70, push 0.36 m/s
+[  650,000 steps | 3,422/s] mean episode  17.9s / 20s, imitation loss 0.0313, teacher-z share 0.68, push 0.37 m/s
+[  700,000 steps | 3,435/s] mean episode  18.5s / 20s, imitation loss 0.0299, teacher-z share 0.65, push 0.37 m/s
+[  750,000 steps | 3,442/s] mean episode  18.1s / 20s, imitation loss 0.0303, teacher-z share 0.63, push 0.38 m/s
+[  800,000 steps | 3,452/s] mean episode  19.4s / 20s, imitation loss 0.0313, teacher-z share 0.60, push 0.39 m/s
+[  850,000 steps | 3,462/s] mean episode  18.7s / 20s, imitation loss 0.0311, teacher-z share 0.58, push 0.39 m/s
+[  900,000 steps | 3,459/s] mean episode  18.5s / 20s, imitation loss 0.0316, teacher-z share 0.55, push 0.40 m/s
+[  950,000 steps | 3,456/s] mean episode  19.2s / 20s, imitation loss 0.0321, teacher-z share 0.53, push 0.40 m/s
+[1,000,000 steps | 3,462/s] mean episode  16.6s / 20s, imitation loss 0.0291, teacher-z share 0.50, push 0.41 m/s
+[1,050,000 steps | 3,469/s] mean episode  18.6s / 20s, imitation loss 0.0296, teacher-z share 0.48, push 0.41 m/s
+[1,100,000 steps | 3,470/s] mean episode  17.7s / 20s, imitation loss 0.0282, teacher-z share 0.45, push 0.42 m/s
+[1,150,000 steps | 3,475/s] mean episode  18.6s / 20s, imitation loss 0.0278, teacher-z share 0.43, push 0.42 m/s
+[1,200,000 steps | 3,480/s] mean episode  18.3s / 20s, imitation loss 0.0301, teacher-z share 0.40, push 0.43 m/s
+[1,250,000 steps | 3,485/s] mean episode  17.7s / 20s, imitation loss 0.0301, teacher-z share 0.38, push 0.43 m/s
+[1,300,000 steps | 3,486/s] mean episode  17.9s / 20s, imitation loss 0.0323, teacher-z share 0.35, push 0.44 m/s
+[1,350,000 steps | 3,491/s] mean episode  17.9s / 20s, imitation loss 0.0321, teacher-z share 0.33, push 0.44 m/s
+[1,400,000 steps | 3,494/s] mean episode  17.8s / 20s, imitation loss 0.0321, teacher-z share 0.30, push 0.45 m/s
+[1,450,000 steps | 3,493/s] mean episode  19.3s / 20s, imitation loss 0.0326, teacher-z share 0.28, push 0.46 m/s
+[1,500,000 steps | 3,495/s] mean episode  17.9s / 20s, imitation loss 0.0322, teacher-z share 0.25, push 0.46 m/s
+[1,550,000 steps | 3,497/s] mean episode  18.1s / 20s, imitation loss 0.0328, teacher-z share 0.23, push 0.47 m/s
+[1,600,000 steps | 3,500/s] mean episode  18.0s / 20s, imitation loss 0.0324, teacher-z share 0.20, push 0.47 m/s
+[1,650,000 steps | 3,502/s] mean episode  18.5s / 20s, imitation loss 0.0322, teacher-z share 0.18, push 0.48 m/s
+[1,700,000 steps | 3,505/s] mean episode  16.8s / 20s, imitation loss 0.0325, teacher-z share 0.15, push 0.48 m/s
+[1,750,000 steps | 3,509/s] mean episode  17.6s / 20s, imitation loss 0.0353, teacher-z share 0.13, push 0.49 m/s
+[1,800,000 steps | 3,513/s] mean episode  16.9s / 20s, imitation loss 0.0371, teacher-z share 0.10, push 0.49 m/s
+[1,850,000 steps | 3,510/s] mean episode  16.1s / 20s, imitation loss 0.0374, teacher-z share 0.08, push 0.50 m/s
+[1,900,000 steps | 3,508/s] mean episode  17.1s / 20s, imitation loss 0.0375, teacher-z share 0.05, push 0.50 m/s
+[1,950,000 steps | 3,510/s] mean episode  18.0s / 20s, imitation loss 0.0363, teacher-z share 0.03, push 0.51 m/s
+[2,000,000 steps | 3,512/s] mean episode  17.8s / 20s, imitation loss 0.0369, teacher-z share 0.00, push 0.51 m/s
+[2,050,000 steps | 3,515/s] mean episode  18.4s / 20s, imitation loss 0.0380, teacher-z share 0.00, push 0.52 m/s
+[2,100,000 steps | 3,520/s] mean episode  16.7s / 20s, imitation loss 0.0374, teacher-z share 0.00, push 0.52 m/s
+[2,150,000 steps | 3,523/s] mean episode  16.9s / 20s, imitation loss 0.0397, teacher-z share 0.00, push 0.53 m/s
+[2,200,000 steps | 3,525/s] mean episode  17.6s / 20s, imitation loss 0.0397, teacher-z share 0.00, push 0.54 m/s
+[2,250,000 steps | 3,529/s] mean episode  17.1s / 20s, imitation loss 0.0378, teacher-z share 0.00, push 0.54 m/s
+[2,300,000 steps | 3,532/s] mean episode  16.1s / 20s, imitation loss 0.0367, teacher-z share 0.00, push 0.55 m/s
+[2,350,000 steps | 3,535/s] mean episode  17.6s / 20s, imitation loss 0.0345, teacher-z share 0.00, push 0.55 m/s
+[2,400,000 steps | 3,537/s] mean episode  17.3s / 20s, imitation loss 0.0346, teacher-z share 0.00, push 0.56 m/s
+[2,450,000 steps | 3,540/s] mean episode  18.0s / 20s, imitation loss 0.0333, teacher-z share 0.00, push 0.56 m/s
+[2,500,000 steps | 3,543/s] mean episode  16.8s / 20s, imitation loss 0.0345, teacher-z share 0.00, push 0.57 m/s
+[2,550,000 steps | 3,543/s] mean episode  17.0s / 20s, imitation loss 0.0385, teacher-z share 0.00, push 0.57 m/s
+[2,600,000 steps | 3,546/s] mean episode  15.9s / 20s, imitation loss 0.0379, teacher-z share 0.00, push 0.58 m/s
+[2,650,000 steps | 3,548/s] mean episode  16.8s / 20s, imitation loss 0.0371, teacher-z share 0.00, push 0.58 m/s
+[2,700,000 steps | 3,551/s] mean episode  17.7s / 20s, imitation loss 0.0381, teacher-z share 0.00, push 0.59 m/s
+[2,750,000 steps | 3,552/s] mean episode  17.3s / 20s, imitation loss 0.0361, teacher-z share 0.00, push 0.59 m/s
+[2,800,000 steps | 3,554/s] mean episode  14.4s / 20s, imitation loss 0.0345, teacher-z share 0.00, push 0.60 m/s
+[2,850,000 steps | 3,555/s] mean episode  15.1s / 20s, imitation loss 0.0352, teacher-z share 0.00, push 0.60 m/s
+[2,900,000 steps | 3,556/s] mean episode  16.9s / 20s, imitation loss 0.0348, teacher-z share 0.00, push 0.60 m/s
+[2,950,000 steps | 3,558/s] mean episode  18.0s / 20s, imitation loss 0.0344, teacher-z share 0.00, push 0.60 m/s
+[3,000,000 steps | 3,560/s] mean episode  17.7s / 20s, imitation loss 0.0331, teacher-z share 0.00, push 0.60 m/s
+[3,050,000 steps | 3,560/s] mean episode  15.5s / 20s, imitation loss 0.0330, teacher-z share 0.00, push 0.60 m/s
+[3,100,000 steps | 3,552/s] mean episode  15.5s / 20s, imitation loss 0.0334, teacher-z share 0.00, push 0.60 m/s
+[3,150,000 steps | 3,552/s] mean episode  16.6s / 20s, imitation loss 0.0327, teacher-z share 0.00, push 0.60 m/s
+[3,200,000 steps | 3,553/s] mean episode  15.9s / 20s, imitation loss 0.0337, teacher-z share 0.00, push 0.60 m/s
+[3,250,000 steps | 3,554/s] mean episode  16.2s / 20s, imitation loss 0.0334, teacher-z share 0.00, push 0.60 m/s
+[3,300,000 steps | 3,554/s] mean episode  15.9s / 20s, imitation loss 0.0324, teacher-z share 0.00, push 0.60 m/s
+[3,350,000 steps | 3,555/s] mean episode  15.6s / 20s, imitation loss 0.0322, teacher-z share 0.00, push 0.60 m/s
+[3,400,000 steps | 3,557/s] mean episode  16.4s / 20s, imitation loss 0.0307, teacher-z share 0.00, push 0.60 m/s
+[3,450,000 steps | 3,556/s] mean episode  16.4s / 20s, imitation loss 0.0308, teacher-z share 0.00, push 0.60 m/s
+[3,500,000 steps | 3,557/s] mean episode  16.4s / 20s, imitation loss 0.0313, teacher-z share 0.00, push 0.60 m/s
+[3,550,000 steps | 3,558/s] mean episode  16.1s / 20s, imitation loss 0.0327, teacher-z share 0.00, push 0.60 m/s
+[3,600,000 steps | 3,559/s] mean episode  14.8s / 20s, imitation loss 0.0336, teacher-z share 0.00, push 0.60 m/s
+[3,650,000 steps | 3,558/s] mean episode  17.6s / 20s, imitation loss 0.0321, teacher-z share 0.00, push 0.60 m/s
+[3,700,000 steps | 3,559/s] mean episode  16.5s / 20s, imitation loss 0.0319, teacher-z share 0.00, push 0.60 m/s
+[3,750,000 steps | 3,561/s] mean episode  15.5s / 20s, imitation loss 0.0309, teacher-z share 0.00, push 0.60 m/s
+[3,800,000 steps | 3,562/s] mean episode  16.3s / 20s, imitation loss 0.0309, teacher-z share 0.00, push 0.60 m/s
+[3,850,000 steps | 3,562/s] mean episode  17.0s / 20s, imitation loss 0.0306, teacher-z share 0.00, push 0.60 m/s
+[3,900,000 steps | 3,563/s] mean episode  15.8s / 20s, imitation loss 0.0300, teacher-z share 0.00, push 0.60 m/s
+[3,950,000 steps | 3,563/s] mean episode  16.5s / 20s, imitation loss 0.0313, teacher-z share 0.00, push 0.60 m/s
+[4,000,000 steps | 3,563/s] mean episode  16.5s / 20s, imitation loss 0.0312, teacher-z share 0.00, push 0.60 m/s
+done

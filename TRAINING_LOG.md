@@ -19,7 +19,11 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **🏆 Best overall now: `runs/switch_v4`** (tag `best-switch_v4`) — like switch_v3 but the STAND policy is the
+* **🏆 Best overall now: `runs/switch_v6`** (tag `best-switch_v6`) — STAND policy from round 3 (twisted-start
+  practice, fast G1, 8 robots). Asimov meets every posture target; G1 toes 15→5°, twist 19→13°, turning 39→8°;
+  H1 width +10→+2 cm, twist 18→10°. Push recovery = student_v3 (23/24). Still open: G1 width (+26 cm), H1 toe-out
+  (13°) (§5.21).
+* Previous: `runs/switch_v4` (tag `best-switch_v4`) — like switch_v3 but the STAND policy is the
   G1-weighted `stand_student_v1`: **Asimov fully square** (twist 2°, toes 2°, +9 cm), G1 twist 29→19°, toes 31→15°,
   push recovery still = student_v3 (23/24 cells). G1/H1 still visibly twisted (~15–19°); G1 slowly turns (§5.20).
 * Previous best: `runs/switch_v3` (mode switch, tag `best-switch_v3`) — student_v3 recovers from shoves,
@@ -53,7 +57,7 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **176M environment steps** across 34 runs, ≈ **16.9 hours** of training time.
+Total training: **198M environment steps** across 38 runs, ≈ **18.8 hours** of training time (incl. round 2, not adopted).
 
 ---
 
@@ -62,7 +66,7 @@ Total training: **176M environment steps** across 34 runs, ≈ **16.9 hours** of
 **State:** 34 runs, ~176M steps, ~17 h training. Nothing running. All committed and pushed to
 https://github.com/Akashchikkam/omni-robot-standing-policy (tag per milestone; this pause = `pause-2026-11-29`).
 
-**Best overall:** `runs/switch_v4` (tag `best-switch_v4`) — mode switch: `student_v3` recovers from shoves,
+**Best overall:** `runs/switch_v6` (tag `best-switch_v6`) — mode switch: `student_v3` recovers from shoves,
 `stand_student_v1` holds the quiet stance (§5.19–5.20). Push recovery = student_v3; Asimov fully square;
 **G1 and H1 still twisted ~15–19°**, G1 slowly turns while standing.
 Single policies: `student_v3` (best recovery), `student_v9` / `stand_student_v1` (better stance).
@@ -152,6 +156,10 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 32 | `student_v9` | teacher_v9_backup (frozen) + new feel-history student | 2× each | DAgger imitation of z | 1.0→1.6, 0.01 | yes | 3.0M | ~20 min |
 | 33 | `stand_teacher_v1` | teacher_v9_backup, std raised to 0.45 | **4× G1, 1× Asimov, 1× H1**, 70% push-free | recover6 (stand-only) | 0.3→0.6, 0.01 | yes | 6.0M | ~32 min |
 | 34 | `stand_student_v1` | stand_teacher_v1_backup (frozen) + new feel-history student | same | DAgger imitation of z | 0.3→0.6, 0.01 | yes | 3.0M | ~20 min |
+| 35 | `stand_teacher_v2` | stand_teacher_v1_backup | 3× G1, 2× H1, 1× Asimov, 70% push-free, `--yaw-still 1.5` | recover6 | 0.3→0.6 | yes | 10.0M | ~55 min |
+| 36 | `stand_student_v2` | stand_teacher_v2_backup + student (pushes only) | same | DAgger | 0.3→0.6 | yes | 3.0M | ~20 min |
+| 37 | `stand_teacher_v3` | stand_teacher_v1_backup | **8 envs**: 3× **g1fast**, 3× H1, 2× Asimov; 60% push-free; **50% twisted starts** | recover6 | 0.3→0.6 | yes | 8.0M | ~33 min |
+| 38 | `stand_student_v3` | stand_teacher_v3_backup + student (**beta 50%**, 50% calm, 50% twisted starts) | same | DAgger | 0.3→0.6 | yes | 4.0M | ~20 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -727,6 +735,32 @@ Teacher stance (summed twist / toe-out): Asimov 36→**4°** / 26→**3°**; G1 
 
 **Round 2 (planned, started then stopped at 2.3M/10M steps, discarded):** continue from stand_teacher_v1 with bodies
 3× G1 / 2× H1 / 1× Asimov, turning penalty ×3 (`--yaw-still 1.5`), 10M steps → stand_student_v2 → switch_v5.
+
+### 5.21 Stand policy rounds 2–3 and `switch_v6`
+
+**Round 2 (not adopted):** from stand_teacher_v1, 3 G1 / 2 H1 / 1 Asimov, turning penalty ×3, 10M steps. Teacher
+improved G1 (summed twist 57→35°, toes 32→12°) but not H1; the **student failed to copy it** (5.5 s mean episode at the
+end of training) → switch_v5 stance worse (G1/H1 drift 35–39 cm); pushes still 23/24 equal.
+**Diagnosis:** stand teachers are fragile on their own (light pushes: v1 ~9 s on G1/H1, v2 ~5 s) — mostly-calm training
+made them posture-good but balance-weak; and the student only practised with pushes (never calm/twisted starts).
+
+**Speed-ups:** `g1fast` (arm/hand collisions off, 14 finger joints welded, same mass: G1 env +59%, behaviour equal within
+noise on stance and pushes) and 8 envs → ~4,000 steps/s (+33%). Train on g1fast, evaluate on normal g1.
+**Round 3:** from stand_teacher_v1, 8 envs (3 g1fast / 3 H1 / 2 Asimov), 60% push-free, **50% twisted starts**
+(`--bad-start`: both hip yaws ±0.2–0.55 rad, waist yaw, wider hip roll, one foot ahead; reference = proper stance),
+8M steps. Student: `--beta-frac 0.5`, 50% calm, 50% twisted starts, 4M steps → copying fixed (17.7 s mean episode,
+imitation loss 0.033 vs 0.06).
+
+**switch_v6** (student_v3 recover + stand_student_v3), quiet stance vs switch_v4 (`evals/stance/switch4_vs_switch6.txt`):
+
+| target | Asimov | G1 | H1 |
+|---|---|---|---|
+| twist < 8° | 2 → **1°** ✅ | 19 → 13° | 18 → 10° |
+| feet turned < 8° | **2°** ✅ | 15 → **5°** ✅ | 14 → 13° ✗ |
+| wider < +10 cm | +9 → **+5** ✅ | +26 → +26 ✗ | +10 → **+2** ✅ |
+| turning still < 5° | **0°** ✅ | 39 → 8° | 2.5 → **3.7°** ✅ |
+
+**Push recovery:** 23/24 no clear difference vs student_v3 (H1 1.0 m/s −1.6 s). **New best.**
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
