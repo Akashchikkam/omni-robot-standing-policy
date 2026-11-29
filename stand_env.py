@@ -57,6 +57,9 @@ class AsimovStandEnv(gym.Env):
         self.quiet_frac = 0.0     # share of episodes with no pushes at all (set_quiet_frac; recover3 training)
         self.yaw_still_w = 0.5    # recover5/6 stand-still penalty per rad/s of turning (set_yaw_still)
         self.bad_start = 0.0      # share of episodes that START in a bad stance (twisted/wide/staggered)
+        self.bad_wide_max = 0.25  # max extra hip roll (rad) for bad starts
+        self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
+        self.w_toe = 1.0
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -330,8 +333,13 @@ class AsimovStandEnv(gym.Env):
             - 1e-5 * np.sum(torque ** 2)
         )
 
-    def set_bad_start(self, p):
+    def set_bad_start(self, p, wide_max=None):
         self.bad_start = float(p)
+        if wide_max is not None:
+            self.bad_wide_max = float(wide_max)
+
+    def set_posture_weights(self, width=1.0, toe=1.0):
+        self.w_width, self.w_toe = float(width), float(toe)
 
     def _apply_bad_stance(self, rng):
         """Start the episode already twisted / wide / staggered, so it practises correcting it.
@@ -342,7 +350,7 @@ class AsimovStandEnv(gym.Env):
         twist = rng.choice([-1, 1]) * rng.uniform(0.2, 0.55)          # both hip yaws the same way
         off[J("left_hip_yaw_joint")] = off[J("right_hip_yaw_joint")] = twist
         off[J("waist_yaw_joint")] = rng.choice([-1, 1]) * rng.uniform(0.0, 0.55)
-        wide = rng.uniform(0.0, 0.25)                                 # hip roll outward on both legs
+        wide = rng.uniform(0.0, self.bad_wide_max)                    # hip roll outward on both legs
         off[J("left_hip_roll_joint")], off[J("right_hip_roll_joint")] = wide, -wide
         stag = rng.uniform(-0.15, 0.15)                                # one foot ahead
         off[J("left_hip_pitch_joint")], off[J("right_hip_pitch_joint")] = stag, stag
@@ -392,7 +400,8 @@ class AsimovStandEnv(gym.Env):
         # grace period: free to step for 1 s after a push, then posture ramps in over the next 1 s
         settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
         if pen_scale != 1.0:      # posture v3: caller applies its own gate
-            return bonus - pen_scale * (0.5 * yaw_err + 0.5 * foot_err + 3.0 * width_err)
+            bonus += (self.w_width - 1.0) * 0.5 * width        # extra width bonus when w_width > 1
+            return bonus - pen_scale * (0.5 * yaw_err + 0.5 * foot_err + 3.0 * self.w_width * width_err)
         return calm * settled * (bonus - 0.5 * yaw_err - 0.5 * foot_err - 3.0 * width_err)
 
     def _posture_v3_terms(self, contact):
@@ -431,7 +440,7 @@ class AsimovStandEnv(gym.Env):
         toe = abs(st[2] - st0[2]) + abs(st[3] - st0[3])             # rad, both feet
         self.last_twist = (twist, toe)
         return gate * (1.0 * np.exp(-twist ** 2 / 0.5) - 0.75 * twist
-                       + 0.5 * np.exp(-toe ** 2 / 0.5) - 0.5 * toe)
+                       + self.w_toe * (0.5 * np.exp(-toe ** 2 / 0.5) - 0.5 * toe))
 
     def _torque_aware_terms(self, torque, dz, disturbed):
         """task="recover2": fit the recovery to the motors (from the fall study, TRAINING_LOG §5.12).

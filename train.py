@@ -281,6 +281,9 @@ def main():
                     help="recover5/6: stand-still penalty per rad/s of turning (default 0.5)")
     ap.add_argument("--bad-start", type=float, default=None,
                     help="share of episodes that start twisted/wide/staggered (practise correcting it)")
+    ap.add_argument("--bad-wide-max", type=float, default=None, help="max extra hip roll for bad starts (rad)")
+    ap.add_argument("--w-width", type=float, default=1.0, help="posture: stance-width weight multiplier")
+    ap.add_argument("--w-toe", type=float, default=1.0, help="posture: feet-forward weight multiplier")
     ap.add_argument("--torch-threads", type=int, default=1,
                     help="CPU threads for the network update (1 is enough for the plain MLP; "
                          "the history encoder benefits from 3)")
@@ -295,7 +298,8 @@ def main():
                "randomize": RANDOMIZE if args.randomize else None, "history": args.history,
                "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
                "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac,
-               "yaw_still": args.yaw_still, "bad_start": args.bad_start},
+               "yaw_still": args.yaw_still, "bad_start": args.bad_start,
+               "bad_wide_max": args.bad_wide_max, "w_width": args.w_width, "w_toe": args.w_toe},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
@@ -346,7 +350,9 @@ def main():
     if args.yaw_still is not None:
         venv.env_method("set_yaw_still", args.yaw_still)
     if args.bad_start:
-        venv.env_method("set_bad_start", args.bad_start)
+        venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max)
+    if args.w_width != 1.0 or args.w_toe != 1.0:
+        venv.env_method("set_posture_weights", args.w_width, args.w_toe)
     if args.action_limit_start is not None:
         venv.env_method("set_action_limit", args.action_limit_start)  # before the very first step
 
