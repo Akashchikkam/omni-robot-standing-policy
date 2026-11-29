@@ -56,6 +56,7 @@ class AsimovStandEnv(gym.Env):
         self.priv = bool(priv)
         self.quiet_frac = 0.0     # share of episodes with no pushes at all (set_quiet_frac; recover3 training)
         self.yaw_still_w = 0.5    # recover5/6 stand-still penalty per rad/s of turning (set_yaw_still)
+        self.bad_start = 0.0      # share of episodes that START in a bad stance (twisted/wide/staggered)
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -219,7 +220,13 @@ class AsimovStandEnv(gym.Env):
             self._randomize_body(rng)
         self._priv = self._privileged()
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
+        if self.bad_start:                       # proper-stance reference, before any perturbation
+            mujoco.mj_kinematics(m, d)
+            stance_ref = self._stance()
         d.qpos[self.pol_qadr] += rng.uniform(-self.init_noise, self.init_noise, len(self.pol_qadr))
+        self.started_bad = bool(self.bad_start) and rng.random() < self.bad_start
+        if self.started_bad:
+            self._apply_bad_stance(rng)
         d.qvel[0:2] = rng.uniform(-0.1, 0.1, 2)
         d.qvel[3:6] = rng.uniform(-0.2, 0.2, 3)
         d.ctrl[:] = self.ctrl_default
@@ -232,7 +239,7 @@ class AsimovStandEnv(gym.Env):
         self.quiet = bool(self.quiet_frac) and self.np_random.random() < self.quiet_frac
         self.home_xy = d.qpos[0:2].copy()
         self.last_push_step = -10_000
-        self._stance0 = self._stance()
+        self._stance0 = stance_ref if self.bad_start else self._stance()
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
         return self._obs(reset=True), {"priv": self._priv}
 
@@ -322,6 +329,29 @@ class AsimovStandEnv(gym.Env):
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
+
+    def set_bad_start(self, p):
+        self.bad_start = float(p)
+
+    def _apply_bad_stance(self, rng):
+        """Start the episode already twisted / wide / staggered, so it practises correcting it.
+        Offsets are canonical (same meaning on every robot); feet are then put back on the floor."""
+        m, d = self.model, self.data
+        off = np.zeros(len(scene.POLICY_JOINTS))
+        J = scene.POLICY_JOINTS.index
+        twist = rng.choice([-1, 1]) * rng.uniform(0.2, 0.55)          # both hip yaws the same way
+        off[J("left_hip_yaw_joint")] = off[J("right_hip_yaw_joint")] = twist
+        off[J("waist_yaw_joint")] = rng.choice([-1, 1]) * rng.uniform(0.0, 0.55)
+        wide = rng.uniform(0.0, 0.25)                                 # hip roll outward on both legs
+        off[J("left_hip_roll_joint")], off[J("right_hip_roll_joint")] = wide, -wide
+        stag = rng.uniform(-0.15, 0.15)                                # one foot ahead
+        off[J("left_hip_pitch_joint")], off[J("right_hip_pitch_joint")] = stag, stag
+        d.qpos[self.pol_qadr] += self.valid * self.sign * off
+        d.qpos[self.pol_qadr] = np.clip(d.qpos[self.pol_qadr], m.jnt_range[m.actuator_trnid[self.pol_act, 0], 0],
+                                        m.jnt_range[m.actuator_trnid[self.pol_act, 0], 1])
+        mujoco.mj_kinematics(m, d)                                    # put the lowest foot point on the floor
+        feet = [g for side in self.foot_geoms for g in side]
+        d.qpos[2] += 0.001 - min(d.geom_xpos[g][2] - m.geom_size[g][0] for g in feet)
 
     def set_yaw_still(self, w):
         self.yaw_still_w = float(w)
