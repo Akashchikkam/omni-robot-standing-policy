@@ -84,9 +84,19 @@ def _add_pd_actuators(spec, table, force_limits=None):
         a.ctrlrange = j.range
 
 
-def build_g1_spec():
+ARM_KEYS = ("shoulder", "elbow", "wrist", "hand")
+
+
+def build_g1_spec(fast=False):
+    """fast=True (training speed-up, ~+78% physics): arm/hand links don't collide and the 14 finger
+    joints are welded (they're only ever held still while standing). Same masses; legs, feet, pelvis
+    and torso collisions unchanged. Evaluate on the normal "g1"."""
     spec = mujoco.MjSpec.from_file(str(G1_XML))
     spec.meshdir = str(G1_DIR / "meshes")
+    if fast:   # finger joints are only ever held still: weld them (fewer DOF to solve)
+        for j in list(spec.joints):
+            if "hand" in j.name:
+                spec.delete(j)
     _add_pd_actuators(spec, G1_GAINS)
     # name the 4 small foot spheres on each ankle_roll_link like Asimov's
     for side in ("left", "right"):
@@ -96,6 +106,11 @@ def build_g1_spec():
             g.name = f"{side}_foot{i}_collision"
             g.friction = [1.0, 0.005, 0.0001]
     # match Asimov's physics options
+    if fast:
+        for b in spec.bodies:
+            if any(k in b.name for k in ARM_KEYS):
+                for g in b.geoms:
+                    g.contype, g.conaffinity = 0, 0
     spec.option.timestep = 0.005
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
@@ -187,6 +202,8 @@ def load_robots(names=("asimov", "g1", "h1")):
     out = {"asimov": asimov}
     if "g1" in names:
         out["g1"], _ = _finish("g1", build_g1_spec(), asimov.model)
+    if "g1fast" in names:   # same G1, arm/hand collisions off (training speed-up)
+        out["g1fast"], _ = _finish("g1fast", build_g1_spec(fast=True), asimov.model)
     if "h1" in names:
         out["h1"], _ = _finish("h1", build_h1_spec(), asimov.model, H1_JOINT_MAP,
                                ("left_ankle_link", "right_ankle_link"))
