@@ -17,6 +17,58 @@ from shoves, `stand_student_v3` holds a proper quiet stance (Asimov fully square
 switches on sensed motion and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
 Watch it: `.venv/bin/mjpython play.py runs/switch_v6 --robot g1`
 
+## Progress so far: before vs now
+
+> Still an experiment — the numbers below are from simulation only, and the stance isn't fully "done" yet
+> (G1 still stands too wide, H1's toes still point outward). See [TRAINING_LOG.md](TRAINING_LOG.md) for every run.
+
+### Standing posture (quiet standing, no pushes)
+
+![Before vs now: stance of all three robots](docs/images/stance_before_now.png)
+
+| | Asimov 1 | Unitree G1 | Unitree H1 |
+|---|---|---|---|
+| **Hip/waist twist** | 22° → **1°** | 29° → **13°** | 25° → **10°** |
+| **Feet turned out** | 29° → **2°** | 31° → **5°** | 24° → **13°** |
+| **Feet wider than normal** | +25 cm → **+5 cm** | +34 cm → **+26 cm** | +21 cm → **+2 cm** |
+| **Drift while standing still (18 s)** | 1.7 → **0.0 cm** | 0.8 → **5 cm** | 9.0 → **4 cm** |
+
+*Before* = `student_v3`, our best push-recovery policy before the posture work: it stood stable but in a wide, twisted,
+staggered "boxer's stance". *Now* = `switch_v6`.
+
+### Push recovery (random shoves, 50 paired episodes per robot)
+
+![Before vs now: push recovery](docs/images/push_before_now.png)
+
+*Before* = `mixed3_v3`, one plain PPO policy trained on all three robots. *Now* = `switch_v6`.
+For reference, the robots with no policy at all (just motors holding the pose) fall in ~1.5–2.5 s.
+The biggest gains are on the G1 and H1 (H1 at 1.0 m/s: 8.1 s → 18.2 s). Shoves of 1.4 m/s and above still knock the
+robots over most of the time.
+
+### How we got here (the experiments, in short)
+
+1. **One policy per robot, then all three together.** A plain policy trained on Asimov learned to stand, but transferred
+   to nothing (0 s gain on the G1). Training on one robot at a time made it forget the others; training all three
+   together fixed the forgetting — but the policy had to *guess* which body it was in, so it hedged.
+2. **Teacher–student ("know your body by feel").** A *teacher* is told each robot's body facts during training; a
+   *student* only feels its motors (effort, lag, motion over the last 0.5 s) and learns to recognise the body and copy
+   the teacher. At run time the robot is never told which body it is. This clearly improved the H1 (8.1 → 11.3 s at 1.0 m/s).
+3. **The legs needed more room.** A bug had capped every joint correction at ±0.25 rad; the policy was pushing against
+   that cap on almost every step. Giving it ±0.5 rad was the single biggest improvement of the project.
+4. **Harder pushes** (up to 1.6 m/s) made the G1 and H1 tougher; a fall study showed Asimov falls by sinking because its
+   45 Nm hip/knee motors max out.
+5. **Posture inside one reward kept failing.** Four attempts to add "stand properly" rewards either cost 2–9 s of push
+   recovery or got gamed (the robots learned to march/spin to dodge the penalty). The wide, twisted stance turned out
+   to be part of *how* the policy recovered from shoves.
+6. **Separating the two jobs worked — a mode switch.** `student_v3` handles shoves; a second, posture-only policy
+   holds the stance once it's been calm for 1 s. Push recovery stays equal to student_v3 (23/24 tests), and the
+   stance policy can be trained purely for posture.
+7. **Posture practice.** Starting half the training episodes already twisted/wide (so every episode is practice at
+   correcting it), plus a faster G1 simulation and 8 parallel robots, produced the current stance.
+
+**Still open:** G1 stance width, H1 toe-out, hard pushes ≥1.4 m/s, testing on a robot it has never seen, real-robot
+realism, and walking.
+
 ## Layout
 
 ```
