@@ -19,12 +19,12 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
-* **🏆 Best overall now: `runs/switch_v7`** (tag `best-switch_v7`) — STAND policy from round 4 (width ×3, toe ×2,
+* `runs/switch_v7` (tag `best-switch_v7`) — **rejected after watching it (2026-11-30); not used.** STAND policy from round 4 (width ×3, toe ×2,
   extra-wide starts). **Asimov and H1 meet every posture target** (H1 toe 13→2°, twist 10→2°). G1 is the last one:
   width +26→+17 cm, twist 12°, and it turns 15° in 18 s while standing (worse than v6's 8°). Push recovery =
   student_v3 (23/24) (§5.22). Round 5 (G1-heavy, turning penalty ×3, `switch_v8`) made the G1
   turn *more* (23°) and hurt Asimov pushes — not adopted (§5.23).
-* Previous: `runs/switch_v6` (tag `best-switch_v6`) — STAND policy from round 3 (twisted-start
+* **🏆 Best overall now: `runs/switch_v6`** (tag `best-switch_v6`) — STAND policy from round 3 (twisted-start
   practice, fast G1, 8 robots). Asimov meets every posture target; G1 toes 15→5°, twist 19→13°, turning 39→8°;
   H1 width +10→+2 cm, twist 18→10°. Push recovery = student_v3 (23/24). Still open: G1 width (+26 cm), H1 toe-out
   (13°) (§5.21).
@@ -71,13 +71,13 @@ Total training: **222M environment steps** across 42 runs, ≈ **20.6 hours** of
 **State:** 42 runs, ~222M steps, ~20.6 h training. Nothing running. All committed and pushed to
 https://github.com/Akashchikkam/omni-robot-standing-policy (tag per milestone).
 
-**Best overall:** `runs/switch_v7` (tag `best-switch_v7`) — mode switch: `student_v3` recovers from shoves,
-`stand_student_v4` holds the quiet stance (§5.22). Push recovery = student_v3; **Asimov and H1 meet every posture
-target**; G1 still +17 cm wide, 12° twisted and turns ~15° in 18 s while standing.
-Round 5 (`switch_v8`, more G1 + turning penalty ×3) made the G1 worse — not adopted (§5.23).
+**Best overall:** `runs/switch_v6` (tag `best-switch_v6`) — mode switch: `student_v3` recovers from shoves,
+`stand_student_v3` holds the quiet stance (§5.21). Push recovery = student_v3; Asimov meets every posture target;
+G1 +26 cm wide, 13° twisted, turns 8° in 18 s; H1 toes 13°, twist 10°.
+**Do not use `switch_v7` / `stand_student_v4`** (rejected after viewing, §5.22) or `switch_v8` (§5.23).
 
 **Next step — diagnose the G1 shuffle before another reward change** (§5.23): does the bare PD pose stand still on
-the G1 (`.venv/bin/mjpython play.py runs/switch_v7 --robot g1 --pd-only`)? Which joints jitter? Is it foot
+the G1 (`.venv/bin/mjpython play.py runs/switch_v6 --robot g1 --pd-only`)? Which joints jitter? Is it foot
 contact/friction? Round-5 chain for reference: `scripts/round5_chain.sh`.
 
 **Other open items (priority order):** hold-out robot test (H1-2 / G1-23dof in `../unitree_mujoco`); Asimov hard
@@ -778,7 +778,9 @@ Aim: the last posture gaps after switch_v6 — G1 too wide (+26 cm) and H1 toe-o
 left:** narrower but still +17 cm wide, still 12° twisted, and it turns *more* while standing (8 → 15°), with more sway
 (0.9 → 2.0 cm) and foot sliding (0.9 → 1.4 cm/s).
 **Push recovery:** 23/24 no clear difference vs student_v3 (Asimov ±25% at 1.0 m/s −2.4 s, worse); mean difference
-−0.49 s vs −0.23 s for switch_v6 — both within noise. **Adopted as new best (9/12 posture targets vs 7/12).**
+−0.49 s vs −0.23 s for switch_v6 — both within noise. Briefly adopted on the numbers (9/12 posture targets vs 7/12),
+then **rejected after watching it in the viewer (2026-11-30) — switch_v6 stays best; do not build on switch_v7 /
+stand_student_v4.**
 **Next:** a G1-focused round (G1 turning/sliding while standing, width, twist) — e.g. more G1 envs and a stronger
 turning-while-still penalty; then the unseen-robot hold-out test.
 
@@ -801,7 +803,7 @@ the student copied it well (imitation loss 0.032).
 G1 got more restless, not less: sway 2.0 → 3.5 cm, foot lift-offs 0.8 → 1.8 per 10 s, sliding 1.4 → 2.1 cm/s.
 **Push recovery:** 20/24 no clear difference, but **Asimov clearly worse in 4 cells** (exact 0.6/1.0 m/s −1.4/−2.7 s,
 ±25% 0.6/1.0 m/s −3.0/−2.8 s) — the stand policy now hurts Asimov when a shove arrives while it is in control.
-**Not adopted; switch_v7 stays best.**
+**Not adopted.**
 
 **Diagnosis:** the G1 turning is *not* a g1fast/g1 mismatch — on g1fast it is worse (switch_v8 turns 40°, 3.7 lift-offs
 per 10 s; `evals/stance/switch7_vs_switch8_g1fast.txt`). The G1 stand policy shuffles its feet (lift-offs + sliding),
