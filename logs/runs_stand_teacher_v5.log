@@ -1,0 +1,164 @@
+bodies per env: ['g1fast', 'h1', 'asimov', 'g1fast', 'h1', 'g1fast', 'g1fast', 'asimov']
+Resuming from runs/stand_teacher_v4_backup (action std 0.40)
+Training 8,000,000 steps with 8 envs -> runs/stand_teacher_v5
+[   50,000 steps | 3,728/s] mean episode  10.3s / 20s, reward  1375.5, push 0.30 m/s
+[  100,000 steps | 3,838/s] mean episode  13.5s / 20s, reward  2016.2, push 0.31 m/s
+[  150,000 steps | 3,859/s] mean episode  14.7s / 20s, reward  2400.2, push 0.31 m/s
+[  200,000 steps | 3,844/s] mean episode  15.0s / 20s, reward  2660.1, push 0.31 m/s
+[  250,000 steps | 3,854/s] mean episode  14.7s / 20s, reward  2715.9, push 0.31 m/s
+[  300,000 steps | 3,879/s] mean episode  14.5s / 20s, reward  2658.5, push 0.32 m/s
+[  350,000 steps | 3,916/s] mean episode  15.7s / 20s, reward  3094.4, push 0.32 m/s
+[  400,000 steps | 3,947/s] mean episode  16.4s / 20s, reward  3254.9, push 0.32 m/s
+[  450,000 steps | 3,970/s] mean episode  15.8s / 20s, reward  3130.7, push 0.32 m/s
+[  500,000 steps | 3,961/s] mean episode  17.0s / 20s, reward  3494.3, push 0.33 m/s
+[  550,000 steps | 3,970/s] mean episode  16.6s / 20s, reward  3386.1, push 0.33 m/s
+[  600,000 steps | 3,985/s] mean episode  16.3s / 20s, reward  3391.8, push 0.33 m/s
+[  650,000 steps | 3,998/s] mean episode  16.1s / 20s, reward  3198.4, push 0.33 m/s
+[  700,000 steps | 4,012/s] mean episode  16.1s / 20s, reward  3297.8, push 0.34 m/s
+[  750,000 steps | 4,024/s] mean episode  15.7s / 20s, reward  3306.1, push 0.34 m/s
+[  800,000 steps | 4,035/s] mean episode  15.6s / 20s, reward  3166.1, push 0.34 m/s
+[  850,000 steps | 4,034/s] mean episode  16.6s / 20s, reward  3411.3, push 0.35 m/s
+[  900,000 steps | 4,039/s] mean episode  17.3s / 20s, reward  3730.9, push 0.35 m/s
+[  950,000 steps | 4,047/s] mean episode  17.8s / 20s, reward  4009.2, push 0.35 m/s
+[1,000,000 steps | 4,053/s] mean episode  17.8s / 20s, reward  3915.1, push 0.35 m/s
+[1,050,000 steps | 4,061/s] mean episode  18.5s / 20s, reward  4131.3, push 0.36 m/s
+[1,100,000 steps | 4,071/s] mean episode  18.1s / 20s, reward  4099.2, push 0.36 m/s
+[1,150,000 steps | 4,077/s] mean episode  17.1s / 20s, reward  3830.2, push 0.36 m/s
+[1,200,000 steps | 4,086/s] mean episode  16.5s / 20s, reward  3621.6, push 0.36 m/s
+[1,250,000 steps | 4,094/s] mean episode  16.9s / 20s, reward  3976.2, push 0.37 m/s
+[1,300,000 steps | 4,103/s] mean episode  16.8s / 20s, reward  3742.6, push 0.37 m/s
+[1,350,000 steps | 4,099/s] mean episode  16.8s / 20s, reward  3816.3, push 0.37 m/s
+[1,400,000 steps | 4,100/s] mean episode  16.7s / 20s, reward  3938.8, push 0.37 m/s
+[1,450,000 steps | 4,101/s] mean episode  16.9s / 20s, reward  3901.8, push 0.38 m/s
+[1,500,000 steps | 4,104/s] mean episode  16.9s / 20s, reward  3906.1, push 0.38 m/s
+[1,550,000 steps | 4,109/s] mean episode  17.1s / 20s, reward  3978.4, push 0.38 m/s
+[1,600,000 steps | 4,113/s] mean episode  16.7s / 20s, reward  3668.9, push 0.39 m/s
+[1,650,000 steps | 4,117/s] mean episode  15.5s / 20s, reward  3580.0, push 0.39 m/s
+[1,700,000 steps | 4,121/s] mean episode  15.8s / 20s, reward  3725.7, push 0.39 m/s
+[1,750,000 steps | 4,125/s] mean episode  16.6s / 20s, reward  3906.7, push 0.39 m/s
+[1,800,000 steps | 4,128/s] mean episode  16.3s / 20s, reward  3825.7, push 0.40 m/s
+[1,850,000 steps | 4,131/s] mean episode  15.9s / 20s, reward  3854.7, push 0.40 m/s
+[1,900,000 steps | 4,135/s] mean episode  17.0s / 20s, reward  4167.2, push 0.40 m/s
+[1,950,000 steps | 4,137/s] mean episode  18.2s / 20s, reward  4569.1, push 0.40 m/s
+[2,000,000 steps | 4,140/s] mean episode  17.4s / 20s, reward  4196.2, push 0.41 m/s
+[2,050,000 steps | 4,143/s] mean episode  17.0s / 20s, reward  3950.4, push 0.41 m/s
+[2,100,000 steps | 4,146/s] mean episode  17.1s / 20s, reward  4115.3, push 0.41 m/s
+[2,150,000 steps | 4,149/s] mean episode  17.1s / 20s, reward  4116.1, push 0.42 m/s
+[2,200,000 steps | 4,152/s] mean episode  17.8s / 20s, reward  4322.3, push 0.42 m/s
+[2,250,000 steps | 4,156/s] mean episode  16.1s / 20s, reward  3898.5, push 0.42 m/s
+[2,300,000 steps | 4,158/s] mean episode  15.0s / 20s, reward  3585.6, push 0.42 m/s
+[2,350,000 steps | 4,155/s] mean episode  15.8s / 20s, reward  3726.4, push 0.43 m/s
+[2,400,000 steps | 4,156/s] mean episode  15.8s / 20s, reward  3609.1, push 0.43 m/s
+[2,450,000 steps | 4,156/s] mean episode  15.8s / 20s, reward  3804.4, push 0.43 m/s
+[2,500,000 steps | 4,158/s] mean episode  16.9s / 20s, reward  4092.9, push 0.43 m/s
+[2,550,000 steps | 4,160/s] mean episode  16.9s / 20s, reward  4023.2, push 0.44 m/s
+[2,600,000 steps | 4,162/s] mean episode  16.7s / 20s, reward  4117.2, push 0.44 m/s
+[2,650,000 steps | 4,163/s] mean episode  15.5s / 20s, reward  3828.9, push 0.44 m/s
+[2,700,000 steps | 4,165/s] mean episode  16.0s / 20s, reward  3866.2, push 0.44 m/s
+[2,750,000 steps | 4,166/s] mean episode  16.4s / 20s, reward  3916.5, push 0.45 m/s
+[2,800,000 steps | 4,168/s] mean episode  15.6s / 20s, reward  3794.6, push 0.45 m/s
+[2,850,000 steps | 4,169/s] mean episode  15.9s / 20s, reward  3847.2, push 0.45 m/s
+[2,900,000 steps | 4,167/s] mean episode  14.6s / 20s, reward  3374.7, push 0.46 m/s
+[2,950,000 steps | 4,168/s] mean episode  16.1s / 20s, reward  3971.0, push 0.46 m/s
+[3,000,000 steps | 4,169/s] mean episode  17.1s / 20s, reward  4238.7, push 0.46 m/s
+[3,050,000 steps | 4,169/s] mean episode  15.6s / 20s, reward  3714.8, push 0.46 m/s
+[3,100,000 steps | 4,170/s] mean episode  15.1s / 20s, reward  3672.5, push 0.47 m/s
+[3,150,000 steps | 4,171/s] mean episode  14.8s / 20s, reward  3632.7, push 0.47 m/s
+[3,200,000 steps | 4,171/s] mean episode  15.3s / 20s, reward  3821.6, push 0.47 m/s
+[3,250,000 steps | 4,172/s] mean episode  15.4s / 20s, reward  3807.2, push 0.47 m/s
+[3,300,000 steps | 4,173/s] mean episode  15.6s / 20s, reward  3862.7, push 0.48 m/s
+[3,350,000 steps | 4,173/s] mean episode  15.8s / 20s, reward  3954.1, push 0.48 m/s
+[3,400,000 steps | 4,172/s] mean episode  16.7s / 20s, reward  4237.9, push 0.48 m/s
+[3,450,000 steps | 4,172/s] mean episode  15.0s / 20s, reward  3764.9, push 0.48 m/s
+[3,500,000 steps | 4,173/s] mean episode  16.0s / 20s, reward  3923.2, push 0.49 m/s
+[3,550,000 steps | 4,174/s] mean episode  15.9s / 20s, reward  3950.5, push 0.49 m/s
+[3,600,000 steps | 4,175/s] mean episode  15.9s / 20s, reward  3961.2, push 0.49 m/s
+[3,650,000 steps | 4,176/s] mean episode  15.1s / 20s, reward  3791.0, push 0.50 m/s
+[3,700,000 steps | 4,177/s] mean episode  14.8s / 20s, reward  3687.0, push 0.50 m/s
+[3,750,000 steps | 4,178/s] mean episode  14.9s / 20s, reward  3666.6, push 0.50 m/s
+[3,800,000 steps | 4,179/s] mean episode  15.3s / 20s, reward  3884.4, push 0.50 m/s
+[3,850,000 steps | 4,181/s] mean episode  16.4s / 20s, reward  4285.8, push 0.51 m/s
+[3,900,000 steps | 4,181/s] mean episode  15.9s / 20s, reward  4120.9, push 0.51 m/s
+[3,950,000 steps | 4,181/s] mean episode  16.0s / 20s, reward  4022.6, push 0.51 m/s
+[4,000,000 steps | 4,182/s] mean episode  15.5s / 20s, reward  3865.9, push 0.51 m/s
+[4,050,000 steps | 4,183/s] mean episode  14.5s / 20s, reward  3568.9, push 0.52 m/s
+[4,100,000 steps | 4,185/s] mean episode  14.9s / 20s, reward  3770.4, push 0.52 m/s
+[4,150,000 steps | 4,186/s] mean episode  15.5s / 20s, reward  3848.1, push 0.52 m/s
+[4,200,000 steps | 4,187/s] mean episode  16.3s / 20s, reward  4031.9, push 0.52 m/s
+[4,250,000 steps | 4,188/s] mean episode  16.3s / 20s, reward  4130.5, push 0.53 m/s
+[4,300,000 steps | 4,189/s] mean episode  14.0s / 20s, reward  3582.7, push 0.53 m/s
+[4,350,000 steps | 4,188/s] mean episode  14.7s / 20s, reward  3631.8, push 0.53 m/s
+[4,400,000 steps | 4,189/s] mean episode  16.5s / 20s, reward  4068.8, push 0.54 m/s
+[4,450,000 steps | 4,190/s] mean episode  15.7s / 20s, reward  3906.1, push 0.54 m/s
+[4,500,000 steps | 4,187/s] mean episode  16.1s / 20s, reward  4090.2, push 0.54 m/s
+[4,550,000 steps | 4,188/s] mean episode  16.5s / 20s, reward  4178.8, push 0.54 m/s
+[4,600,000 steps | 4,188/s] mean episode  16.0s / 20s, reward  4015.9, push 0.55 m/s
+[4,650,000 steps | 4,188/s] mean episode  16.3s / 20s, reward  4170.8, push 0.55 m/s
+[4,700,000 steps | 4,188/s] mean episode  16.2s / 20s, reward  4260.7, push 0.55 m/s
+[4,750,000 steps | 4,188/s] mean episode  14.8s / 20s, reward  3692.6, push 0.55 m/s
+[4,800,000 steps | 4,188/s] mean episode  15.5s / 20s, reward  3960.4, push 0.56 m/s
+[4,850,000 steps | 4,188/s] mean episode  15.2s / 20s, reward  3770.2, push 0.56 m/s
+[4,900,000 steps | 4,189/s] mean episode  15.7s / 20s, reward  4042.3, push 0.56 m/s
+[4,950,000 steps | 4,190/s] mean episode  14.7s / 20s, reward  3782.0, push 0.57 m/s
+[5,000,000 steps | 4,190/s] mean episode  15.2s / 20s, reward  3804.0, push 0.57 m/s
+[5,050,000 steps | 4,191/s] mean episode  15.4s / 20s, reward  3810.3, push 0.57 m/s
+[5,100,000 steps | 4,192/s] mean episode  15.2s / 20s, reward  3776.4, push 0.57 m/s
+[5,150,000 steps | 4,193/s] mean episode  15.8s / 20s, reward  4046.7, push 0.58 m/s
+[5,200,000 steps | 4,194/s] mean episode  15.7s / 20s, reward  3869.2, push 0.58 m/s
+[5,250,000 steps | 4,195/s] mean episode  15.3s / 20s, reward  3927.0, push 0.58 m/s
+[5,300,000 steps | 4,196/s] mean episode  14.9s / 20s, reward  3702.1, push 0.58 m/s
+[5,350,000 steps | 4,196/s] mean episode  13.7s / 20s, reward  3329.2, push 0.59 m/s
+[5,400,000 steps | 4,196/s] mean episode  14.0s / 20s, reward  3586.7, push 0.59 m/s
+[5,450,000 steps | 4,197/s] mean episode  15.2s / 20s, reward  3825.5, push 0.59 m/s
+[5,500,000 steps | 4,198/s] mean episode  15.4s / 20s, reward  3918.1, push 0.59 m/s
+[5,550,000 steps | 4,199/s] mean episode  15.1s / 20s, reward  3861.7, push 0.60 m/s
+[5,600,000 steps | 4,200/s] mean episode  12.5s / 20s, reward  3035.3, push 0.60 m/s
+[5,650,000 steps | 4,201/s] mean episode  14.4s / 20s, reward  3584.6, push 0.60 m/s
+[5,700,000 steps | 4,201/s] mean episode  14.4s / 20s, reward  3633.1, push 0.60 m/s
+[5,750,000 steps | 4,202/s] mean episode  15.2s / 20s, reward  3899.2, push 0.60 m/s
+[5,800,000 steps | 4,202/s] mean episode  16.3s / 20s, reward  4332.7, push 0.60 m/s
+[5,850,000 steps | 4,203/s] mean episode  15.5s / 20s, reward  4168.9, push 0.60 m/s
+[5,900,000 steps | 4,204/s] mean episode  14.9s / 20s, reward  3932.4, push 0.60 m/s
+[5,950,000 steps | 4,205/s] mean episode  14.7s / 20s, reward  3701.6, push 0.60 m/s
+[6,000,000 steps | 4,205/s] mean episode  15.3s / 20s, reward  3905.2, push 0.60 m/s
+[6,050,000 steps | 4,206/s] mean episode  15.4s / 20s, reward  3996.5, push 0.60 m/s
+[6,100,000 steps | 4,206/s] mean episode  15.3s / 20s, reward  3978.0, push 0.60 m/s
+[6,150,000 steps | 4,206/s] mean episode  14.9s / 20s, reward  3970.9, push 0.60 m/s
+[6,200,000 steps | 4,207/s] mean episode  15.9s / 20s, reward  4319.0, push 0.60 m/s
+[6,250,000 steps | 4,208/s] mean episode  12.7s / 20s, reward  3205.9, push 0.60 m/s
+[6,300,000 steps | 4,208/s] mean episode  13.8s / 20s, reward  3616.1, push 0.60 m/s
+[6,350,000 steps | 4,208/s] mean episode  14.7s / 20s, reward  3915.0, push 0.60 m/s
+[6,400,000 steps | 4,208/s] mean episode  14.6s / 20s, reward  3888.5, push 0.60 m/s
+[6,450,000 steps | 4,209/s] mean episode  15.3s / 20s, reward  4053.7, push 0.60 m/s
+[6,500,000 steps | 4,209/s] mean episode  15.8s / 20s, reward  4173.9, push 0.60 m/s
+[6,550,000 steps | 4,209/s] mean episode  15.6s / 20s, reward  4045.7, push 0.60 m/s
+[6,600,000 steps | 4,208/s] mean episode  12.6s / 20s, reward  3200.6, push 0.60 m/s
+[6,650,000 steps | 4,208/s] mean episode  13.9s / 20s, reward  3625.7, push 0.60 m/s
+[6,700,000 steps | 4,208/s] mean episode  13.9s / 20s, reward  3649.2, push 0.60 m/s
+[6,750,000 steps | 4,207/s] mean episode  15.3s / 20s, reward  4146.3, push 0.60 m/s
+[6,800,000 steps | 4,206/s] mean episode  14.7s / 20s, reward  3679.3, push 0.60 m/s
+[6,850,000 steps | 4,206/s] mean episode  14.7s / 20s, reward  3815.0, push 0.60 m/s
+[6,900,000 steps | 4,205/s] mean episode  14.3s / 20s, reward  3680.2, push 0.60 m/s
+[6,950,000 steps | 4,205/s] mean episode  15.0s / 20s, reward  3767.2, push 0.60 m/s
+[7,000,000 steps | 4,204/s] mean episode  15.4s / 20s, reward  3956.8, push 0.60 m/s
+[7,050,000 steps | 4,203/s] mean episode  14.7s / 20s, reward  3831.7, push 0.60 m/s
+[7,100,000 steps | 4,202/s] mean episode  14.2s / 20s, reward  3695.5, push 0.60 m/s
+[7,150,000 steps | 4,201/s] mean episode  16.5s / 20s, reward  4464.2, push 0.60 m/s
+[7,200,000 steps | 4,200/s] mean episode  15.3s / 20s, reward  4053.7, push 0.60 m/s
+[7,250,000 steps | 4,198/s] mean episode  12.9s / 20s, reward  3226.5, push 0.60 m/s
+[7,300,000 steps | 4,197/s] mean episode  13.6s / 20s, reward  3470.9, push 0.60 m/s
+[7,350,000 steps | 4,196/s] mean episode  14.3s / 20s, reward  3804.6, push 0.60 m/s
+[7,400,000 steps | 4,195/s] mean episode  13.9s / 20s, reward  3635.2, push 0.60 m/s
+[7,450,000 steps | 4,194/s] mean episode  14.4s / 20s, reward  3707.7, push 0.60 m/s
+[7,500,000 steps | 4,193/s] mean episode  15.1s / 20s, reward  4035.8, push 0.60 m/s
+[7,550,000 steps | 4,191/s] mean episode  15.1s / 20s, reward  3888.4, push 0.60 m/s
+[7,600,000 steps | 4,190/s] mean episode  15.3s / 20s, reward  3979.5, push 0.60 m/s
+[7,650,000 steps | 4,189/s] mean episode  14.8s / 20s, reward  3833.3, push 0.60 m/s
+[7,700,000 steps | 4,187/s] mean episode  16.0s / 20s, reward  4204.0, push 0.60 m/s
+[7,750,000 steps | 4,186/s] mean episode  13.1s / 20s, reward  3384.0, push 0.60 m/s
+[7,800,000 steps | 4,184/s] mean episode  13.3s / 20s, reward  3237.6, push 0.60 m/s
+[7,850,000 steps | 4,183/s] mean episode  14.0s / 20s, reward  3533.0, push 0.60 m/s
+[7,900,000 steps | 4,181/s] mean episode  13.5s / 20s, reward  3441.6, push 0.60 m/s
+[7,950,000 steps | 4,180/s] mean episode  13.1s / 20s, reward  3323.2, push 0.60 m/s
+[8,000,000 steps | 4,179/s] mean episode  14.2s / 20s, reward  3763.1, push 0.60 m/s
+done

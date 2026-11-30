@@ -1,0 +1,22 @@
+Quiet standing (no pushes), 10 episodes x 18 s after a 2 s settle
+
+                                        switch_v7 g1      switch_v7 g1fast          switch_v8 g1      switch_v8 g1fast
+falls (quiet standing)                             0                     0                     0                     0
+feet wider than start, cm                        +17                   +19                   +14                   +16
+one foot ahead, cm                               2.2                   2.3                   3.2                   4.3
+feet turned, deg                                   4                     4                     4                     6
+hip/waist twist, deg                              12                    13                    12                    13
+lean, deg                                        2.2                   2.1                   1.0                   1.1
+sway, cm                                        1.95                  2.25                  3.45                  5.58
+rocking, deg/s                                   4.6                   6.1                   6.4                   9.3
+drift over 18 s, cm                              7.9                  10.6                  11.5                  16.1
+turn over 18 s, deg                             14.9                  16.5                  22.8                  40.1
+command jitter, rad/step                       0.004                 0.005                 0.007                 0.011
+joint speed, rad/s                              0.06                  0.08                  0.11                  0.17
+pelvis vs stand height, cm                      +0.8                  +0.7                  +1.0                  +0.8
+extra knee bend, deg                           -18.0                 -18.0                 -17.9                 -18.1
+foot lift-offs per 10 s                          0.8                   1.4                   1.8                   3.7
+foot sliding, cm/s                              1.38                  1.72                  2.13                  3.41
+weight on left foot, %                            57                    55                    54                    55
+motor load, % of limit                            11                    11                     9                    10
+time any motor >80%, %                             0                     0                     0                     0
