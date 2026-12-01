@@ -1,0 +1,1 @@
+{"task": "recover6", "action_limit": 2.0, "robot": "g1fast,h1,asimov,g1fast,h1,g1fast,h1,asimov", "randomize": {"mass": 0.15, "friction": 0.4, "kp": 0.15, "torque": 0.15}, "history": 1, "history_stride": 1, "feel": false, "priv": true, "joint_limits": null, "quiet_frac": 0.6, "yaw_still": null, "bad_start": 0.5, "bad_wide_max": 0.4, "w_width": 2.0, "w_toe": 2.0, "w_twist": 2.0}

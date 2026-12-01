@@ -60,6 +60,7 @@ class AsimovStandEnv(gym.Env):
         self.bad_wide_max = 0.25  # max extra hip roll (rad) for bad starts
         self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
         self.w_toe = 1.0
+        self.w_twist = 1.0
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -338,8 +339,8 @@ class AsimovStandEnv(gym.Env):
         if wide_max is not None:
             self.bad_wide_max = float(wide_max)
 
-    def set_posture_weights(self, width=1.0, toe=1.0):
-        self.w_width, self.w_toe = float(width), float(toe)
+    def set_posture_weights(self, width=1.0, toe=1.0, twist=1.0):
+        self.w_width, self.w_toe, self.w_twist = float(width), float(toe), float(twist)
 
     def _apply_bad_stance(self, rng):
         """Start the episode already twisted / wide / staggered, so it practises correcting it.
@@ -439,7 +440,7 @@ class AsimovStandEnv(gym.Env):
         st, st0 = self._stance(), self._stance0
         toe = abs(st[2] - st0[2]) + abs(st[3] - st0[3])             # rad, both feet
         self.last_twist = (twist, toe)
-        return gate * (1.0 * np.exp(-twist ** 2 / 0.5) - 0.75 * twist
+        return gate * (self.w_twist * (1.0 * np.exp(-twist ** 2 / 0.5) - 0.75 * twist)
                        + self.w_toe * (0.5 * np.exp(-toe ** 2 / 0.5) - 0.5 * toe))
 
     def _torque_aware_terms(self, torque, dz, disturbed):
