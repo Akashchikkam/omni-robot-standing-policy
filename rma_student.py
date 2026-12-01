@@ -130,6 +130,7 @@ def main():
     ap.add_argument("--quiet-frac", type=float, default=0.0, help="share of push-free episodes")
     ap.add_argument("--bad-start", type=float, default=0.0, help="share of episodes starting twisted/wide")
     ap.add_argument("--bad-wide-max", type=float, default=None, help="max extra hip roll for bad starts (rad)")
+    ap.add_argument("--bad-flat", action="store_true", help="bad starts: wide feet planted flat (ankle roll compensates)")
     ap.add_argument("--aux-weight", type=float, default=0.0,
                     help="self-sense: also estimate the 8 body facts directly (loss weight)")
     args = ap.parse_args()
@@ -159,7 +160,7 @@ def main():
     if args.quiet_frac:
         venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.bad_start:
-        venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max)
+        venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max, args.bad_flat)
 
     student = Student(history=args.history, aux_dim=8 if args.aux_weight else 0)
     opt = torch.optim.Adam(student.parameters(), lr=1e-3)

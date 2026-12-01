@@ -250,7 +250,7 @@ def main():
                          "(parallel envs cycle through the list)")
     ap.add_argument("--randomize", action="store_true",
                     help="hidden per-episode body variation: link masses, friction, motor kp/kd, torque limits")
-    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2", "recover3", "recover4", "recover5", "recover6"],
+    ap.add_argument("--task", default="stand", choices=["stand", "recover", "recover2", "recover3", "recover4", "recover5", "recover6", "recover7"],
                     help="recover2 = recover + torque-aware terms; recover3 = recover + posture terms when calm "
                          "(normal stance width, feet side by side and forward, untwisted, on the spot); "
                          "recover4 = recover3 + gradual penalties for twist, toe-out and width; "
@@ -282,6 +282,7 @@ def main():
     ap.add_argument("--bad-start", type=float, default=None,
                     help="share of episodes that start twisted/wide/staggered (practise correcting it)")
     ap.add_argument("--bad-wide-max", type=float, default=None, help="max extra hip roll for bad starts (rad)")
+    ap.add_argument("--bad-flat", action="store_true", help="bad starts: wide feet planted flat (ankle roll compensates)")
     ap.add_argument("--w-width", type=float, default=1.0, help="posture: stance-width weight multiplier")
     ap.add_argument("--w-toe", type=float, default=1.0, help="posture: feet-forward weight multiplier")
     ap.add_argument("--w-twist", type=float, default=1.0, help="posture: untwist (hip/waist yaw) weight multiplier")
@@ -300,7 +301,7 @@ def main():
                "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
                "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac,
                "yaw_still": args.yaw_still, "bad_start": args.bad_start,
-               "bad_wide_max": args.bad_wide_max, "w_width": args.w_width, "w_toe": args.w_toe, "w_twist": args.w_twist},
+               "bad_wide_max": args.bad_wide_max, "bad_flat": args.bad_flat, "w_width": args.w_width, "w_toe": args.w_toe, "w_twist": args.w_twist},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
@@ -351,7 +352,7 @@ def main():
     if args.yaw_still is not None:
         venv.env_method("set_yaw_still", args.yaw_still)
     if args.bad_start:
-        venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max)
+        venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max, args.bad_flat)
     if args.w_width != 1.0 or args.w_toe != 1.0 or args.w_twist != 1.0:
         venv.env_method("set_posture_weights", args.w_width, args.w_toe, args.w_twist)
     if args.action_limit_start is not None:
