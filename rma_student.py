@@ -130,6 +130,7 @@ def main():
     ap.add_argument("--quiet-frac", type=float, default=0.0, help="share of push-free episodes")
     ap.add_argument("--bad-start", type=float, default=0.0, help="share of episodes starting twisted/wide")
     ap.add_argument("--bad-wide-max", type=float, default=None, help="max extra hip roll for bad starts (rad)")
+    ap.add_argument("--variants", type=int, default=0, help="train on N varied copies of each robot (new body each episode)")
     ap.add_argument("--bad-flat", action="store_true", help="bad starts: wide feet planted flat (ankle roll compensates)")
     ap.add_argument("--aux-weight", type=float, default=0.0,
                     help="self-sense: also estimate the 8 body facts directly (loss weight)")
@@ -156,6 +157,9 @@ def main():
     venv = SubprocVecEnv([make_env(i, args.seed, "recover", teacher.limit, bodies[i], True, args.history, args.stride, True, False,
                                    teacher.joint_limits)
                           for i in range(args.envs)])
+    if args.variants:
+        for i in range(venv.num_envs):
+            venv.env_method("set_variants", args.variants, args.seed * 1000 + i, indices=[i])
     venv.env_method("set_push", args.push_prob, args.push_start)
     if args.quiet_frac:
         venv.env_method("set_quiet_frac", args.quiet_frac)

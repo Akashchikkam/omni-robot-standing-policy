@@ -238,7 +238,13 @@ def build_holdout_spec(name):
         else:                                    # mesh sole: contact via 4 spheres at its bounding box corners
             bid = model.body(f"{side}_{foot}").id
             gid = [g for g in range(model.ngeom) if model.geom_bodyid[g] == bid and model.geom_contype[g]][0]
-            c, h = model.geom_aabb[gid][:3] + model.geom_pos[gid], model.geom_aabb[gid][3:]
+            mid = model.geom_dataid[gid]                 # sole extent from the mesh vertices, in the body frame
+            v = model.mesh_vert[model.mesh_vertadr[mid]:model.mesh_vertadr[mid] + model.mesh_vertnum[mid]]
+            rot = np.zeros(9)
+            mujoco.mju_quat2Mat(rot, model.geom_quat[gid])
+            v = v @ rot.reshape(3, 3).T + model.geom_pos[gid]
+            c = (v.min(0) + v.max(0)) / 2
+            h = (v.max(0) - v.min(0)) / 2
             for g in body.geoms:
                 g.contype, g.conaffinity = 0, 0
             corners = []
@@ -283,3 +289,86 @@ if __name__ == "__main__":
         print(f"{r.name}: nu={m.nu} mass={mass:.1f}kg stand_z={r.stand_z:.3f}")
         print("   map/sign:", {j.replace('_joint', ''): (raw.replace('_joint', '') if raw else None, int(sg))
                                 for j, raw, sg in zip(POLICY_JOINTS, r.joint_map, r.sign)})
+
+
+# ---- body variants (training-time body diversity; H1-2 / H2 / R1 are never used) ----------------
+# Ranges fixed in advance (broad, not fitted to the hold-out robots):
+VARIANT_RANGES = dict(
+    scale=(0.85, 1.2),      # uniform size (lengths); mass grows with scale^3
+    mass=(0.75, 1.35),      # extra total-mass factor on top of scale^3
+    upper=(1.0, 1.5),       # extra factor on upper-body masses (torso/arms/head: higher, heavier top)
+    kp=(0.6, 1.4),          # motor stiffness vs. a size-matched robot (PD kp; kd follows)
+    torque=(0.6, 1.5),      # motor torque limits vs. a size-matched robot
+)
+# "size-matched": a bigger/heavier robot gets proportionally stronger, stiffer motors (gravity torque ~ mass x size),
+# so kp and torque limits are first multiplied by (mass ratio x scale), then by the random factors above.
+LEG_KEYS = ("hip", "knee", "ankle", "foot")
+
+
+def base_spec(name):
+    if name == "asimov":
+        return scene.build_spec(), None, None
+    if name in ("g1", "g1fast"):
+        return build_g1_spec(fast=(name == "g1fast")), None, None
+    if name == "h1":
+        return build_h1_spec(), H1_JOINT_MAP, ("left_ankle_link", "right_ankle_link")
+    raise KeyError(name)
+
+
+def _scale_spec(spec, s, f, u):
+    """Uniformly scale the robot's size by s; masses by s^3*f (upper body *u), inertias accordingly."""
+    for m in spec.meshes:
+        m.scale = [x * s for x in m.scale]
+    for b in spec.bodies:
+        if b.name == "world":
+            continue
+        b.pos = [x * s for x in b.pos]
+        b.ipos = [x * s for x in b.ipos]
+        k = s ** 3 * f * (1.0 if (any(t in b.name for t in LEG_KEYS) or b.name == "pelvis") else u)
+        b.mass = b.mass * k
+        b.inertia = [x * k * s * s for x in b.inertia]
+        if not np.any(np.isnan(b.fullinertia)):
+            b.fullinertia = [x * k * s * s for x in b.fullinertia]
+        for g in b.geoms:
+            g.pos = [x * s for x in g.pos]
+            if g.type != mujoco.mjtGeom.mjGEOM_MESH:
+                g.size = [x * s for x in g.size]
+            if not np.any(np.isnan(g.fromto)):
+                g.fromto = [x * s for x in g.fromto]
+        for j in b.joints:
+            j.pos = [x * s for x in j.pos]
+        for st in b.sites:
+            st.pos = [x * s for x in st.pos]
+            st.size = [x * s for x in st.size]
+
+
+def make_variant(base, s=1.0, f=1.0, u=1.0, kp=1.0, torque=1.0, ref_model=None):
+    """A bigger/smaller, heavier/lighter, stronger/weaker copy of a training robot (returns a Robot)."""
+    spec, jmap, feet = base_spec(base)
+    m0 = sum(b.mass for b in spec.bodies)
+    _scale_spec(spec, s, f, u)
+    mr = sum(b.mass for b in spec.bodies) / m0               # total mass ratio
+    k_kp, k_tq = kp * mr * s, torque * mr * s
+    for a in spec.actuators:
+        a.gainprm[0] = a.gainprm[0] * k_kp
+        a.biasprm[1] = a.biasprm[1] * k_kp
+        a.biasprm[2] = a.biasprm[2] * np.sqrt(k_kp * mr) * s
+        if a.forcerange[1] > a.forcerange[0]:
+            a.forcerange = [x * k_tq for x in a.forcerange]
+    if ref_model is None:
+        asimov_spec, _ = scene.build_model()
+        ref_model = _finish("asimov", asimov_spec, None)[0].model
+    r, _ = _finish(f"{base}~", spec, ref_model if base != "asimov" else None, jmap, feet)
+    r.variant = dict(base=base, scale=s, mass=f, upper=u, kp=kp, torque=torque)
+    return r
+
+
+def sample_variants(base, n, seed=0, ranges=VARIANT_RANGES):
+    rng = np.random.default_rng(seed)
+    asimov_spec, _ = scene.build_model()
+    ref = _finish("asimov", asimov_spec, None)[0].model
+    out = []
+    for _ in range(n):
+        p = {k: rng.uniform(*ranges[k]) for k in ("scale", "mass", "upper", "kp", "torque")}
+        out.append(make_variant(base, p["scale"], p["mass"], p["upper"], p["kp"], p["torque"], ref))
+    return out
