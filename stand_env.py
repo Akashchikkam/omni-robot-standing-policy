@@ -58,6 +58,8 @@ class AsimovStandEnv(gym.Env):
         self.yaw_still_w = 0.5    # recover5/6 stand-still penalty per rad/s of turning (set_yaw_still)
         self.bad_start = 0.0      # share of episodes that START in a bad stance (twisted/wide/staggered)
         self.bad_wide_max = 0.25  # max extra hip roll (rad) for bad starts
+        self.bad_flat = False     # bad starts: tilt the ankles back so the wide feet sit flat (set_bad_start)
+        self.step_wrong = 0.0     # recover7: how clearly the stance is wrong (0..1), frees corrective steps
         self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
         self.w_toe = 1.0
         self.w_twist = 1.0
@@ -238,6 +240,7 @@ class AsimovStandEnv(gym.Env):
         self.last_action = np.zeros(self.action_space.shape, np.float32)
         self.steps = 0
         self.air_time = np.zeros(2)
+        self.lift_err = np.zeros(2)
         self.push_log = []
         # draw only when enabled, so evaluation seeds (push sequences) stay identical to earlier runs
         self.quiet = bool(self.quiet_frac) and self.np_random.random() < self.quiet_frac
@@ -311,15 +314,16 @@ class AsimovStandEnv(gym.Env):
         # step reward: when a foot lands after a real swing (> 0.15 s in the air)
         first_contact = contact & (self.air_time > 0)
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
+        corrective = self._corrective_step_terms(contact, first_contact) if self.task == "recover7" else 0.0
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
 
         extra = (self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2"
                  else self._posture_terms(calm) if self.task == "recover3"
                  else self._posture_terms(calm, gradual=True) if self.task == "recover4"
                  else self._posture_v3_terms(contact) if self.task == "recover5"
-                 else self._posture_v3_terms(contact) + self._untwist_terms() if self.task == "recover6"
+                 else self._posture_v3_terms(contact) + self._untwist_terms() if self.task in ("recover6", "recover7")
                  else 0.0)
-        return extra + (
+        return extra + corrective + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
             + 0.5 * np.exp(-dz ** 2 / 0.002)                      # pelvis near stand height
@@ -328,16 +332,18 @@ class AsimovStandEnv(gym.Env):
             + 3.0 * disturbed * step_rew                          # step when it's needed
             - 0.5 * np.sum(contact * foot_speed2)                 # no sliding feet
             - 1.0 * float(not contact.any())                      # no hopping (both feet up)
-            - 0.3 * calm * float(not contact.all())               # no marching in place when calm
+            - 0.3 * calm * (1.0 - self.step_wrong) * float(not contact.all())   # no marching in place when calm
             - 0.05 * np.sum((action - self.last_action) ** 2)
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
 
-    def set_bad_start(self, p, wide_max=None):
+    def set_bad_start(self, p, wide_max=None, flat=None):
         self.bad_start = float(p)
         if wide_max is not None:
             self.bad_wide_max = float(wide_max)
+        if flat is not None:
+            self.bad_flat = bool(flat)
 
     def set_posture_weights(self, width=1.0, toe=1.0, twist=1.0):
         self.w_width, self.w_toe, self.w_twist = float(width), float(toe), float(twist)
@@ -353,6 +359,8 @@ class AsimovStandEnv(gym.Env):
         off[J("waist_yaw_joint")] = rng.choice([-1, 1]) * rng.uniform(0.0, 0.55)
         wide = rng.uniform(0.0, self.bad_wide_max)                    # hip roll outward on both legs
         off[J("left_hip_roll_joint")], off[J("right_hip_roll_joint")] = wide, -wide
+        if self.bad_flat:   # feet planted wide and flat, like after recovery steps (robots without ankle roll: no-op)
+            off[J("left_ankle_roll_joint")], off[J("right_ankle_roll_joint")] = -wide, wide
         stag = rng.uniform(-0.15, 0.15)                                # one foot ahead
         off[J("left_hip_pitch_joint")], off[J("right_hip_pitch_joint")] = stag, stag
         d.qpos[self.pol_qadr] += self.valid * self.sign * off
@@ -418,9 +426,32 @@ class AsimovStandEnv(gym.Env):
         d = self.data
         still_pen = (2.0 * np.linalg.norm(d.qvel[0:2])          # wandering / marching
                      + self.yaw_still_w * abs(d.qvel[5])        # spinning / slow turning (yaw rate)
-                     + 0.5 * float(not contact.all()))          # foot in the air
+                     + 0.5 * (1.0 - self.step_wrong) * float(not contact.all()))   # foot in the air (free for a corrective step)
         self.last_still_pen = float(still_pen)
         return settled * (bonus_and_pen - still_pen)
+
+    def _stance_err(self):
+        """How far the feet are from their proper place (m): width + stagger + 0.1 m per rad of foot yaw."""
+        st, st0 = self._stance(), self._stance0
+        return float(abs(st[0] - st0[0]) + abs(st[1] - st0[1]) + 0.1 * (abs(st[2] - st0[2]) + abs(st[3] - st0[3])))
+
+    def _corrective_step_terms(self, contact, first_contact):
+        """task="recover7": a deliberate step to put the feet back (TRAINING_LOG §5.25).
+
+        After a shove the recovery policy can leave the feet 25-35 cm too wide; with the posture-v3 stillness
+        penalties a stand policy can then only creep them back. Here, once settled after a push:
+          * when the stance is clearly wrong (error 4 -> 10 cm), lifting a foot is no longer penalised;
+          * a step (> 0.1 s in the air) that lands nearer the proper foot place earns up to +1 per 10 cm,
+            a step that makes it worse costs up to -0.5.
+        """
+        err = self._stance_err()
+        self.step_wrong = float(np.clip((err - 0.04) / 0.06, 0.0, 1.0))
+        just_lifted = (~contact) & (self.air_time == 0)
+        self.lift_err = np.where(just_lifted, err, self.lift_err)
+        landed = first_contact & (self.air_time > 0.1)
+        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        gain = np.clip(10.0 * (self.lift_err - err), -0.5, 1.0)
+        return float(settled * np.sum(landed * gain))
 
     def _untwist_terms(self):
         """task="recover6": strong, always-informative reward for an untwisted stance (TRAINING_LOG §5.18).
