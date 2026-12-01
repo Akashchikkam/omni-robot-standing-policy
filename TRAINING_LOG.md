@@ -884,6 +884,28 @@ spreads the feet again. H1 and Asimov meet every target in switch_v10. Push reco
 **Conclusion:** the stand skill is now complete on its own; **the two-policy switch is the remaining problem.**
 Next (also needed as the walking base): merge recovery + stand into ONE network.
 
+### 5.26 Unseen robots, zero-shot (`evals/holdout/`) — first hold-out test
+
+Three Unitree humanoids from `../unitree_mujoco` never used in training, wired like G1/H1 (`robots.py`
+`build_holdout_spec`: own motor torque limits, H1-like PD gains for the big ones / G1-like for R1, 4 foot contact
+spheres, same physics): **H1-2** (67 kg, pelvis 1.11 m, has ankle roll), **H2** (71 kg, 1.03 m), **R1** (29 kg, 0.73 m).
+No policy: all fall in 1.2–2.0 s.
+
+| | H1-2 | H2 | R1 |
+|---|---|---|---|
+| quiet standing, falls /10 (student_v3 / switch_v6_db3i / stand_student_v7) | 10 / 10 / 10 | 10 / 10 / 10 | 1 / 2 / 8 |
+| 0.6 m/s shoves, mean s of 20 (student_v3 / switch) | 1.5 / 1.5 | 1.7 / 1.7 | 13.5 / **15.3** |
+| 1.0 m/s shoves (student_v3 / switch) | 1.4 / 1.4 | 1.7 / 1.7 | 9.0 / 8.5 |
+
+* **R1 (small, light — like Asimov/G1): partly transfers.** The switch stands it (2 falls in 10) and catches light
+  shoves half the time, but it marches and spins in place (43 lift-offs / 10 s, turns ~230° in 18 s, 20° twist).
+  stand_student_v7 alone gives a proper stance on R1 (width −1 cm, twist 1°, turning 2°) but falls 8/10.
+* **H1-2 and H2 (heavy, tall): no transfer at all** — every policy falls as fast as no policy. Not a wiring bug:
+  feet sit on the floor, gains/limits match the H1; hiding their ankle-roll joints (to look like the H1) or stiffer
+  ankles (kp 100) does not help (1.1–2.5 s). They are outside the trained body range (heavier than every training robot).
+* **Conclusion:** "universal" so far means "close to a training body". To generalize, train on many more bodies
+  (procedurally varied link lengths/masses, more robots) — part of the realism step.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

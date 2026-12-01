@@ -80,8 +80,9 @@ def _add_pd_actuators(spec, table, force_limits=None):
         if hi > lo:
             a.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
             a.forcerange = [lo, hi]
-        a.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
-        a.ctrlrange = j.range
+        if j.range[1] > j.range[0]:                  # (joints without a range: unlimited target)
+            a.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
+            a.ctrlrange = j.range
 
 
 ARM_KEYS = ("shoulder", "elbow", "wrist", "hand")
@@ -196,6 +197,65 @@ def _finish(name, spec, ref_model, joint_map=None, foot_bodies=None):
     return r, spec
 
 
+# ---- unseen robots (hold-out test only: never used in training) -------------------------------
+UNITREE_DIR = HERE.parent / "unitree_mujoco" / "unitree_robots"
+HOLDOUT = {   # name: (scene file, foot body, waist-yaw joint, gains table)
+    "h1_2": ("h1_2/scene.xml", "ankle_roll_link", "torso_joint", "heavy"),
+    "h2": ("h2/scene.xml", "ankle_pitch_link", "waist_yaw_joint", "heavy"),
+    "r1": ("r1/scene.xml", "ankle_roll_link", "waist_yaw_joint", "light"),
+}
+HOLDOUT_GAINS = {   # by joint keyword, first match wins (H1-like for the big robots, G1-like for R1)
+    "heavy": [("hip", 150, 3.0), ("knee", 200, 4.0), ("ankle", 40, 2.0), ("torso", 300, 6.0), ("waist", 300, 6.0),
+              ("head", 20, 0.5), ("shoulder", 100, 2.0), ("elbow", 100, 2.0), ("wrist", 20, 0.5), ("", 20, 0.5)],
+    "light": [("hip", 100, 2.5), ("knee", 150, 4.0), ("ankle", 40, 2.0), ("waist", 200, 5.0), ("head", 10, 0.3),
+              ("shoulder", 40, 1.0), ("elbow", 40, 1.0), ("wrist", 20, 0.5), ("", 10, 0.3)],
+}
+
+
+def holdout_joint_map(name):
+    waist = HOLDOUT[name][2]
+    return {"waist_yaw_joint": waist} if waist != "waist_yaw_joint" else None
+
+
+def build_holdout_spec(name):
+    """Unseen humanoid from unitree_mujoco, wired like G1/H1: PD position actuators (torque limits from its
+    own motors), 4 named foot contact spheres per foot, same physics options."""
+    path, foot, _, gains = HOLDOUT[name]
+    spec = mujoco.MjSpec.from_file(str(UNITREE_DIR / path))
+    force = {a.target: list(a.ctrlrange) for a in spec.actuators}      # its motors' torque limits
+    _add_pd_actuators(spec, HOLDOUT_GAINS[gains], force)
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_kinematics(model, data)
+    for side in ("left", "right"):
+        body = spec.body(f"{side}_{foot}")
+        spheres = [g for g in body.geoms if g.type == mujoco.mjtGeom.mjGEOM_SPHERE and g.contype]
+        if len(spheres) >= 4:                    # use its own sole spheres: the 4 outermost corners
+            xs = [g.pos[0] for g in spheres]
+            back = sorted([g for g in spheres if g.pos[0] <= min(xs) + 1e-6], key=lambda g: g.pos[1])
+            front = sorted([g for g in spheres if g.pos[0] >= max(xs) - 1e-6], key=lambda g: g.pos[1])
+            corners = [back[-1], back[0], front[-1], front[0]]
+        else:                                    # mesh sole: contact via 4 spheres at its bounding box corners
+            bid = model.body(f"{side}_{foot}").id
+            gid = [g for g in range(model.ngeom) if model.geom_bodyid[g] == bid and model.geom_contype[g]][0]
+            c, h = model.geom_aabb[gid][:3] + model.geom_pos[gid], model.geom_aabb[gid][3:]
+            for g in body.geoms:
+                g.contype, g.conaffinity = 0, 0
+            corners = []
+            for i, (sx, sy) in enumerate([(-1, 1), (-1, -1), (1, 1), (1, -1)], 1):
+                corners.append(body.add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
+                                             pos=[c[0] + sx * 0.9 * h[0], c[1] + sy * 0.8 * h[1], c[2] - h[2] + 0.005],
+                                             contype=1, conaffinity=1, condim=3, group=3))
+        for i, g in enumerate(corners, 1):
+            g.name = f"{side}_foot{i}_collision"
+            g.friction = [1.0, 0.005, 0.0001]
+    spec.option.timestep = 0.005
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+    spec.option.impratio = 10
+    return spec
+
+
 def load_robots(names=("asimov", "g1", "h1")):
     asimov_spec, _ = scene.build_model()
     asimov, _ = _finish("asimov", asimov_spec, None)
@@ -207,6 +267,11 @@ def load_robots(names=("asimov", "g1", "h1")):
     if "h1" in names:
         out["h1"], _ = _finish("h1", build_h1_spec(), asimov.model, H1_JOINT_MAP,
                                ("left_ankle_link", "right_ankle_link"))
+    for n in names:
+        if n in HOLDOUT:
+            foot = HOLDOUT[n][1]
+            out[n], _ = _finish(n, build_holdout_spec(n), asimov.model, holdout_joint_map(n),
+                                (f"left_{foot}", f"right_{foot}"))
     return {n: out[n] for n in names}
 
 
