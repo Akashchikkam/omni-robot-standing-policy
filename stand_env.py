@@ -60,6 +60,8 @@ class AsimovStandEnv(gym.Env):
         self.bad_wide_max = 0.25  # max extra hip roll (rad) for bad starts
         self.bad_flat = False     # bad starts: tilt the ankles back so the wide feet sit flat (set_bad_start)
         self.step_wrong = 0.0     # recover7: how clearly the stance is wrong (0..1), frees corrective steps
+        self._pool = None         # body variants (set_variants): a new body each episode
+        self.var_kp, self.var_tq = 1.0, 1.0
         self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
         self.w_toe = 1.0
         self.w_twist = 1.0
@@ -97,6 +99,7 @@ class AsimovStandEnv(gym.Env):
         joint_map: raw joint name per canonical policy joint; None where the robot lacks it."""
         self.model = m = model
         self.data = data if data is not None else mujoco.MjData(m)
+        self._jmap, self._feet = joint_map, foot_bodies
         self.key = m.key("stand")
         self.q_default = self.key.qpos.copy()
         self.ctrl_default = self.key.ctrl.copy()
@@ -207,8 +210,8 @@ class AsimovStandEnv(gym.Env):
             foot_y / 0.02 - 1.0,
             m.body_mass.sum() / nom["mass"].sum() - 1.0,
             m.geom_friction[self.floor_id, 0] / nom["friction"][self.floor_id, 0] - 1.0,
-            (m.actuator_gainprm[act, 0] / nom["gain"][act, 0]).mean() - 1.0,
-            (m.actuator_forcerange[act, 1] / np.maximum(nom["force"][act, 1], 1e-6)).mean() - 1.0,
+            (m.actuator_gainprm[act, 0] / nom["gain"][act, 0]).mean() * self.var_kp - 1.0,
+            (m.actuator_forcerange[act, 1] / np.maximum(nom["force"][act, 1], 1e-6)).mean() * self.var_tq - 1.0,
         ], dtype=np.float32) * 4.0
 
     def _feel(self):
@@ -222,6 +225,8 @@ class AsimovStandEnv(gym.Env):
         super().reset(seed=seed)
         m, d = self.model, self.data
         rng = self.np_random
+        if self._pool:
+            self._use_body(self._pool[rng.integers(len(self._pool))])
         if self.randomize:
             self._randomize_body(rng)
         self._priv = self._privileged()
@@ -296,7 +301,8 @@ class AsimovStandEnv(gym.Env):
         if fell:
             reward -= 50.0
         truncated = self.steps >= self.max_steps
-        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell, "priv": self._priv}
+        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell, "priv": self._priv,
+                                                                       "since_push": self.steps - self.last_push_step}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
         """Stand still when calm; when pushed hard, take real steps to stay up, then settle."""
@@ -337,6 +343,27 @@ class AsimovStandEnv(gym.Env):
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
+
+    def set_variants(self, n, seed=0):
+        """Train on n procedurally varied copies of this robot (size, mass, upper-body weight, motor stiffness
+        and strength; robots.VARIANT_RANGES) plus the robot itself; a new one is picked every episode."""
+        from robots import sample_variants
+        if not n:
+            self._pool = None
+            return
+        base = dict(model=self.model, data=self.data, jmap=self._jmap, feet=self._feet, nominal=self._nominal,
+                    var=dict(kp=1.0, torque=1.0))
+        self._pool = [base]
+        for r in sample_variants(self.robot, int(n), seed=seed):
+            self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
+            self._pool.append(dict(model=self.model, data=self.data, jmap=r.joint_map, feet=r.foot_bodies,
+                                   nominal=self._nominal, var=r.variant))
+        self._use_body(self._pool[0])
+
+    def _use_body(self, b):
+        self._bind(b["model"], data=b["data"], joint_map=b["jmap"], foot_bodies=b["feet"])
+        self._nominal = b["nominal"]
+        self.var_kp, self.var_tq = b["var"]["kp"], b["var"]["torque"]
 
     def set_bad_start(self, p, wide_max=None, flat=None):
         self.bad_start = float(p)

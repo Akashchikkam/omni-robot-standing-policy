@@ -1,0 +1,162 @@
+bodies per env: ['g1fast', 'h1', 'asimov', 'g1fast', 'h1', 'g1fast', 'h1', 'asimov']
+[   50,000 steps | 2,224/s] mean episode  15.8s / 20s, imitation loss 0.2311, teacher-driven 0.99, stand-label share 0.64, push 0.61 m/s
+[  100,000 steps | 2,223/s] mean episode  17.1s / 20s, imitation loss 0.0782, teacher-driven 0.98, stand-label share 0.70, push 0.62 m/s
+[  150,000 steps | 2,194/s] mean episode  16.8s / 20s, imitation loss 0.0664, teacher-driven 0.96, stand-label share 0.79, push 0.63 m/s
+[  200,000 steps | 2,152/s] mean episode  18.7s / 20s, imitation loss 0.0580, teacher-driven 0.95, stand-label share 0.57, push 0.64 m/s
+[  250,000 steps | 2,070/s] mean episode  17.0s / 20s, imitation loss 0.0550, teacher-driven 0.94, stand-label share 0.59, push 0.64 m/s
+[  300,000 steps | 2,028/s] mean episode  16.8s / 20s, imitation loss 0.0530, teacher-driven 0.93, stand-label share 0.73, push 0.65 m/s
+[  350,000 steps | 1,976/s] mean episode  16.8s / 20s, imitation loss 0.0509, teacher-driven 0.91, stand-label share 0.71, push 0.66 m/s
+[  400,000 steps | 1,923/s] mean episode  17.8s / 20s, imitation loss 0.0496, teacher-driven 0.90, stand-label share 0.63, push 0.67 m/s
+[  450,000 steps | 1,930/s] mean episode  17.5s / 20s, imitation loss 0.0465, teacher-driven 0.89, stand-label share 0.78, push 0.68 m/s
+[  500,000 steps | 1,947/s] mean episode  16.9s / 20s, imitation loss 0.0443, teacher-driven 0.88, stand-label share 0.56, push 0.69 m/s
+[  550,000 steps | 1,969/s] mean episode  16.9s / 20s, imitation loss 0.0443, teacher-driven 0.86, stand-label share 0.65, push 0.70 m/s
+[  600,000 steps | 1,987/s] mean episode  16.9s / 20s, imitation loss 0.0440, teacher-driven 0.85, stand-label share 0.67, push 0.71 m/s
+[  650,000 steps | 2,002/s] mean episode  16.9s / 20s, imitation loss 0.0431, teacher-driven 0.84, stand-label share 0.53, push 0.72 m/s
+[  700,000 steps | 2,016/s] mean episode  18.4s / 20s, imitation loss 0.0423, teacher-driven 0.83, stand-label share 0.60, push 0.72 m/s
+[  750,000 steps | 2,022/s] mean episode  17.5s / 20s, imitation loss 0.0426, teacher-driven 0.81, stand-label share 0.63, push 0.73 m/s
+[  800,000 steps | 2,033/s] mean episode  18.1s / 20s, imitation loss 0.0403, teacher-driven 0.80, stand-label share 0.75, push 0.74 m/s
+[  850,000 steps | 2,044/s] mean episode  17.8s / 20s, imitation loss 0.0388, teacher-driven 0.79, stand-label share 0.67, push 0.75 m/s
+[  900,000 steps | 2,039/s] mean episode  16.9s / 20s, imitation loss 0.0394, teacher-driven 0.78, stand-label share 0.56, push 0.76 m/s
+[  950,000 steps | 2,046/s] mean episode  15.6s / 20s, imitation loss 0.0403, teacher-driven 0.76, stand-label share 0.59, push 0.77 m/s
+[1,000,000 steps | 2,049/s] mean episode  17.3s / 20s, imitation loss 0.0374, teacher-driven 0.75, stand-label share 0.70, push 0.78 m/s
+[1,050,000 steps | 2,056/s] mean episode  16.5s / 20s, imitation loss 0.0368, teacher-driven 0.74, stand-label share 0.65, push 0.79 m/s
+[1,100,000 steps | 2,058/s] mean episode  17.3s / 20s, imitation loss 0.0364, teacher-driven 0.73, stand-label share 0.56, push 0.80 m/s
+[1,150,000 steps | 2,065/s] mean episode  17.9s / 20s, imitation loss 0.0354, teacher-driven 0.71, stand-label share 0.60, push 0.81 m/s
+[1,200,000 steps | 2,070/s] mean episode  18.9s / 20s, imitation loss 0.0348, teacher-driven 0.70, stand-label share 0.61, push 0.81 m/s
+[1,250,000 steps | 2,071/s] mean episode  17.3s / 20s, imitation loss 0.0343, teacher-driven 0.69, stand-label share 0.55, push 0.82 m/s
+[1,300,000 steps | 2,076/s] mean episode  16.7s / 20s, imitation loss 0.0341, teacher-driven 0.68, stand-label share 0.51, push 0.83 m/s
+[1,350,000 steps | 2,081/s] mean episode  17.8s / 20s, imitation loss 0.0323, teacher-driven 0.66, stand-label share 0.65, push 0.84 m/s
+[1,400,000 steps | 2,086/s] mean episode  15.6s / 20s, imitation loss 0.0329, teacher-driven 0.65, stand-label share 0.53, push 0.85 m/s
+[1,450,000 steps | 2,087/s] mean episode  16.4s / 20s, imitation loss 0.0347, teacher-driven 0.64, stand-label share 0.67, push 0.86 m/s
+[1,500,000 steps | 2,091/s] mean episode  16.5s / 20s, imitation loss 0.0329, teacher-driven 0.63, stand-label share 0.65, push 0.87 m/s
+[1,550,000 steps | 2,094/s] mean episode  16.5s / 20s, imitation loss 0.0321, teacher-driven 0.61, stand-label share 0.59, push 0.88 m/s
+[1,600,000 steps | 2,098/s] mean episode  16.3s / 20s, imitation loss 0.0326, teacher-driven 0.60, stand-label share 0.58, push 0.89 m/s
+[1,650,000 steps | 2,101/s] mean episode  16.3s / 20s, imitation loss 0.0349, teacher-driven 0.59, stand-label share 0.61, push 0.89 m/s
+[1,700,000 steps | 2,102/s] mean episode  17.7s / 20s, imitation loss 0.0350, teacher-driven 0.58, stand-label share 0.73, push 0.90 m/s
+[1,750,000 steps | 2,105/s] mean episode  16.9s / 20s, imitation loss 0.0336, teacher-driven 0.56, stand-label share 0.65, push 0.91 m/s
+[1,800,000 steps | 2,107/s] mean episode  15.8s / 20s, imitation loss 0.0339, teacher-driven 0.55, stand-label share 0.69, push 0.92 m/s
+[1,850,000 steps | 2,109/s] mean episode  15.5s / 20s, imitation loss 0.0332, teacher-driven 0.54, stand-label share 0.66, push 0.93 m/s
+[1,900,000 steps | 2,112/s] mean episode  16.1s / 20s, imitation loss 0.0325, teacher-driven 0.53, stand-label share 0.62, push 0.94 m/s
+[1,950,000 steps | 2,112/s] mean episode  16.0s / 20s, imitation loss 0.0332, teacher-driven 0.51, stand-label share 0.60, push 0.95 m/s
+[2,000,000 steps | 2,114/s] mean episode  15.2s / 20s, imitation loss 0.0333, teacher-driven 0.50, stand-label share 0.56, push 0.96 m/s
+[2,050,000 steps | 2,117/s] mean episode  16.1s / 20s, imitation loss 0.0326, teacher-driven 0.49, stand-label share 0.66, push 0.97 m/s
+[2,100,000 steps | 2,119/s] mean episode  14.9s / 20s, imitation loss 0.0323, teacher-driven 0.48, stand-label share 0.73, push 0.97 m/s
+[2,150,000 steps | 2,121/s] mean episode  16.6s / 20s, imitation loss 0.0311, teacher-driven 0.46, stand-label share 0.62, push 0.98 m/s
+[2,200,000 steps | 2,121/s] mean episode  17.3s / 20s, imitation loss 0.0311, teacher-driven 0.45, stand-label share 0.72, push 0.99 m/s
+[2,250,000 steps | 2,123/s] mean episode  15.8s / 20s, imitation loss 0.0307, teacher-driven 0.44, stand-label share 0.71, push 1.00 m/s
+[2,300,000 steps | 2,125/s] mean episode  17.0s / 20s, imitation loss 0.0304, teacher-driven 0.43, stand-label share 0.72, push 1.01 m/s
+[2,350,000 steps | 2,127/s] mean episode  15.7s / 20s, imitation loss 0.0289, teacher-driven 0.41, stand-label share 0.69, push 1.02 m/s
+[2,400,000 steps | 2,129/s] mean episode  15.7s / 20s, imitation loss 0.0288, teacher-driven 0.40, stand-label share 0.67, push 1.03 m/s
+[2,450,000 steps | 2,129/s] mean episode  15.3s / 20s, imitation loss 0.0281, teacher-driven 0.39, stand-label share 0.68, push 1.04 m/s
+[2,500,000 steps | 2,130/s] mean episode  15.6s / 20s, imitation loss 0.0288, teacher-driven 0.38, stand-label share 0.64, push 1.05 m/s
+[2,550,000 steps | 2,132/s] mean episode  14.8s / 20s, imitation loss 0.0293, teacher-driven 0.36, stand-label share 0.76, push 1.06 m/s
+[2,600,000 steps | 2,133/s] mean episode  16.0s / 20s, imitation loss 0.0298, teacher-driven 0.35, stand-label share 0.72, push 1.06 m/s
+[2,650,000 steps | 2,135/s] mean episode  15.7s / 20s, imitation loss 0.0294, teacher-driven 0.34, stand-label share 0.66, push 1.07 m/s
+[2,700,000 steps | 2,135/s] mean episode  14.9s / 20s, imitation loss 0.0295, teacher-driven 0.33, stand-label share 0.67, push 1.08 m/s
+[2,750,000 steps | 2,136/s] mean episode  15.0s / 20s, imitation loss 0.0302, teacher-driven 0.31, stand-label share 0.76, push 1.09 m/s
+[2,800,000 steps | 2,138/s] mean episode  13.9s / 20s, imitation loss 0.0308, teacher-driven 0.30, stand-label share 0.75, push 1.10 m/s
+[2,850,000 steps | 2,139/s] mean episode  15.8s / 20s, imitation loss 0.0305, teacher-driven 0.29, stand-label share 0.76, push 1.11 m/s
+[2,900,000 steps | 2,139/s] mean episode  14.8s / 20s, imitation loss 0.0291, teacher-driven 0.28, stand-label share 0.74, push 1.12 m/s
+[2,950,000 steps | 2,140/s] mean episode  15.6s / 20s, imitation loss 0.0292, teacher-driven 0.26, stand-label share 0.73, push 1.13 m/s
+[3,000,000 steps | 2,141/s] mean episode  17.0s / 20s, imitation loss 0.0271, teacher-driven 0.25, stand-label share 0.64, push 1.14 m/s
+[3,050,000 steps | 2,142/s] mean episode  14.6s / 20s, imitation loss 0.0270, teacher-driven 0.24, stand-label share 0.72, push 1.14 m/s
+[3,100,000 steps | 2,144/s] mean episode  15.0s / 20s, imitation loss 0.0268, teacher-driven 0.23, stand-label share 0.78, push 1.15 m/s
+[3,150,000 steps | 2,143/s] mean episode  14.2s / 20s, imitation loss 0.0273, teacher-driven 0.21, stand-label share 0.67, push 1.16 m/s
+[3,200,000 steps | 2,144/s] mean episode  15.1s / 20s, imitation loss 0.0277, teacher-driven 0.20, stand-label share 0.67, push 1.17 m/s
+[3,250,000 steps | 2,145/s] mean episode  14.3s / 20s, imitation loss 0.0276, teacher-driven 0.19, stand-label share 0.71, push 1.18 m/s
+[3,300,000 steps | 2,146/s] mean episode  14.7s / 20s, imitation loss 0.0290, teacher-driven 0.18, stand-label share 0.62, push 1.19 m/s
+[3,350,000 steps | 2,147/s] mean episode  13.2s / 20s, imitation loss 0.0292, teacher-driven 0.16, stand-label share 0.75, push 1.20 m/s
+[3,400,000 steps | 2,147/s] mean episode  15.8s / 20s, imitation loss 0.0299, teacher-driven 0.15, stand-label share 0.78, push 1.21 m/s
+[3,450,000 steps | 2,148/s] mean episode  14.0s / 20s, imitation loss 0.0306, teacher-driven 0.14, stand-label share 0.74, push 1.22 m/s
+[3,500,000 steps | 2,150/s] mean episode  14.3s / 20s, imitation loss 0.0314, teacher-driven 0.13, stand-label share 0.75, push 1.22 m/s
+[3,550,000 steps | 2,150/s] mean episode  13.2s / 20s, imitation loss 0.0305, teacher-driven 0.11, stand-label share 0.78, push 1.23 m/s
+[3,600,000 steps | 2,151/s] mean episode  14.7s / 20s, imitation loss 0.0307, teacher-driven 0.10, stand-label share 0.74, push 1.24 m/s
+[3,650,000 steps | 2,151/s] mean episode  14.1s / 20s, imitation loss 0.0310, teacher-driven 0.09, stand-label share 0.76, push 1.25 m/s
+[3,700,000 steps | 2,152/s] mean episode  13.7s / 20s, imitation loss 0.0316, teacher-driven 0.08, stand-label share 0.71, push 1.26 m/s
+[3,750,000 steps | 2,153/s] mean episode  14.5s / 20s, imitation loss 0.0327, teacher-driven 0.06, stand-label share 0.71, push 1.27 m/s
+[3,800,000 steps | 2,154/s] mean episode  12.4s / 20s, imitation loss 0.0345, teacher-driven 0.05, stand-label share 0.79, push 1.28 m/s
+[3,850,000 steps | 2,155/s] mean episode  13.2s / 20s, imitation loss 0.0364, teacher-driven 0.04, stand-label share 0.74, push 1.29 m/s
+[3,900,000 steps | 2,154/s] mean episode  14.1s / 20s, imitation loss 0.0393, teacher-driven 0.03, stand-label share 0.76, push 1.30 m/s
+[3,950,000 steps | 2,153/s] mean episode  12.9s / 20s, imitation loss 0.0428, teacher-driven 0.01, stand-label share 0.66, push 1.31 m/s
+[4,000,000 steps | 2,153/s] mean episode  11.7s / 20s, imitation loss 0.0471, teacher-driven 0.00, stand-label share 0.78, push 1.31 m/s
+[4,050,000 steps | 2,154/s] mean episode  13.5s / 20s, imitation loss 0.0519, teacher-driven 0.00, stand-label share 0.73, push 1.32 m/s
+[4,100,000 steps | 2,155/s] mean episode  13.3s / 20s, imitation loss 0.0551, teacher-driven 0.00, stand-label share 0.70, push 1.33 m/s
+[4,150,000 steps | 2,154/s] mean episode  12.1s / 20s, imitation loss 0.0582, teacher-driven 0.00, stand-label share 0.64, push 1.34 m/s
+[4,200,000 steps | 2,155/s] mean episode  14.2s / 20s, imitation loss 0.0591, teacher-driven 0.00, stand-label share 0.66, push 1.35 m/s
+[4,250,000 steps | 2,155/s] mean episode  12.2s / 20s, imitation loss 0.0616, teacher-driven 0.00, stand-label share 0.62, push 1.36 m/s
+[4,300,000 steps | 2,156/s] mean episode  12.1s / 20s, imitation loss 0.0594, teacher-driven 0.00, stand-label share 0.75, push 1.37 m/s
+[4,350,000 steps | 2,155/s] mean episode  13.1s / 20s, imitation loss 0.0586, teacher-driven 0.00, stand-label share 0.68, push 1.38 m/s
+[4,400,000 steps | 2,156/s] mean episode  13.9s / 20s, imitation loss 0.0579, teacher-driven 0.00, stand-label share 0.86, push 1.39 m/s
+[4,450,000 steps | 2,157/s] mean episode  12.2s / 20s, imitation loss 0.0555, teacher-driven 0.00, stand-label share 0.77, push 1.39 m/s
+[4,500,000 steps | 2,157/s] mean episode  11.9s / 20s, imitation loss 0.0543, teacher-driven 0.00, stand-label share 0.73, push 1.40 m/s
+[4,550,000 steps | 2,157/s] mean episode  13.0s / 20s, imitation loss 0.0535, teacher-driven 0.00, stand-label share 0.69, push 1.41 m/s
+[4,600,000 steps | 2,156/s] mean episode  13.2s / 20s, imitation loss 0.0507, teacher-driven 0.00, stand-label share 0.76, push 1.42 m/s
+[4,650,000 steps | 2,157/s] mean episode  12.8s / 20s, imitation loss 0.0479, teacher-driven 0.00, stand-label share 0.76, push 1.43 m/s
+[4,700,000 steps | 2,158/s] mean episode  14.0s / 20s, imitation loss 0.0464, teacher-driven 0.00, stand-label share 0.76, push 1.44 m/s
+[4,750,000 steps | 2,159/s] mean episode  12.9s / 20s, imitation loss 0.0451, teacher-driven 0.00, stand-label share 0.76, push 1.45 m/s
+[4,800,000 steps | 2,160/s] mean episode  13.1s / 20s, imitation loss 0.0437, teacher-driven 0.00, stand-label share 0.85, push 1.46 m/s
+[4,850,000 steps | 2,159/s] mean episode  11.2s / 20s, imitation loss 0.0426, teacher-driven 0.00, stand-label share 0.76, push 1.47 m/s
+[4,900,000 steps | 2,160/s] mean episode  13.0s / 20s, imitation loss 0.0418, teacher-driven 0.00, stand-label share 0.82, push 1.47 m/s
+[4,950,000 steps | 2,161/s] mean episode  13.5s / 20s, imitation loss 0.0395, teacher-driven 0.00, stand-label share 0.82, push 1.48 m/s
+[5,000,000 steps | 2,162/s] mean episode  13.2s / 20s, imitation loss 0.0384, teacher-driven 0.00, stand-label share 0.78, push 1.49 m/s
+[5,050,000 steps | 2,163/s] mean episode  12.9s / 20s, imitation loss 0.0387, teacher-driven 0.00, stand-label share 0.77, push 1.50 m/s
+[5,100,000 steps | 2,162/s] mean episode  13.2s / 20s, imitation loss 0.0368, teacher-driven 0.00, stand-label share 0.79, push 1.51 m/s
+[5,150,000 steps | 2,163/s] mean episode  13.0s / 20s, imitation loss 0.0363, teacher-driven 0.00, stand-label share 0.80, push 1.52 m/s
+[5,200,000 steps | 2,164/s] mean episode  13.1s / 20s, imitation loss 0.0341, teacher-driven 0.00, stand-label share 0.73, push 1.53 m/s
+[5,250,000 steps | 2,165/s] mean episode  12.0s / 20s, imitation loss 0.0346, teacher-driven 0.00, stand-label share 0.79, push 1.54 m/s
+[5,300,000 steps | 2,165/s] mean episode  10.2s / 20s, imitation loss 0.0343, teacher-driven 0.00, stand-label share 0.66, push 1.55 m/s
+[5,350,000 steps | 2,165/s] mean episode  12.7s / 20s, imitation loss 0.0345, teacher-driven 0.00, stand-label share 0.78, push 1.56 m/s
+[5,400,000 steps | 2,166/s] mean episode  10.6s / 20s, imitation loss 0.0348, teacher-driven 0.00, stand-label share 0.69, push 1.56 m/s
+[5,450,000 steps | 2,166/s] mean episode  11.3s / 20s, imitation loss 0.0354, teacher-driven 0.00, stand-label share 0.78, push 1.57 m/s
+[5,500,000 steps | 2,167/s] mean episode  11.0s / 20s, imitation loss 0.0363, teacher-driven 0.00, stand-label share 0.72, push 1.58 m/s
+[5,550,000 steps | 2,167/s] mean episode  13.3s / 20s, imitation loss 0.0348, teacher-driven 0.00, stand-label share 0.83, push 1.59 m/s
+[5,600,000 steps | 2,167/s] mean episode  12.2s / 20s, imitation loss 0.0354, teacher-driven 0.00, stand-label share 0.83, push 1.60 m/s
+[5,650,000 steps | 2,168/s] mean episode  12.3s / 20s, imitation loss 0.0346, teacher-driven 0.00, stand-label share 0.79, push 1.60 m/s
+[5,700,000 steps | 2,168/s] mean episode  14.1s / 20s, imitation loss 0.0350, teacher-driven 0.00, stand-label share 0.87, push 1.60 m/s
+[5,750,000 steps | 2,169/s] mean episode  11.3s / 20s, imitation loss 0.0341, teacher-driven 0.00, stand-label share 0.78, push 1.60 m/s
+[5,800,000 steps | 2,169/s] mean episode  12.3s / 20s, imitation loss 0.0338, teacher-driven 0.00, stand-label share 0.73, push 1.60 m/s
+[5,850,000 steps | 2,169/s] mean episode  10.3s / 20s, imitation loss 0.0340, teacher-driven 0.00, stand-label share 0.76, push 1.60 m/s
+[5,900,000 steps | 2,170/s] mean episode  12.0s / 20s, imitation loss 0.0335, teacher-driven 0.00, stand-label share 0.73, push 1.60 m/s
+[5,950,000 steps | 2,170/s] mean episode  11.5s / 20s, imitation loss 0.0355, teacher-driven 0.00, stand-label share 0.70, push 1.60 m/s
+[6,000,000 steps | 2,171/s] mean episode  13.1s / 20s, imitation loss 0.0364, teacher-driven 0.00, stand-label share 0.82, push 1.60 m/s
+[6,050,000 steps | 2,170/s] mean episode  10.9s / 20s, imitation loss 0.0355, teacher-driven 0.00, stand-label share 0.85, push 1.60 m/s
+[6,100,000 steps | 2,171/s] mean episode  11.4s / 20s, imitation loss 0.0363, teacher-driven 0.00, stand-label share 0.69, push 1.60 m/s
+[6,150,000 steps | 2,172/s] mean episode  12.6s / 20s, imitation loss 0.0368, teacher-driven 0.00, stand-label share 0.82, push 1.60 m/s
+[6,200,000 steps | 2,172/s] mean episode  11.1s / 20s, imitation loss 0.0380, teacher-driven 0.00, stand-label share 0.83, push 1.60 m/s
+[6,250,000 steps | 2,172/s] mean episode  10.9s / 20s, imitation loss 0.0360, teacher-driven 0.00, stand-label share 0.80, push 1.60 m/s
+[6,300,000 steps | 2,172/s] mean episode  13.5s / 20s, imitation loss 0.0350, teacher-driven 0.00, stand-label share 0.83, push 1.60 m/s
+[6,350,000 steps | 2,173/s] mean episode  12.6s / 20s, imitation loss 0.0346, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+[6,400,000 steps | 2,173/s] mean episode  10.5s / 20s, imitation loss 0.0336, teacher-driven 0.00, stand-label share 0.81, push 1.60 m/s
+[6,450,000 steps | 2,174/s] mean episode  12.3s / 20s, imitation loss 0.0342, teacher-driven 0.00, stand-label share 0.85, push 1.60 m/s
+[6,500,000 steps | 2,174/s] mean episode  12.4s / 20s, imitation loss 0.0334, teacher-driven 0.00, stand-label share 0.79, push 1.60 m/s
+[6,550,000 steps | 2,174/s] mean episode  11.5s / 20s, imitation loss 0.0317, teacher-driven 0.00, stand-label share 0.74, push 1.60 m/s
+[6,600,000 steps | 2,174/s] mean episode  12.4s / 20s, imitation loss 0.0335, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+[6,650,000 steps | 2,175/s] mean episode  13.8s / 20s, imitation loss 0.0333, teacher-driven 0.00, stand-label share 0.80, push 1.60 m/s
+[6,700,000 steps | 2,175/s] mean episode  12.0s / 20s, imitation loss 0.0327, teacher-driven 0.00, stand-label share 0.77, push 1.60 m/s
+[6,750,000 steps | 2,176/s] mean episode  10.9s / 20s, imitation loss 0.0332, teacher-driven 0.00, stand-label share 0.82, push 1.60 m/s
+[6,800,000 steps | 2,175/s] mean episode  13.1s / 20s, imitation loss 0.0324, teacher-driven 0.00, stand-label share 0.75, push 1.60 m/s
+[6,850,000 steps | 2,176/s] mean episode  13.0s / 20s, imitation loss 0.0325, teacher-driven 0.00, stand-label share 0.64, push 1.60 m/s
+[6,900,000 steps | 2,176/s] mean episode  13.1s / 20s, imitation loss 0.0324, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+[6,950,000 steps | 2,177/s] mean episode  11.3s / 20s, imitation loss 0.0315, teacher-driven 0.00, stand-label share 0.75, push 1.60 m/s
+[7,000,000 steps | 2,177/s] mean episode  12.6s / 20s, imitation loss 0.0318, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+[7,050,000 steps | 2,177/s] mean episode  10.7s / 20s, imitation loss 0.0314, teacher-driven 0.00, stand-label share 0.69, push 1.60 m/s
+[7,100,000 steps | 2,177/s] mean episode  13.5s / 20s, imitation loss 0.0315, teacher-driven 0.00, stand-label share 0.82, push 1.60 m/s
+[7,150,000 steps | 2,178/s] mean episode  12.9s / 20s, imitation loss 0.0309, teacher-driven 0.00, stand-label share 0.83, push 1.60 m/s
+[7,200,000 steps | 2,178/s] mean episode  11.8s / 20s, imitation loss 0.0319, teacher-driven 0.00, stand-label share 0.83, push 1.60 m/s
+[7,250,000 steps | 2,178/s] mean episode  11.7s / 20s, imitation loss 0.0323, teacher-driven 0.00, stand-label share 0.71, push 1.60 m/s
+[7,300,000 steps | 2,178/s] mean episode  12.5s / 20s, imitation loss 0.0319, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+[7,350,000 steps | 2,179/s] mean episode  12.2s / 20s, imitation loss 0.0310, teacher-driven 0.00, stand-label share 0.76, push 1.60 m/s
+[7,400,000 steps | 2,179/s] mean episode  12.7s / 20s, imitation loss 0.0305, teacher-driven 0.00, stand-label share 0.80, push 1.60 m/s
+[7,450,000 steps | 2,180/s] mean episode  11.6s / 20s, imitation loss 0.0297, teacher-driven 0.00, stand-label share 0.85, push 1.60 m/s
+[7,500,000 steps | 2,179/s] mean episode  11.2s / 20s, imitation loss 0.0292, teacher-driven 0.00, stand-label share 0.75, push 1.60 m/s
+[7,550,000 steps | 2,180/s] mean episode  10.1s / 20s, imitation loss 0.0302, teacher-driven 0.00, stand-label share 0.74, push 1.60 m/s
+[7,600,000 steps | 2,180/s] mean episode  11.4s / 20s, imitation loss 0.0301, teacher-driven 0.00, stand-label share 0.85, push 1.60 m/s
+[7,650,000 steps | 2,180/s] mean episode  12.1s / 20s, imitation loss 0.0299, teacher-driven 0.00, stand-label share 0.79, push 1.60 m/s
+[7,700,000 steps | 2,181/s] mean episode  10.6s / 20s, imitation loss 0.0296, teacher-driven 0.00, stand-label share 0.75, push 1.60 m/s
+[7,750,000 steps | 2,181/s] mean episode  11.1s / 20s, imitation loss 0.0299, teacher-driven 0.00, stand-label share 0.65, push 1.60 m/s
+[7,800,000 steps | 2,181/s] mean episode  11.8s / 20s, imitation loss 0.0318, teacher-driven 0.00, stand-label share 0.71, push 1.60 m/s
+[7,850,000 steps | 2,181/s] mean episode  12.5s / 20s, imitation loss 0.0323, teacher-driven 0.00, stand-label share 0.70, push 1.60 m/s
+[7,900,000 steps | 2,182/s] mean episode  12.1s / 20s, imitation loss 0.0331, teacher-driven 0.00, stand-label share 0.78, push 1.60 m/s
+[7,950,000 steps | 2,182/s] mean episode  11.8s / 20s, imitation loss 0.0315, teacher-driven 0.00, stand-label share 0.81, push 1.60 m/s
+[8,000,000 steps | 2,182/s] mean episode  13.4s / 20s, imitation loss 0.0305, teacher-driven 0.00, stand-label share 0.84, push 1.60 m/s
+done

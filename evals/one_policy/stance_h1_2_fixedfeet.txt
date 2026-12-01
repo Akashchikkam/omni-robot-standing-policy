@@ -1,0 +1,22 @@
+Quiet standing (no pushes), 10 episodes x 18 s after a 2 s settle
+
+                                 switch_v6_db3i h1_2   one_student_v1 h1_2
+falls (quiet standing)                             2                     2
+feet wider than start, cm                        +34                   +20
+one foot ahead, cm                              20.4                   1.9
+feet turned, deg                                  21                    10
+hip/waist twist, deg                              18                     8
+lean, deg                                        3.5                   3.1
+sway, cm                                       70.79                 28.55
+rocking, deg/s                                  52.6                  49.9
+drift over 18 s, cm                            230.3                  50.9
+turn over 18 s, deg                             78.1                 417.9
+command jitter, rad/step                       0.149                 0.104
+joint speed, rad/s                              2.80                  1.84
+pelvis vs stand height, cm                      -1.0                  +0.8
+extra knee bend, deg                           -10.8                 -13.4
+foot lift-offs per 10 s                         68.7                  55.5
+foot sliding, cm/s                             22.80                 16.02
+weight on left foot, %                            49                    49
+motor load, % of limit                            16                    14
+time any motor >80%, %                             1                     0

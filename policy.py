@@ -13,6 +13,9 @@ def load_policy(run_dir, checkpoint=None):
     if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "switch":
         from switch_policy import load_switch_policy
         return load_switch_policy(run)
+    if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "one_student":
+        from one_student import load_one_policy
+        return load_one_policy(run)
     if cfg_file.exists() and json.loads(cfg_file.read_text()).get("type") == "rma_student":
         from rma_student import load_student_policy
         return load_student_policy(run)
