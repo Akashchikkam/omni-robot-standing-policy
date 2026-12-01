@@ -19,12 +19,16 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   Previous best: `runs/student_v2_backup` (tag `best-student_v2`, §5.8–5.9). Teacher: `runs/teacher_v3_backup`.
 * **Best H1:** `runs/h1_v2_backup` (H1 specialist; G1 is broken in this one).
 * **Best Asimov-only:** `runs/stand_v3_asimov_backup`.
+* **🏆 Best overall now: `runs/switch_v6_db3i`** (tag `best-switch_v6_db3i`) — switch_v6 with a debounced switch:
+  rotation/tilt spikes must last 3 steps before the recovery policy takes over, body speed still switches at once.
+  G1 turning 8→4.5°, sway/drift down; push recovery = student_v3 (21/24 equal, 2 better, 1 worse) (§5.24).
+  Round 6 fixed the H1 but not the G1; G1 width comes from the recovery policy spreading the feet (§5.24).
 * `runs/switch_v7` (tag `best-switch_v7`) — **rejected after watching it (2026-11-30); not used.** STAND policy from round 4 (width ×3, toe ×2,
   extra-wide starts). **Asimov and H1 meet every posture target** (H1 toe 13→2°, twist 10→2°). G1 is the last one:
   width +26→+17 cm, twist 12°, and it turns 15° in 18 s while standing (worse than v6's 8°). Push recovery =
   student_v3 (23/24) (§5.22). Round 5 (G1-heavy, turning penalty ×3, `switch_v8`) made the G1
   turn *more* (23°) and hurt Asimov pushes — not adopted (§5.23).
-* **🏆 Best overall now: `runs/switch_v6`** (tag `best-switch_v6`) — STAND policy from round 3 (twisted-start
+* Previous: `runs/switch_v6` (tag `best-switch_v6`) — STAND policy from round 3 (twisted-start
   practice, fast G1, 8 robots). Asimov meets every posture target; G1 toes 15→5°, twist 19→13°, turning 39→8°;
   H1 width +10→+2 cm, twist 18→10°. Push recovery = student_v3 (23/24). Still open: G1 width (+26 cm), H1 toe-out
   (13°) (§5.21).
@@ -62,23 +66,22 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **222M environment steps** across 42 runs, ≈ **20.6 hours** of training time (incl. round 2, not adopted).
+Total training: **234M environment steps** across 44 runs, ≈ **21.6 hours** of training time (incl. round 2, not adopted).
 
 ---
 
-## ▶ Resume here (updated 2026-11-30)
+## ▶ Resume here (updated 2026-12-01)
 
-**State:** 42 runs, ~222M steps, ~20.6 h training. Nothing running. All committed and pushed to
-https://github.com/Akashchikkam/omni-robot-standing-policy (tag per milestone).
+**State:** 44 runs, ~234M steps, ~21.6 h training. Nothing running. All committed and pushed.
 
-**Best overall:** `runs/switch_v6` (tag `best-switch_v6`) — mode switch: `student_v3` recovers from shoves,
-`stand_student_v3` holds the quiet stance (§5.21). Push recovery = student_v3; Asimov meets every posture target;
-G1 +26 cm wide, 13° twisted, turns 8° in 18 s; H1 toes 13°, twist 10°.
-**Do not use `switch_v7` / `stand_student_v4`** (rejected after viewing, §5.22) or `switch_v8` (§5.23).
+**Best overall:** `runs/switch_v6_db3i` (tag `best-switch_v6_db3i`) — student_v3 recovers, stand_student_v3 holds the
+stance, debounced switch (§5.24). Posture targets met 8/12: Asimov all; G1 turning ✅, toes ✅, width +18 cm ✗,
+twist 11° ✗; H1 width ✅, turning ✅, toes 13° ✗, twist 10° ✗. **Do not use switch_v7** (user rejected it).
+Round 6's stand policy (stand_student_v6) fixes the H1 completely but makes the G1 restless inside the switch.
 
-**Next step — diagnose the G1 shuffle before another reward change** (§5.23): does the bare PD pose stand still on
-the G1 (`.venv/bin/mjpython play.py runs/switch_v6 --robot g1 --pd-only`)? Which joints jitter? Is it foot
-contact/friction? Round-5 chain for reference: `scripts/round5_chain.sh`.
+**Goal:** this standing policy must become the base for walking. **Next:** corrective-step stand round (G1 width, §5.24),
+then merge recover + stand into ONE network (with zeroed walking-command inputs), then realism (latency, noise),
+then walking.
 
 **Other open items (priority order):** hold-out robot test (H1-2 / G1-23dof in `../unitree_mujoco`); Asimov hard
 pushes (effort-only reward); sim-to-real (real gains, noise, latency, ONNX); limb-length randomization; walking.
@@ -155,6 +158,8 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 40 | `stand_student_v4` | stand_teacher_v4_backup + student (beta 50%, 50% calm, 50% bad starts) | same | DAgger | 0.3→0.6 | yes | 4.0M | ~20 min |
 | 41 | `stand_teacher_v5` | stand_teacher_v4_backup | **4 G1** / 2 H1 / 2 Asimov; **turning penalty ×3**; rest as run 39 | recover6 | 0.3→0.6 | yes | 8.0M | ~33 min |
 | 42 | `stand_student_v5` | stand_teacher_v5_backup + student | same | DAgger | 0.3→0.6 | yes | 4.0M | ~20 min |
+| 43 | `stand_teacher_v6` | stand_teacher_v3_backup | 3 G1 / 3 H1 / 2 Asimov; **width ×2, toe ×2, twist ×2**, extra-wide starts | recover6 | 0.3→0.6 | yes | 8.0M | ~36 min |
+| 44 | `stand_student_v6` | stand_teacher_v6_backup + student | same | DAgger | 0.3→0.6 | yes | 4.0M | ~20 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -810,6 +815,39 @@ per 10 s; `evals/stance/switch7_vs_switch8_g1fast.txt`). The G1 stand policy shu
 and the turning comes from that shuffle. A bigger turning penalty does not remove it. Next: find out *why* the G1
 shuffles — check whether the bare PD pose stands still on the G1 (`play.py --pd-only --robot g1`), look at which joints
 jitter, and check G1 foot contact/friction — before another reward change.
+
+### 5.24 Debounced switch (`switch_v6_db3i`), round 6 (`stand_teacher_v6`, `stand_student_v6`, `switch_v9/v9i`)
+
+**Why the G1 turned (switch_v6):** during quiet standing the switch handed control back to the recovery policy
+(student_v3) ~3% of the time on G1/H1 (0% Asimov), each time from a single-step spike in roll/pitch rate (> 1.2 rad/s).
+Those flips were 6% of G1 standing time but ~60% of its turning and all its foot lift-offs.
+**Fix, no training:** `switch_policy.py` options `trigger_steps` (motion must exceed a threshold for N steps in a row)
+and `instant_lin` (body speed > threshold still switches at once, because a real shove shows up as speed).
+`switch_v6_db3` = switch_v6 + trigger_steps 3; `switch_v6_db3i` = + instant_lin.
+
+| quiet stance, G1 | switch_v6 | db3 | **db3i** |
+|---|---|---|---|
+| turning in 18 s | 8.0° | 3.6° | **4.5°** ✅ |
+| wider | +26 cm | +17 | +18 |
+| twist | 13° | 11° | 11° |
+| sway / drift | 0.9 / 5.0 cm | 0.3 / 1.4 | 0.4 / 2.4 |
+
+Asimov and H1 unchanged. Push recovery vs student_v3 (50 paired episodes): db3 22/24 equal but Asimov worse in 2
+(the 60 ms delay only costs on Asimov); **db3i: 21/24 equal, 2 better (G1 ±25% 1.0 m/s, H1 ±25% 1.4 m/s), 1 worse
+(H1 1.0 m/s −2.0 s, the same cell switch_v6 lost)**. **New best: `switch_v6_db3i`** (switch_v7 was rejected by the user).
+
+**Round 6** (`scripts/round6_chain.sh`): from stand_teacher_v3, same 8 envs as round 3, new `--w-twist` knob;
+width ×2, toe ×2, twist ×2, extra-wide starts (0.4 rad), 8M + 4M steps. switch_v9 (db3) / switch_v9i (db3i) with
+stand_student_v6: **H1 fully fixed** (twist 10→1°, toes 13→2°, width −1 cm, turning 0.5°), Asimov fine, but **G1 the
+same or worse** (width +16 cm, twist 11°, turning 13° in v9i, 1 quiet-standing fall in v9); Asimov pushes worse in
+4/8 (v9) and 1/8 (v9i). Not adopted.
+
+**Root cause of the G1 width (`evals/stance/teacher_vs_student_v3_v6.txt`):** on its own the round-6 stand policy
+holds the G1 near normal width (teacher +1 cm, student +2 cm; twist 8–9°). Inside the switch, the recovery policy
+takes over (after a shove, or at the episode-start drop) and **spreads the G1's feet 24–37 cm within 1 s**; the stand
+policy can then only creep them back (~1 cm/s) because the posture reward penalises lifting/sliding a foot while calm.
+The H1 barely gets spread. **Next idea: a corrective step** — no lift-off penalty while the stance is clearly wrong,
+a reward for a step that lands nearer the nominal foot position, and practice from realistic post-recovery stances.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

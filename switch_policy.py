@@ -25,15 +25,21 @@ def load_switch_policy(run):
     lin_t, ang_t, tilt_t = cfg.get("lin_thresh", 0.12), cfg.get("ang_thresh", 0.4), cfg.get("tilt_thresh", 4.0)
     calm_steps = int(cfg.get("calm_s", 1.0) / DT)
     blend_steps = max(1, int(cfg.get("blend_s", 0.5) / DT))
-    state = {"calm": calm_steps + blend_steps}          # start fully in STAND mode
+    # debounce: the motion must exceed a threshold for this many steps in a row before RECOVER takes over
+    # (1 = switch on a single-step spike, the original behaviour)
+    trigger_steps = int(cfg.get("trigger_steps", 1))
+    debounce_lin_off = bool(cfg.get("instant_lin", False))   # True: debounce only rotation/tilt spikes
+    state = {"calm": calm_steps + blend_steps, "over": 0}   # start fully in STAND mode
     act_stats = {"stand_share": []}
 
     def act(obs):
         lin = np.linalg.norm(obs[6:8])                  # pelvis speed (body frame)
         ang = np.linalg.norm(obs[3:5]) / 0.25           # roll/pitch rate (obs scaled x0.25)
         tilt = np.degrees(np.arccos(np.clip(-obs[2], -1, 1)))
-        if lin > lin_t or ang > ang_t or tilt > tilt_t:
-            state["calm"] = 0
+        state["over"] = state["over"] + 1 if (lin > lin_t or ang > ang_t or tilt > tilt_t) else 0
+        instant = debounce_lin_off and lin > lin_t       # a shove shows up as body speed at once: no delay
+        if instant or state["over"] >= trigger_steps or (state["over"] > 0 and state["calm"] < calm_steps):
+            state["calm"] = 0                           # (already recovering: any spike keeps it there)
         else:
             state["calm"] += 1
         w = np.clip((state["calm"] - calm_steps) / blend_steps, 0.0, 1.0)   # 0 = RECOVER, 1 = STAND

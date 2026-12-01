@@ -1,0 +1,1 @@
+{"type": "switch", "recover": "runs/student_v3_backup", "stand": "runs/stand_student_v6_backup", "lin_thresh": 0.35, "ang_thresh": 1.2, "tilt_thresh": 8.0, "calm_s": 1.0, "blend_s": 1.0, "task": "recover", "action_limit": 2.0, "robot": "asimov,g1,h1", "history": 13, "history_stride": 2, "feel": true, "priv": false, "joint_limits": null, "trigger_steps": 3}

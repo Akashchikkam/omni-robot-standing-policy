@@ -11,10 +11,10 @@ Train one standing / push-recovery policy (PPO, CPU) that works on several human
 **Full history, all checkpoints, evaluations and learnings: [TRAINING_LOG.md](TRAINING_LOG.md)** — start at its
 "▶ Resume here" section.
 
-**Current best:** `runs/switch_v6` (git tag `best-switch_v6`) — a mode switch over two students: `student_v3` recovers
-from shoves, `stand_student_v3` holds a proper quiet stance (Asimov fully square; G1 still wide, H1 toes still turned); it
-switches on sensed motion and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
-Watch it: `.venv/bin/mjpython play.py runs/switch_v6 --robot g1`
+**Current best:** `runs/switch_v6_db3i` (git tag `best-switch_v6_db3i`) — a mode switch over two students: `student_v3`
+recovers from shoves, `stand_student_v3` holds a proper quiet stance (Asimov fully square; G1 still wide, H1 toes still
+turned); it switches on sensed body speed at once (rotation/tilt spikes must last 3 steps) and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
+Watch it: `.venv/bin/mjpython play.py runs/switch_v6_db3i --robot g1`
 
 ## Progress so far: before vs now
 
