@@ -68,24 +68,24 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **276M environment steps** across 49 runs, ≈ **25 hours** of training time (incl. round 2, not adopted).
+Total training: **304M environment steps** across 53 runs, ≈ **28 hours** of training time (incl. round 2, not adopted).
 
 ---
 
-## ▶ Resume here (paused 2026-12-02)
+## ▶ Resume here (paused 2026-12-02, late)
 
-**State:** 49 runs, ~276M steps, ~25 h. Nothing running. Committed locally (NOT pushed — user asked not to push).
+**State:** 53 runs, ~304M steps, ~28 h. Nothing running. Committed locally (NOT pushed — user asked not to push).
 
-**Goal (user):** ONE policy that makes **unseen** robots (H1-2, H2, R1 — never in training) stand. Work so far (§5.27):
-body variants → `teacher_v10` + `stand_teacher_v8` → **`one_student_v1`** (one network, no switch). It already beats the
-switch on R1 (no falls, no spinning) and holds pushes on the training robots, but stands too wide (+16–17 cm) and is
-weaker at 1.4 m/s on G1/H1. H1-2's earlier failure was a foot-size bug (fixed); it now stands ~15 s but spins.
-H2 still falls at once with every policy — cause unknown (see §5.27 for what is ruled out).
+**Goal (user):** ONE policy that makes **unseen** robots (H1-2, H2, R1 — never in training) stand. Latest (§5.28):
+**`one_student_v3`** = best single network (no switch, no body info): stance 0–3 cm wide / 1° twist on the training
+robots, pushes equal to the switch on Asimov and H1 (G1 still worse at ≥1.0 m/s). Unseen robots: R1 stands (3/10 falls)
+but is weak under pushes; H1-2 falls 9/10 even standing still and hops/spins; H2 falls in ~2 s — the per-motor
+weak-motor variants did not help.
 
-**Next:** (1) find the H2 cause (viewer: `.venv/bin/mjpython play.py runs/one_student_v1_backup --robot h2`);
-(2) re-run the H1-2 exam with fixed feet (`stance_quality.py` + `eval_stats.py --robot h1_2`);
-(3) improve one_student: width (+17 cm) and spinning — e.g. longer blend to the stand teacher, more calm/bad-start
-practice, or PPO fine-tuning of the single network; (4) then realism (noise, delay, slopes) and walking.
+**Next ideas:** (1) find what H1-2 and H2 really lack — run the privileged teacher with each true fact swapped in (motor
+torque per joint, mass distribution, waist joints) to see which fact makes it stand; (2) widen body variants toward what
+fails (extra waist joints / heavy high torso, ankle-roll weakness alone) without using the robots; (3) PPO fine-tune
+one_student_v3 directly on variants (not only imitation); (4) then realism (noise, delay, slopes) and walking.
 Best switch still `switch_v6_db3i`; best stand policy `stand_student_v7`; **never use switch_v7**.
 
 **Other open items (priority order):** hold-out robot test (H1-2 / G1-23dof in `../unitree_mujoco`); Asimov hard
@@ -170,6 +170,10 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 47 | `teacher_v10` | teacher_v3_backup | 3 G1 / 3 H1 / 2 Asimov, **16 body variants each** | recover (PPO) | 0.6→1.6 | yes | 12.0M | ~46 min |
 | 48 | `stand_teacher_v8` | stand_teacher_v7_backup | same, 16 variants each | recover7 | 0.3→0.6 | yes | 10.0M | ~42 min |
 | 49 | `one_student_v1` | teacher_v10 + stand_teacher_v8 (two-teacher DAgger), own network | same, 16 variants | imitation | 0.6→1.6 | yes | 8.0M | ~61 min |
+| 50 | `one_student_v2` | one_student_v1_backup; same teachers (v10 + stand v8); **episodes start in STAND mode** | same, 16 variants | imitation | 0.6→1.6 | yes | 6.0M | ~47 min |
+| 51 | `teacher_v11` | teacher_v10_backup | same, 16 variants + **per-motor factors** (torque ×0.25–1.3, kp ×0.6–1.4) | recover (PPO) | 1.0→1.6 | yes | 8.0M | ~31 min |
+| 52 | `stand_teacher_v9` | stand_teacher_v8_backup | same, 16 variants + per-motor factors | recover7 | 0.3→0.6 | yes | 8.0M | ~34 min |
+| 53 | `one_student_v3` | one_student_v2_backup; teachers v11 + stand v9 | same, 16 variants + per-motor factors | imitation | 0.6→1.6 | yes | 6.0M | ~58 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
 \* stand_v1 was slowed ~3× for part of the run by a MuJoCo viewer and TensorBoard competing for CPU.
@@ -941,6 +945,46 @@ after a shove or while moving > 0.5 m/s / tilted > 12°, then a 1 s blend to the
   ankle torque (120 Nm), arm mass/stiffness, joint friction. Waist roll/pitch ×5 stiffer: 2.1 s; leg kp ×2: 3.5 s.
   Candidates left: its 30°-tilted hip-pitch axis + heavy high torso (18.5 kg) on extra waist joints; look at it in the
   viewer and render the first second.
+
+### 5.28 ONE policy round 2 — start-in-stand fix and per-motor weak variants (`one_student_v2`, `teacher_v11`, `stand_teacher_v9`, `one_student_v3`)
+
+**Two causes found** (before this round):
+* **one_student_v1 stood +17 cm wide because of a labelling bug:** the calm counter started at 0, so the first 1–2 s of
+  every episode used the recovery teacher's labels (teacher_v10 stands +14–34 cm wide, 23–29° twist; stand_teacher_v8
+  stands 0–3 cm, 1°). Fix: episodes start in STAND mode (`calm = blend_steps` at reset), `--init` to continue v1.
+* **H2:** its ankle-roll motor is 19 Nm for a 71 kg robot — ≈0.2× a size-matched motor (training went down to 0.6×) —
+  and it carries an 18.5 kg torso on soft waist roll/pitch joints. With leg kp ×2, ankles 100 Nm and a stiff waist the
+  privileged teacher stands 8.0 s of 10 (was 1.3 s). Ruled out also: timestep, CoM, joint signs, damping.
+  Fair fix (no H2 data): per-motor random factors in the body variants (`JOINT_RANGES` torque ×0.25–1.3, kp ×0.6–1.4,
+  `--variant-joints`).
+
+**Runs** (`scripts/round_one_policy_2.sh`): A) `one_student_v2` (from v1, same teachers, start-in-stand, 6M);
+B) `teacher_v11` (from v10, per-motor factors, pushes 1.0→1.6, 8M; ends ~6 s mean episode at 1.6 m/s),
+`stand_teacher_v9` (from v8, recover7, per-motor factors, 8M; ~11–14 s), `one_student_v3` (from v2, new teachers,
+per-motor factors, 6M; loss 0.036).
+
+**Exam vs switch_v6_db3i** (`evals/one_policy_v2/`, `evals/one_policy_v3/`; stance 10 ep × 18 s, pushes 50 paired):
+
+| quiet stance | Asimov | G1 | H1 | R1 | H1-2 | H2 |
+|---|---|---|---|---|---|---|
+| falls /10 — switch / v2 / v3 | 0/0/0 | 0/0/0 | 0/0/0 | 2/2/3 | 2/4/9 | 10/10/10 |
+| feet wider, cm — switch / v1 / v2 / v3 | 5/17/1/0 | 18/16/5/3 | 2/17/1/1 | 23/9/3/3 | 34/20/11/27 | – |
+| turn in 18 s, ° — switch / v2 / v3 | 0/0/0 | 4.5/2.0/1.7 | 3.6/1.1/0.3 | 234/7/33 | 78/197/313 | – |
+
+* **The width bug is fixed:** v2/v3 stand 0–5 cm wide, twist 1°, on all training robots. Step-back after 10 s:
+  v1 24–44 cm, v2 17–35 cm, v3 11–30 cm.
+* **Pushes, training robots:** v2 clearly worse than the switch at 1.0–1.4 m/s (−2 to −6 s). **v3 recovers most of
+  it:** Asimov and H1 no clear difference at any speed (H1 1.4 m/s +1.4 s); G1 still worse at 1.0 (−3.1 s) and
+  1.4 m/s (−5.9 s).
+* **R1:** stands well (v2: 2 falls, drift 23 cm, turn 7°; v3: 3 falls, turn 33°) but under pushes both are worse than
+  the switch at 0.6 m/s (−3 to −4 s).
+* **H1-2 (now with correct feet):** all policies fall under every push (≤6 s). Quiet: v2 4/10 falls, **v3 9/10 —
+  worse**; it hops (47–82 lift-offs/10 s) and spins.
+* **H2: per-motor weak variants did NOT fix it** — still 2.0–2.2 s with every policy (switch 1.7 s).
+
+**Verdict:** `one_student_v3` is the best single policy for the training robots (stance better than the switch, pushes
+equal on Asimov/H1). It does **not** reach the goal: none of the unseen robots stands reliably, and the weak-motor
+variants did not transfer to H2. Best switch stays `switch_v6_db3i`.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

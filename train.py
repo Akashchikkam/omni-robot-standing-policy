@@ -283,6 +283,7 @@ def main():
                     help="share of episodes that start twisted/wide/staggered (practise correcting it)")
     ap.add_argument("--bad-wide-max", type=float, default=None, help="max extra hip roll for bad starts (rad)")
     ap.add_argument("--variants", type=int, default=0, help="train on N varied copies of each robot (new body each episode)")
+    ap.add_argument("--variant-joints", action="store_true", help="variants also get per-motor weak/strong factors")
     ap.add_argument("--bad-flat", action="store_true", help="bad starts: wide feet planted flat (ankle roll compensates)")
     ap.add_argument("--w-width", type=float, default=1.0, help="posture: stance-width weight multiplier")
     ap.add_argument("--w-toe", type=float, default=1.0, help="posture: feet-forward weight multiplier")
@@ -302,7 +303,7 @@ def main():
                "history_stride": args.history_stride, "feel": args.feel, "priv": args.priv,
                "joint_limits": args.joint_limits, "quiet_frac": args.quiet_frac,
                "yaw_still": args.yaw_still, "bad_start": args.bad_start,
-               "bad_wide_max": args.bad_wide_max, "bad_flat": args.bad_flat, "variants": args.variants, "w_width": args.w_width, "w_toe": args.w_toe, "w_twist": args.w_twist},
+               "bad_wide_max": args.bad_wide_max, "bad_flat": args.bad_flat, "variants": args.variants, "variant_joints": args.variant_joints, "w_width": args.w_width, "w_toe": args.w_toe, "w_twist": args.w_twist},
               open(out / "config.json", "w"))
     body_list = ["asimov", "g1"] if args.robot == "mixed" else args.robot.split(",")
     bodies = (body_list * args.envs)[:args.envs]
@@ -349,7 +350,7 @@ def main():
         model = None
     if args.variants:
         for i in range(venv.num_envs):
-            venv.env_method("set_variants", args.variants, args.seed * 1000 + i, indices=[i])
+            venv.env_method("set_variants", args.variants, args.seed * 1000 + i, args.variant_joints, indices=[i])
     venv.env_method("set_push", args.push_prob, args.push_start)
     if args.quiet_frac:
         venv.env_method("set_quiet_frac", args.quiet_frac)

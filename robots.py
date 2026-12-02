@@ -302,6 +302,9 @@ VARIANT_RANGES = dict(
 )
 # "size-matched": a bigger/heavier robot gets proportionally stronger, stiffer motors (gravity torque ~ mass x size),
 # so kp and torque limits are first multiplied by (mass ratio x scale), then by the random factors above.
+# per_joint=True adds an independent factor per motor on top (some motors much weaker/stronger than the rest,
+# e.g. a small ankle-roll motor on a heavy robot):
+JOINT_RANGES = dict(kp=(0.6, 1.4), torque=(0.25, 1.3))
 LEG_KEYS = ("hip", "knee", "ankle", "foot")
 
 
@@ -342,7 +345,7 @@ def _scale_spec(spec, s, f, u):
             st.size = [x * s for x in st.size]
 
 
-def make_variant(base, s=1.0, f=1.0, u=1.0, kp=1.0, torque=1.0, ref_model=None):
+def make_variant(base, s=1.0, f=1.0, u=1.0, kp=1.0, torque=1.0, ref_model=None, rng=None):
     """A bigger/smaller, heavier/lighter, stronger/weaker copy of a training robot (returns a Robot)."""
     spec, jmap, feet = base_spec(base)
     m0 = sum(b.mass for b in spec.bodies)
@@ -350,11 +353,13 @@ def make_variant(base, s=1.0, f=1.0, u=1.0, kp=1.0, torque=1.0, ref_model=None):
     mr = sum(b.mass for b in spec.bodies) / m0               # total mass ratio
     k_kp, k_tq = kp * mr * s, torque * mr * s
     for a in spec.actuators:
-        a.gainprm[0] = a.gainprm[0] * k_kp
-        a.biasprm[1] = a.biasprm[1] * k_kp
-        a.biasprm[2] = a.biasprm[2] * np.sqrt(k_kp * mr) * s
+        jk = rng.uniform(*JOINT_RANGES["kp"]) if rng is not None else 1.0
+        jt = rng.uniform(*JOINT_RANGES["torque"]) if rng is not None else 1.0
+        a.gainprm[0] = a.gainprm[0] * k_kp * jk
+        a.biasprm[1] = a.biasprm[1] * k_kp * jk
+        a.biasprm[2] = a.biasprm[2] * np.sqrt(k_kp * jk * mr) * s
         if a.forcerange[1] > a.forcerange[0]:
-            a.forcerange = [x * k_tq for x in a.forcerange]
+            a.forcerange = [x * k_tq * jt for x in a.forcerange]
     if ref_model is None:
         asimov_spec, _ = scene.build_model()
         ref_model = _finish("asimov", asimov_spec, None)[0].model
@@ -363,12 +368,13 @@ def make_variant(base, s=1.0, f=1.0, u=1.0, kp=1.0, torque=1.0, ref_model=None):
     return r
 
 
-def sample_variants(base, n, seed=0, ranges=VARIANT_RANGES):
+def sample_variants(base, n, seed=0, ranges=VARIANT_RANGES, per_joint=False):
     rng = np.random.default_rng(seed)
     asimov_spec, _ = scene.build_model()
     ref = _finish("asimov", asimov_spec, None)[0].model
     out = []
     for _ in range(n):
         p = {k: rng.uniform(*ranges[k]) for k in ("scale", "mass", "upper", "kp", "torque")}
-        out.append(make_variant(base, p["scale"], p["mass"], p["upper"], p["kp"], p["torque"], ref))
+        out.append(make_variant(base, p["scale"], p["mass"], p["upper"], p["kp"], p["torque"], ref,
+                                rng if per_joint else None))
     return out

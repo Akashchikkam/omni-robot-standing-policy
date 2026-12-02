@@ -82,6 +82,8 @@ def main():
     ap.add_argument("--bad-wide-max", type=float, default=0.4)
     ap.add_argument("--variants", type=int, default=16)
     ap.add_argument("--beta-frac", type=float, default=0.5, help="teacher-driven share decays 1 -> 0 over this fraction")
+    ap.add_argument("--init", default=None, help="start from this run's policy.pt")
+    ap.add_argument("--variant-joints", action="store_true", help="body variants with per-motor weak/strong factors")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -94,7 +96,8 @@ def main():
     json.dump({"type": "one_student", "recover_teacher": args.recover, "stand_teacher": args.stand, "task": "recover",
                "action_limit": limit, "robot": args.robot, "randomize": RANDOMIZE, "history": HISTORY,
                "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
-               "variants": args.variants, "quiet_frac": args.quiet_frac, "bad_start": args.bad_start},
+               "variants": args.variants, "variant_joints": args.variant_joints, "init": args.init,
+               "start_calm": True, "quiet_frac": args.quiet_frac, "bad_start": args.bad_start},
               open(out / "config.json", "w"))
 
     import pickle
@@ -110,19 +113,22 @@ def main():
                           for i in range(args.envs)])
     if args.variants:
         for i in range(venv.num_envs):
-            venv.env_method("set_variants", args.variants, 7000 + args.seed * 1000 + i, indices=[i])
+            venv.env_method("set_variants", args.variants, 7000 + args.seed * 1000 + i, args.variant_joints, indices=[i])
     venv.env_method("set_push", args.push_prob, args.push_start)
     venv.env_method("set_quiet_frac", args.quiet_frac)
     venv.env_method("set_bad_start", args.bad_start, args.bad_wide_max, True)
 
     net = OnePolicy()
+    if args.init:
+        net.load_state_dict(torch.load(Path(args.init) / "policy.pt", map_location="cpu"))
     opt = torch.optim.Adam(net.parameters(), lr=5e-4)
     BUF = 400_000
     data_h, data_a = None, None
     buf_h, buf_a = [], []
     obs = venv.reset()
     priv = np.array(venv.env_method("_privileged"))
-    calm = np.zeros(args.envs)                      # steps since the body was last "disturbed"
+    dis_steps, blend_steps = int(DISTURBED_S / 0.02), int(BLEND_S / 0.02)
+    calm = np.full(args.envs, float(blend_steps))   # steps since last "disturbed"; episodes start in STAND mode
     since_push = np.full(args.envs, 10_000)
     steps, ep_lens, cur_len, losses, stand_share = 0, [], np.zeros(args.envs), [], []
     t0, last_print = time.time(), 0
@@ -156,7 +162,7 @@ def main():
         for i, d in enumerate(dones):
             if d:
                 priv[i] = venv.env_method("_privileged", indices=[i])[0]
-                since_push[i], calm[i] = 10_000, 0
+                since_push[i], calm[i] = 10_000, blend_steps
                 ep_lens.append(cur_len[i] * 0.02)
                 cur_len[i] = 0
         steps += args.envs

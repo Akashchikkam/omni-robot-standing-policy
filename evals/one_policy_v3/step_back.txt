@@ -1,0 +1,9 @@
+Step-back test: start wide/twisted (hip roll up to 0.4 rad, feet flat), no pushes, 10 episodes. Foot error in cm.
+
+run                     robot     start    1 s    3 s    6 s   10 s  steps  twist°  falls
+one_student_v1          asimov     44.5   26.9   24.5   24.5   24.5    2.9     1.2      0
+one_student_v1          g1         49.8   36.1   29.1   25.9   24.1    4.6     1.5      0
+one_student_v1          h1         66.7   48.3   43.0   43.1   43.7    2.6     1.1      0
+one_student_v3          asimov     44.5   14.0   11.5   11.4   11.4    2.6     1.1      0
+one_student_v3          g1         49.8   27.1   20.2   18.8   17.1    7.4     1.5      0
+one_student_v3          h1         66.7   32.0   29.7   29.6   29.7    3.8     1.7      0
