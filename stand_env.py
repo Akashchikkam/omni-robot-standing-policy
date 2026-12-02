@@ -344,7 +344,7 @@ class AsimovStandEnv(gym.Env):
             - 1e-5 * np.sum(torque ** 2)
         )
 
-    def set_variants(self, n, seed=0):
+    def set_variants(self, n, seed=0, per_joint=False):
         """Train on n procedurally varied copies of this robot (size, mass, upper-body weight, motor stiffness
         and strength; robots.VARIANT_RANGES) plus the robot itself; a new one is picked every episode."""
         from robots import sample_variants
@@ -354,7 +354,7 @@ class AsimovStandEnv(gym.Env):
         base = dict(model=self.model, data=self.data, jmap=self._jmap, feet=self._feet, nominal=self._nominal,
                     var=dict(kp=1.0, torque=1.0))
         self._pool = [base]
-        for r in sample_variants(self.robot, int(n), seed=seed):
+        for r in sample_variants(self.robot, int(n), seed=seed, per_joint=per_joint):
             self._bind(r.model, joint_map=r.joint_map, foot_bodies=r.foot_bodies)
             self._pool.append(dict(model=self.model, data=self.data, jmap=r.joint_map, feet=r.foot_bodies,
                                    nominal=self._nominal, var=r.variant))

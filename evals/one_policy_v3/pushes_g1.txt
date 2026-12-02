@@ -1,0 +1,19 @@
+  done push 0.6 m/s
+  done push 1.0 m/s
+  done push 1.4 m/s
+
+Body: g1. 50 episodes per cell, same seeds for every policy. Survival mean ± 95% CI (max 20 s); falls with 95% interval.
+
+push 0.6 m/s
+  switch_v6_db3i            19.1 ± 1.0 s   falls  4/50 (  3– 19%)
+  one_student_v3_backup     18.2 ± 1.4 s   falls  7/50 (  7– 26%)   vs switch_v6_db3i:  -0.9 ± 1.5 s → no clear difference
+
+push 1.0 m/s
+  switch_v6_db3i            18.2 ± 1.3 s   falls  9/50 ( 10– 31%)
+  one_student_v3_backup     15.1 ± 1.8 s   falls 25/50 ( 37– 63%)   vs switch_v6_db3i:  -3.1 ± 1.9 s → worse
+
+push 1.4 m/s
+  switch_v6_db3i            13.4 ± 1.9 s   falls 32/50 ( 50– 76%)
+  one_student_v3_backup      7.5 ± 1.9 s   falls 43/50 ( 74– 93%)   vs switch_v6_db3i:  -5.9 ± 2.7 s → worse
+
+per-episode results: evals/stats/g1__switch_v6_db3i__one_student_v3_backup.csv
