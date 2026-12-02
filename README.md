@@ -16,7 +16,27 @@ recovers from shoves, `stand_student_v3` holds a proper quiet stance (Asimov ful
 turned); it switches on sensed body speed at once (rotation/tilt spikes must last 3 steps) and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
 Watch it: `.venv/bin/mjpython play.py runs/switch_v6_db3i --robot g1`
 
-## Progress so far: before vs now
+## Latest milestone (2026-12-03): one policy on robots it never saw
+
+`runs/one_student_v3` (git tag `run-53-one-policy-v3`) is **one network**: no mode switch, no robot ID. It only feels
+its own joints, motor effort and body tilt. It learned from two teachers (shove recovery + quiet standing) on Asimov 1,
+G1 and H1 plus randomly varied copies of them. We then ran it unchanged on three Unitree robots that were **never used
+in training**: R1, H1-2 and H2.
+
+![The six humanoids: three trained on, three never seen](docs/images/robot_lineup.png)
+
+![How often each robot stays up: standing still and with shoves](docs/images/unseen_robots_results.png)
+
+* Trained robots: stand still 10/10; with shoves up to 0.6 m/s 46/50 (Asimov), 43/50 (G1), 48/50 (H1).
+* **R1 (unseen):** stands still 7/10, but only 17/50 under shoves.
+* **H1-2 and H2 (unseen): don't stand yet.** H1-2 falls 9/10 even with no shoves; H2 falls within ~2 s.
+* With the policy switched off every robot falls within 1–2 s, so the balance is learned, not a held pose.
+
+> Still not perfect, and simulation only: no sensor noise or delay yet, two inputs (pelvis speed and height) come
+> straight from the simulator, and after hard shoves the feet can stay wide. Details: TRAINING_LOG §5.27–5.28.
+> Watch all six at once: `.venv/bin/mjpython play_all.py runs/one_student_v3_backup --push-every 3`
+
+## Earlier milestone: before vs now (mode switch `switch_v6_db3i`)
 
 > Still an experiment — the numbers below are from simulation only, and the stance isn't fully "done" yet
 > (G1 still stands too wide, H1's toes still point outward). See [TRAINING_LOG.md](TRAINING_LOG.md) for every run.
