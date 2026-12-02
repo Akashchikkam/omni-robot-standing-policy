@@ -28,6 +28,8 @@ def main():
     ap.add_argument("--ramp", type=float, default=0.0, help="stand on a raised ramp prop tilted this many degrees")
     ap.add_argument("--no-limit", action="store_true", help="no 20 s episode limit: run until it falls")
     ap.add_argument("--gravity", type=float, default=1.0, help="gravity as a multiple of Earth's (e.g. 0.5, 1.5)")
+    ap.add_argument("--push-every", type=float, default=0.0,
+                    help="shove every N seconds at full --push-speed, random direction (0 = random small shoves)")
     args = ap.parse_args()
 
     limit, robot, obs_kw = 1.0, args.robot or "asimov", {}
@@ -44,14 +46,13 @@ def main():
         if robot == "mixed" or "," in robot:
             robot = "asimov"  # trained on several bodies; pick one with --robot
         print("loaded", name, cfg)
-    env = AsimovStandEnv(push_prob=0.0 if args.no_pushes else 0.005,
+    env = AsimovStandEnv(push_prob=0.0 if (args.no_pushes or args.push_every) else 0.005,
                          push_speed=args.push_speed, init_noise=0.0, action_limit=limit, robot=robot,
                          **obs_kw)
     env.model.opt.gravity[2] = -9.81 * args.gravity
     if args.no_limit:
         env.max_steps = 10 ** 12
     if args.slope:
-        import numpy as np
         h = np.radians(args.slope) / 2                     # rotate the floor plane about y: uphill ahead of the robot
         env.model.geom_quat[env.floor_id] = [np.cos(h), 0.0, -np.sin(h), 0.0]
 
@@ -64,14 +65,45 @@ def main():
         reset = lambda: env.reset()[0]
     obs = reset()
     dt = env.model.opt.timestep * 4
+    rng = np.random.default_rng(0)
+    every = int(args.push_every / dt) if args.push_every else 0
+    arrow = {"dv": None, "left": 0, "n_log": 0}
+
+    def show_push(viewer, dv):
+        """Print the shove and draw a red arrow at the pelvis (in the shove direction) for 0.6 s."""
+        print(f"  shove {np.linalg.norm(dv):.2f} m/s at t={env.steps * dt:.1f} s", flush=True)
+        arrow["dv"], arrow["left"] = dv.copy(), int(0.6 / dt)
+
     with mujoco.viewer.launch_passive(env.model, env.data) as viewer:
         viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 3.0, -15, 135
         while viewer.is_running():
             t0 = time.time()
+            if every and env.steps > 0 and env.steps % every == 0:      # scheduled full-strength shove
+                ang = rng.uniform(0, 2 * np.pi)
+                dv = args.push_speed * np.array([np.cos(ang), np.sin(ang)])
+                env.data.qvel[0:2] += dv
+                env.last_push_step = env.steps
+                show_push(viewer, dv)
             obs, _, term, trunc, info = env.step(act(obs))
+            log = getattr(env, "push_log", [])
+            if len(log) > arrow["n_log"]:                                # a random shove happened inside step()
+                show_push(viewer, log[-1][1])
+            arrow["n_log"] = len(log)
             if term or trunc:
-                print(f"fell after {env.steps * dt:.1f} s" if info["fell"] else "20 s episode done", "- resetting")
+                print(f"fell after {env.steps * dt:.1f} s" if info["fell"] else "20 s episode done", "- resetting",
+                      flush=True)
                 obs = reset()
+                arrow["n_log"], arrow["left"] = 0, 0
+            viewer.user_scn.ngeom = 0
+            if arrow["left"] > 0:
+                arrow["left"] -= 1
+                p = env.data.qpos[0:3].copy()
+                a, b = p - np.r_[arrow["dv"], 0] * 0.8, p
+                g = viewer.user_scn.geoms[0]
+                mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_ARROW, np.zeros(3), np.zeros(3), np.zeros(9),
+                                    np.array([1, 0.1, 0.1, 1], dtype=np.float32))
+                mujoco.mjv_connector(g, mujoco.mjtGeom.mjGEOM_ARROW, 0.03, a, b)
+                viewer.user_scn.ngeom = 1
             viewer.sync()
             time.sleep(max(0.0, dt - (time.time() - t0)))
 
