@@ -35,9 +35,15 @@ def robot_spec(name):
 def combined_scene(names, gap):
     """One render-only model: a floor plus every robot (prefixed r0_, r1_, ...) in a row along y."""
     world = mujoco.MjSpec()
-    world.worldbody.add_light(pos=[0, 0, 6], dir=[0, 0, -1], diffuse=[0.8, 0.8, 0.8])
+    world.visual.headlight.ambient = [0.5, 0.5, 0.5]       # bright, even light from the camera
+    world.visual.headlight.diffuse = [0.7, 0.7, 0.7]
+    world.visual.headlight.specular = [0.2, 0.2, 0.2]
+    span = (len(names) - 1) * gap
+    for y in (-1.0, span / 2, span + 1.0):                 # overhead lights along the row of robots
+        world.worldbody.add_light(pos=[1.5, y, 5], dir=[-0.3, 0, -1], diffuse=[0.6, 0.6, 0.6],
+                                  castshadow=(y == span / 2))
     tex = world.add_texture(name="grid", type=mujoco.mjtTexture.mjTEXTURE_2D, builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER,
-                            rgb1=[0.2, 0.3, 0.4], rgb2=[0.1, 0.2, 0.3], width=300, height=300)
+                            rgb1=[0.55, 0.65, 0.75], rgb2=[0.4, 0.5, 0.6], width=300, height=300)
     world.add_material(name="grid", textures=["", "grid"], texrepeat=[5, 5], reflectance=0.2)
     world.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05], material="grid")
     for i, n in enumerate(names):
