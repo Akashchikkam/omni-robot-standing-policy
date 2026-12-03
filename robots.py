@@ -262,6 +262,141 @@ def build_holdout_spec(name):
     return spec
 
 
+
+# ---- extra TRAINING humanoids from MuJoCo Menagerie (robot files only; ../mujoco_menagerie) -------------
+# These join training. They are NOT the hold-out robots (H1-2, H2, R1 stay unseen).
+MENAGERIE_DIR = HERE.parent / "mujoco_menagerie"
+_L, _R = "left", "right"
+
+
+def _legs(fmt, names, waist=None):
+    """canonical joint -> raw name, from a format with {s} (side) and the 6 leg joint names in canonical order
+    (hip_pitch, hip_roll, hip_yaw, knee, ankle_pitch, ankle_roll)."""
+    out = {}
+    for side, tag in fmt.items():
+        for canon, raw in zip(("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"), names):
+            out[f"{side}_{canon}_joint"] = raw.format(s=tag)
+    out["waist_yaw_joint"] = waist
+    return out
+
+
+EXTRA = {   # name: (scene file, joint map, foot bodies (left, right))
+    "t1": ("booster_t1/scene.xml",
+           _legs({_L: "Left", _R: "Right"}, ["{s}_Hip_Pitch", "{s}_Hip_Roll", "{s}_Hip_Yaw", "{s}_Knee_Pitch",
+                                             "{s}_Ankle_Pitch", "{s}_Ankle_Roll"], "Waist"),
+           ("left_foot_link", "right_foot_link")),
+    "n1": ("fourier_n1/scene.xml",
+           _legs({_L: "left", _R: "right"}, ["{s}_hip_pitch_joint", "{s}_hip_roll_joint", "{s}_hip_yaw_joint",
+                                             "{s}_knee_pitch_joint", "{s}_ankle_pitch_joint", "{s}_ankle_roll_joint"],
+                 "waist_yaw_joint"),
+           ("left_foot_pitch_link", "right_foot_pitch_link")),
+    "adam_lite": ("pndbotics_adam_lite/scene.xml",
+                  _legs({_L: "Left", _R: "Right"}, ["hipPitch_{s}", "hipRoll_{s}", "hipYaw_{s}", "kneePitch_{s}",
+                                                    "anklePitch_{s}", "ankleRoll_{s}"], "waistYaw"),
+                  ("toeLeft", "toeRight")),
+    "apollo": ("apptronik_apollo/scene.xml",
+               _legs({_L: "l", _R: "r"}, ["{s}_hip_fe", "{s}_hip_aa", "{s}_hip_ie", "{s}_knee_fe", "{s}_ankle_pd",
+                                          "{s}_ankle_ie"], "torso_yaw"),
+               ("l_foot_link", "r_foot_link")),
+    "berkeley": ("berkeley_humanoid/scene.xml",
+                 _legs({_L: "LL", _R: "LR"}, ["{s}_HFE", "{s}_HAA", "{s}_HR", "{s}_KFE", "{s}_FFE", "{s}_FAA"], None),
+                 ("ll_faa", "lr_faa")),
+    "op3": ("robotis_op3/scene.xml",
+            _legs({_L: "l", _R: "r"}, ["{s}_hip_pitch", "{s}_hip_roll", "{s}_hip_yaw", "{s}_knee", "{s}_ank_pitch",
+                                       "{s}_ank_roll"], None),
+            ("l_ank_roll_link", "r_ank_roll_link")),
+}
+G1_MASS = 35.0     # PD gains of the extras = G1's gains x (robot mass / G1 mass)
+
+
+def _own_torque_limits(spec):
+    """Each joint's motor torque limit from the robot's own actuators (motor: ctrlrange; servo: forcerange)."""
+    out = {}
+    for a in spec.actuators:
+        if a.biastype == mujoco.mjtBias.mjBIAS_NONE and a.gaintype == mujoco.mjtGain.mjGAIN_FIXED:
+            lo, hi = a.ctrlrange
+        else:
+            lo, hi = a.forcerange
+        if hi > lo:
+            out[a.target] = [lo, hi]
+    return out
+
+
+def _sole_spheres(spec, model, body_name, side):
+    """Replace a foot's collision geoms by 4 small spheres at the corners of their sole. The sole is found in the
+    WORLD frame at the zero pose (feet flat there), so it works whatever way the foot's own frame points."""
+    bid = model.body(body_name).id
+    mine = [g for g in range(model.ngeom) if model.geom_bodyid[g] == bid]
+    use = ([g for g in mine if model.geom_contype[g] or model.geom_conaffinity[g]]          # its collision geoms,
+           or [g for g in mine if model.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH] or mine)  # else primitives, else all
+    data = mujoco.MjData(model)
+    mujoco.mj_kinematics(model, data)
+    pts = []
+    for g in use:
+        c, h = model.geom_aabb[g, :3], model.geom_aabb[g, 3:]
+        R = data.geom_xmat[g].reshape(3, 3)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    pts.append(data.geom_xpos[g] + R @ (c + h * [sx, sy, sz]))
+    pts = np.array(pts)
+    lo, hi = pts.min(0), pts.max(0)
+    c, h = (lo + hi) / 2, (hi - lo) / 2
+    Rb, xb = data.xmat[bid].reshape(3, 3), data.xpos[bid]
+    body = spec.body(body_name)
+    for g in body.geoms:
+        g.contype, g.conaffinity = 0, 0
+    for i, (sx, sy) in enumerate([(-1, 1), (-1, -1), (1, 1), (1, -1)], 1):
+        w = np.array([c[0] + sx * 0.9 * h[0], c[1] + sy * 0.8 * h[1], lo[2] + 0.005])   # world point on the sole
+        body.add_geom(name=f"{side}_foot{i}_collision", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
+                      pos=(Rb.T @ (w - xb)).tolist(),
+                      contype=1, conaffinity=1, condim=3, group=3, friction=[1.0, 0.005, 0.0001])
+
+
+def build_extra_spec(name):
+    """Menagerie humanoid wired like the others: PD position actuators (G1 gains scaled by mass; torque limits
+    from its own motors), 4 foot contact spheres per foot, same physics options."""
+    path, jmap, feet = EXTRA[name]
+    spec = mujoco.MjSpec.from_file(str(MENAGERIE_DIR / path))
+    force = _own_torque_limits(spec)
+    model = spec.compile()
+    f = model.body_subtreemass[1] / G1_MASS
+    role = {raw: canon for canon, raw in jmap.items() if raw}
+    table = []
+    for j in spec.joints:
+        if j.type != mujoco.mjtJoint.mjJNT_HINGE:
+            continue
+        canon = role.get(j.name, "")
+        key = next((k for k, _, _ in G1_GAINS if k in canon), None) if canon else None
+        kp, kv = _gains(G1_GAINS, key) if key else (40, 1.0)
+        table.append((j.name, kp * f, kv * f))
+    for a in list(spec.actuators):
+        spec.delete(a)
+    for jname, kp, kv in table:
+        j = spec.joint(jname)
+        a = spec.add_actuator(name=jname.replace("_joint", ""), target=jname, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        a.set_to_position(kp=kp, kv=kv)
+        lo, hi = force.get(jname, j.actfrcrange)
+        if hi > lo:
+            a.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
+            a.forcerange = [lo, hi]
+        if j.range[1] > j.range[0]:
+            a.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
+            a.ctrlrange = j.range
+    for side, body in zip(("left", "right"), feet):
+        _sole_spheres(spec, model, body, side)
+    floor = spec.geom("floor")
+    floor.contype, floor.conaffinity = 1, 1
+    for p in list(spec.pairs):
+        if "floor" in (p.geomname1, p.geomname2):
+            spec.delete(p)
+    spec.option.timestep = 0.005
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+    spec.option.impratio = 10
+    return spec
+
+
 def load_robots(names=("asimov", "g1", "h1")):
     asimov_spec, _ = scene.build_model()
     asimov, _ = _finish("asimov", asimov_spec, None)
@@ -274,6 +409,9 @@ def load_robots(names=("asimov", "g1", "h1")):
         out["h1"], _ = _finish("h1", build_h1_spec(), asimov.model, H1_JOINT_MAP,
                                ("left_ankle_link", "right_ankle_link"))
     for n in names:
+        if n in EXTRA:
+            _, jm, feet = EXTRA[n]
+            out[n], _ = _finish(n, build_extra_spec(n), asimov.model, jm, feet)
         if n in HOLDOUT:
             foot = HOLDOUT[n][1]
             out[n], _ = _finish(n, build_holdout_spec(n), asimov.model, holdout_joint_map(n),
