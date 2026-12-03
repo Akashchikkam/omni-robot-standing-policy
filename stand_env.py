@@ -61,6 +61,12 @@ class AsimovStandEnv(gym.Env):
         self.bad_flat = False     # bad starts: tilt the ankles back so the wide feet sit flat (set_bad_start)
         self.step_wrong = 0.0     # recover7: how clearly the stance is wrong (0..1), frees corrective steps
         self._pool = None         # body variants (set_variants): a new body each episode
+        self.ep_seconds = EP_SECONDS
+        self.body_pool = None     # round 3: pre-built body pool on disk (set_body_pool)
+        self.beta = {}            # per-base curriculum: largest difficulty d drawn (set_beta)
+        self.mid_change_p = 0.0   # per-step chance the hidden body parameters change mid-episode
+        self.push_by_height = False   # scale push speed by sqrt(height / 0.75) (small robots, smaller shoves)
+        self.body_name, self.body_d, self.body_var = robot, 0.0, {}
         self.var_kp, self.var_tq = 1.0, 1.0
         self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
         self.w_toe = 1.0
@@ -112,7 +118,7 @@ class AsimovStandEnv(gym.Env):
         self._act_idx = self.pol_act[self.valid > 0]
         self.pol_lo = m.actuator_ctrlrange[self.pol_act, 0]
         self.pol_hi = m.actuator_ctrlrange[self.pol_act, 1]
-        self.max_steps = int(EP_SECONDS / (m.opt.timestep * FRAME_SKIP))
+        self.max_steps = int(getattr(self, "ep_seconds", EP_SECONDS) / (m.opt.timestep * FRAME_SKIP))
         self.floor_id = m.geom("floor").id
         self.foot_geoms = [
             {m.geom(f"{s}_foot{i}_collision").id for i in range(1, 5)} for s in ("left", "right")
@@ -223,10 +229,12 @@ class AsimovStandEnv(gym.Env):
     # ---- gym API -------------------------------------------------------
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
-        m, d = self.model, self.data
         rng = self.np_random
-        if self._pool:
+        if self.body_pool:
+            self._pick_pool_body(rng)
+        elif self._pool:
             self._use_body(self._pool[rng.integers(len(self._pool))])
+        m, d = self.model, self.data    # after the body switch (before 2026-12-04 this reset the OLD body)
         if self.randomize:
             self._randomize_body(rng)
         self._priv = self._privileged()
@@ -253,7 +261,7 @@ class AsimovStandEnv(gym.Env):
         self.last_push_step = -10_000
         self._stance0 = stance_ref if self.bad_start else self._stance()
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
-        return self._obs(reset=True), {"priv": self._priv}
+        return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv()}
 
     def step(self, action):
         m, d = self.model, self.data
@@ -268,10 +276,15 @@ class AsimovStandEnv(gym.Env):
         if self.push_prob > 0 and self.np_random.random() < self.push_prob and not self.quiet:
             ang = self.np_random.uniform(0, 2 * np.pi)
             dv = self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
+            if self.push_by_height:
+                dv *= np.sqrt(self.pelvis_z0 / 0.75)
             d.qvel[0:2] += dv
             self.push_log.append((self.steps, dv.copy()))   # for analysis (fall_study.py); no effect on training
             self.last_push_step = self.steps
 
+        if self.mid_change_p and self.randomize and self.np_random.random() < self.mid_change_p:
+            self._randomize_body(self.np_random)      # the body changes mid-episode (mass, friction, motors)
+            self._priv = self._privileged()
         mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
 
@@ -302,7 +315,9 @@ class AsimovStandEnv(gym.Env):
             reward -= 50.0
         truncated = self.steps >= self.max_steps
         return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell, "priv": self._priv,
-                                                                       "since_push": self.steps - self.last_push_step}
+                                                                       "since_push": self.steps - self.last_push_step,
+                                                                       "body": self.body_name, "base": self.body_var.get("base", self.robot),
+                                                                       "d": self.body_d}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
         """Stand still when calm; when pushed hard, take real steps to stay up, then settle."""
@@ -364,6 +379,64 @@ class AsimovStandEnv(gym.Env):
         self._bind(b["model"], data=b["data"], joint_map=b["jmap"], foot_bodies=b["feet"])
         self._nominal = b["nominal"]
         self.var_kp, self.var_tq = b["var"]["kp"], b["var"]["torque"]
+
+    # ---- round 3: body pool + curriculum (build_pool.py, ppo_direct.py) ----------------------------
+    def set_body_pool(self, pool_dir, bases, cache=8):
+        """Train on pre-built bodies (bodies/<pool>/*.mjb); a new body each episode. Hold-out robots are never in a pool."""
+        import json
+        from pathlib import Path
+        from robots import HOLDOUT
+        assert not set(bases) & set(HOLDOUT), "hold-out robots must never be used in training"
+        self.body_pool = {}
+        for f in sorted(Path(pool_dir).glob("*.json")):
+            meta = json.loads(f.read_text())
+            if meta["base"] in bases:
+                meta["file"] = str(f.with_suffix(".mjb"))
+                self.body_pool[f.stem] = meta
+        self.pool_bases = sorted({m["base"] for m in self.body_pool.values()})
+        self._cache, self._cache_max = {}, int(cache)
+        self.beta = {b: self.beta.get(b, 0.2) for b in self.pool_bases}
+
+    def set_beta(self, beta):
+        self.beta.update(beta)
+
+    def set_episode_seconds(self, s):
+        self.ep_seconds = float(s)
+        self.max_steps = int(self.ep_seconds / (self.model.opt.timestep * FRAME_SKIP))
+
+    def set_mid_change(self, p):
+        self.mid_change_p = float(p)
+
+    def set_push_by_height(self, on=True):
+        self.push_by_height = bool(on)
+
+    def _pick_pool_body(self, rng):
+        base = self.pool_bases[rng.integers(len(self.pool_bases))]
+        names = [n for n, mt in self.body_pool.items()
+                 if mt["base"] == base and mt["variant"]["d"] <= self.beta.get(base, 0.2) + 1e-9]
+        name = names[rng.integers(len(names))]
+        if name not in self._cache:
+            if len(self._cache) >= self._cache_max:
+                self._cache.pop(list(self._cache)[rng.integers(len(self._cache))])
+            meta = self.body_pool[name]
+            model = mujoco.MjModel.from_binary_path(meta["file"])
+            self._bind(model, joint_map=meta["joint_map"], foot_bodies=tuple(meta["foot_bodies"]))
+            self._cache[name] = dict(model=model, data=self.data, jmap=meta["joint_map"],
+                                     feet=tuple(meta["foot_bodies"]), nominal=self._nominal,
+                                     var=dict(kp=1.0, torque=1.0), sign=np.array(meta["sign"], float))
+        b = self._cache[name]
+        self._use_body(b)
+        self.sign = b["sign"]
+        meta = self.body_pool[name]
+        self.body_name, self.body_d, self.body_var = name, meta["variant"]["d"], meta["variant"]
+
+    def _critic_priv(self):
+        """Privileged facts for the CRITIC only (never the policy): body facts + this body's variant numbers."""
+        v = self.body_var
+        return np.concatenate([self._priv, np.array([
+            self.body_d, v.get("scale", 1.0) - 1.0, v.get("mass", 1.0) - 1.0, v.get("upper", 1.0) - 1.0,
+            v.get("kp", 1.0) - 1.0, v.get("torque", 1.0) - 1.0, v.get("foot", 1.0) - 1.0,
+            self.pelvis_z0 - 0.7], dtype=np.float32)]).astype(np.float32)
 
     def set_bad_start(self, p, wide_max=None, flat=None):
         self.bad_start = float(p)

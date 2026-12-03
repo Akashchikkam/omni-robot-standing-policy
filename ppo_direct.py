@@ -1,0 +1,278 @@
+"""Round 3: PPO directly on the single policy (no teachers), on a pool of extreme-randomized bodies.
+
+Ideas taken from LocoFormer / URMAv2 (methodology only, our own code):
+  * the POLICY sees only its own senses (0.5 s feel history, same network as one_student); no body ID;
+  * the CRITIC is privileged: it also gets body facts (mass, size, motors, difficulty d) -> better value estimates;
+  * many bodies: 9 training robots x 25 bodies each (build_pool.py), a new body every episode;
+  * performance-based curriculum per robot: the largest difficulty d drawn rises when that robot's bodies
+    survive, and falls when they don't;
+  * the body's hidden parameters (mass, friction, motor strength) can also change mid-episode;
+  * longer episodes (40 s) so slow drifts (G1's slow foot slide) are seen and punished.
+Starts from one_student_v3 (warm start); first the critic alone learns, then the policy, with low exploration
+noise, a small learning rate and a KL limit so the stance it already has isn't wrecked.
+
+    .venv/bin/python -u ppo_direct.py --init runs/one_student_v3_backup --name ppo_omni_v1 --steps 20000000
+"""
+import argparse
+import collections
+import json
+import shutil
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+from stable_baselines3.common.vec_env import SubprocVecEnv
+
+from one_student import OnePolicy
+from rma_student import HISTORY, STRIDE
+from train import RANDOMIZE, make_env
+
+TRAIN_BASES = ["asimov", "g1fast", "h1", "t1", "n1", "adam_lite", "apollo", "berkeley", "op3"]
+CPRIV_DIM = 16
+
+
+class Critic(nn.Module):
+    def __init__(self, obs_dim, priv_dim=CPRIV_DIM):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(obs_dim + priv_dim, 512), nn.ELU(), nn.Linear(512, 256), nn.ELU(),
+                                 nn.Linear(256, 128), nn.ELU(), nn.Linear(128, 1))
+
+    def forward(self, obs_n, priv_n):
+        return self.net(torch.cat([obs_n, priv_n], dim=1)).squeeze(-1)
+
+
+class RunningStat:
+    def __init__(self, shape=()):
+        self.mean, self.var, self.n = np.zeros(shape), np.ones(shape), 1e-4
+
+    def update(self, x):
+        x = np.asarray(x, np.float64).reshape(-1, *self.mean.shape)
+        bm, bv, bn = x.mean(0), x.var(0), x.shape[0]
+        d, tot = bm - self.mean, self.n + bn
+        self.mean = self.mean + d * bn / tot
+        self.var = (self.var * self.n + bv * bn + d ** 2 * self.n * bn / tot) / tot
+        self.n = tot
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--init", default="runs/one_student_v3_backup")
+    ap.add_argument("--resume", default=None, help="continue a ppo_direct run (policy, critic, noise, curriculum)")
+    ap.add_argument("--name", default="ppo_omni_v1")
+    ap.add_argument("--pool", default="bodies/pool_v1")
+    ap.add_argument("--bases", default=",".join(TRAIN_BASES))
+    ap.add_argument("--envs", type=int, default=8)
+    ap.add_argument("--steps", type=int, default=20_000_000)
+    ap.add_argument("--rollout", type=int, default=512, help="steps per env per update")
+    ap.add_argument("--epochs", type=int, default=5)
+    ap.add_argument("--minibatch", type=int, default=1024)
+    ap.add_argument("--lr-actor", type=float, default=5e-5)
+    ap.add_argument("--lr-critic", type=float, default=3e-4)
+    ap.add_argument("--std", type=float, default=0.15, help="starting exploration noise (action units)")
+    ap.add_argument("--target-kl", type=float, default=0.01)
+    ap.add_argument("--critic-warmup", type=int, default=40, help="updates where only the critic learns")
+    ap.add_argument("--episode-s", type=float, default=40.0)
+    ap.add_argument("--beta0", type=float, default=0.2, help="starting curriculum difficulty per robot")
+    ap.add_argument("--push-prob", type=float, default=0.004)
+    ap.add_argument("--push-speed", type=float, default=0.6)
+    ap.add_argument("--quiet-frac", type=float, default=0.4)
+    ap.add_argument("--bad-start", type=float, default=0.3)
+    ap.add_argument("--mid-change", type=float, default=0.002, help="per-step chance the hidden body params change")
+    ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    torch.manual_seed(args.seed)
+    torch.set_num_threads(2)
+    bases = args.bases.split(",")
+    out = Path("runs") / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    init = Path(args.resume or args.init)
+    shutil.copy(init / "hist_norm.npz", out / "hist_norm.npz")
+    cfg0 = json.loads((init / "config.json").read_text())
+    limit = float(cfg0["action_limit"])
+    json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": "recover7",
+               "action_limit": limit, "robot": args.bases, "pool": args.pool, "randomize": RANDOMIZE,
+               "history": HISTORY, "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
+               "episode_s": args.episode_s, "args": vars(args)}, open(out / "config.json", "w"), indent=1)
+
+    norm = np.load(out / "hist_norm.npz")
+    h_mean, h_std = torch.tensor(norm["mean"]), torch.tensor(norm["std"])
+    nrm = lambda o: torch.clamp((torch.as_tensor(o, dtype=torch.float32) - h_mean) / h_std, -10, 10)
+
+    E = args.envs
+    venv = SubprocVecEnv([make_env(i, args.seed, "recover7", limit, "asimov", True, HISTORY, STRIDE, True, False, None)
+                          for i in range(E)])
+    venv.env_method("set_body_pool", args.pool, bases, args.cache)
+    venv.env_method("set_beta", {b: args.beta0 for b in bases})
+    venv.env_method("set_episode_seconds", args.episode_s)
+    venv.env_method("set_mid_change", args.mid_change)
+    venv.env_method("set_push_by_height", True)
+    venv.env_method("set_push", args.push_prob, args.push_speed)
+    venv.env_method("set_quiet_frac", args.quiet_frac)
+    venv.env_method("set_bad_start", args.bad_start, 0.4, True)
+    venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
+    pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
+    print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
+
+    actor = OnePolicy()
+    actor.load_state_dict(torch.load(init / "policy.pt", map_location="cpu"))
+    log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
+    critic = Critic(HISTORY * 75)
+    opt_a = torch.optim.Adam(list(actor.parameters()) + [log_std], lr=args.lr_actor)
+    opt_c = torch.optim.Adam(critic.parameters(), lr=args.lr_critic)
+    priv_stat, ret_stat = RunningStat((CPRIV_DIM,)), RunningStat(())
+    beta = {b: args.beta0 for b in bases}
+    if args.resume:
+        st = torch.load(init / "trainer_state.pt", map_location="cpu", weights_only=False)
+        critic.load_state_dict(st["critic"])
+        log_std.data[:] = st["log_std"]
+        beta.update({b: v for b, v in st["beta"].items() if b in beta})
+        priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
+        ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
+        args.critic_warmup = 0
+        venv.env_method("set_beta", beta)
+        print(f"resumed {init}: noise {log_std.exp().mean():.3f}, difficulty {beta}", flush=True)
+    pnorm = lambda p: torch.as_tensor(np.clip((p - priv_stat.mean) / np.sqrt(priv_stat.var + 1e-6), -10, 10),
+                                      dtype=torch.float32)
+
+    gamma, lam, T = 0.99, 0.95, args.rollout
+    obs = venv.reset()
+    cpriv = np.array([ri["cpriv"] for ri in venv.reset_infos])
+    priv_stat.update(cpriv)
+    ret_run = np.zeros(E)
+    outcomes = {b: collections.deque(maxlen=30) for b in bases}
+    recent = collections.deque(maxlen=200)       # (base, seconds survived, survived?)
+    cur_len, steps, upd, t0 = np.zeros(E), 0, 0, time.time()
+    best = -1.0
+
+    while steps < args.steps:
+        B_obs = np.zeros((T, E, obs.shape[1]), np.float32)
+        B_priv = np.zeros((T, E, CPRIV_DIM), np.float32)
+        B_act = np.zeros((T, E, 13), np.float32)
+        B_logp, B_val, B_rew, B_done = (np.zeros((T, E), np.float32) for _ in range(4))
+        raw_rew = []
+        for t in range(T):
+            with torch.no_grad():
+                on = nrm(obs)
+                mu = actor(on)
+                std = log_std.exp()
+                a = mu + std * torch.randn_like(mu)
+                logp = (-0.5 * ((a - mu) / std) ** 2 - log_std - 0.5 * np.log(2 * np.pi)).sum(1)
+                v = critic(on, pnorm(cpriv))
+            B_obs[t], B_priv[t], B_act[t], B_logp[t], B_val[t] = obs, cpriv, a.numpy(), logp.numpy(), v.numpy()
+            obs2, r, dones, infos = venv.step(np.clip(a.numpy(), -limit, limit))
+            raw_rew.append(r.mean())
+            ret_run = ret_run * gamma + r
+            ret_stat.update(ret_run)
+            r = r / np.sqrt(ret_stat.var + 1e-8)
+            cur_len += 1
+            for i, dn in enumerate(dones):
+                if not dn:
+                    continue
+                inf = infos[i]
+                if inf.get("TimeLimit.truncated"):      # time limit, not a fall: bootstrap from the last state
+                    with torch.no_grad():
+                        tv = critic(nrm(inf["terminal_observation"][None]), pnorm(cpriv[i:i + 1]))
+                    r[i] += gamma * float(tv)
+                secs = cur_len[i] * 0.02
+                surv = secs / args.episode_s
+                base = inf.get("base", "?")
+                if base in outcomes:
+                    outcomes[base].append(surv)
+                recent.append((base, secs, not inf.get("fell", False)))
+                cur_len[i], ret_run[i] = 0, 0.0
+                cpriv[i] = venv.reset_infos[i]["cpriv"]
+            B_rew[t], B_done[t] = r, dones
+            obs = obs2
+            for i, inf in enumerate(infos):
+                if not dones[i]:
+                    cpriv[i, :8] = inf["priv"]      # hidden body params may change mid-episode
+            steps += E
+        priv_stat.update(B_priv.reshape(-1, CPRIV_DIM))
+
+        # GAE
+        with torch.no_grad():
+            last_v = critic(nrm(obs), pnorm(cpriv)).numpy()
+        adv = np.zeros((T, E), np.float32)
+        gae = np.zeros(E, np.float32)
+        for t in reversed(range(T)):
+            nv = last_v if t == T - 1 else B_val[t + 1]
+            nonterm = 1.0 - B_done[t]
+            delta = B_rew[t] + gamma * nv * nonterm - B_val[t]
+            gae = delta + gamma * lam * nonterm * gae
+            adv[t] = gae
+        ret = adv + B_val
+
+        O = nrm(B_obs.reshape(T * E, -1))
+        P = pnorm(B_priv.reshape(T * E, -1))
+        A = torch.tensor(B_act.reshape(T * E, -1))
+        LP = torch.tensor(B_logp.reshape(-1))
+        ADV = torch.tensor(adv.reshape(-1))
+        ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
+        RET = torch.tensor(ret.reshape(-1))
+        train_actor = upd >= args.critic_warmup
+        kls, vls = [], []
+        stop = False
+        for _ in range(args.epochs):
+            perm = torch.randperm(T * E)
+            for s in range(0, T * E, args.minibatch):
+                idx = perm[s:s + args.minibatch]
+                vl = ((critic(O[idx], P[idx]) - RET[idx]) ** 2).mean()
+                opt_c.zero_grad(); vl.backward(); nn.utils.clip_grad_norm_(critic.parameters(), 1.0); opt_c.step()
+                vls.append(vl.item())
+                if train_actor and not stop:
+                    mu = actor(O[idx])
+                    lp = (-0.5 * ((A[idx] - mu) / log_std.exp()) ** 2 - log_std - 0.5 * np.log(2 * np.pi)).sum(1)
+                    ratio = (lp - LP[idx]).exp()
+                    pl = -torch.min(ratio * ADV[idx], ratio.clamp(0.8, 1.2) * ADV[idx]).mean()
+                    opt_a.zero_grad(); pl.backward()
+                    nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 1.0); opt_a.step()
+                    with torch.no_grad():
+                        log_std.clamp_(float(np.log(0.05)), float(np.log(0.6)))
+                        kl = ((ratio - 1) - (lp - LP[idx])).mean().item()
+                    kls.append(kl)
+                    if kl > 1.5 * args.target_kl:
+                        stop = True
+        upd += 1
+
+        # performance-based curriculum, per training robot
+        changed = []
+        for b in bases:
+            o = outcomes[b]
+            if len(o) >= 20:
+                m = float(np.mean(o))
+                if m > 0.8 and beta[b] < 1.0:
+                    beta[b] = round(min(1.0, beta[b] + 0.1), 2); o.clear(); changed.append(f"{b}+")
+                elif m < 0.4 and beta[b] > 0.0:
+                    beta[b] = round(max(0.0, beta[b] - 0.1), 2); o.clear(); changed.append(f"{b}-")
+        if changed:
+            venv.env_method("set_beta", beta)
+
+        sps = steps / (time.time() - t0)
+        eps = list(recent)
+        mean_s = np.mean([e[1] for e in eps]) if eps else 0.0
+        surv = np.mean([e[2] for e in eps]) if eps else 0.0
+        print(f"[upd {upd:4d} | {steps:>10,} steps | {sps:,.0f}/s] episode {mean_s:5.1f}s of {args.episode_s:.0f}  "
+              f"full {surv:4.0%}  reward/step {np.mean(raw_rew):5.2f}  std {log_std.exp().mean():.3f}  "
+              f"vloss {np.mean(vls):.3f}  kl {np.mean(kls) if kls else 0:.4f}  "
+              f"{'policy+critic' if train_actor else 'critic warm-up'}"
+              f"{'  curriculum ' + ' '.join(changed) if changed else ''}", flush=True)
+        if upd % 10 == 0:
+            per = collections.defaultdict(list)
+            for b, s, _ in eps:
+                per[b].append(s)
+            print("    per robot (s survived | difficulty): " + "  ".join(
+                f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}" for b in bases), flush=True)
+            torch.save(actor.state_dict(), out / "policy.pt")
+            torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
+                        "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
+                        "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n)}, out / "trainer_state.pt")
+    torch.save(actor.state_dict(), out / "policy.pt")
+    print("done", flush=True)
+
+
+if __name__ == "__main__":
+    main()

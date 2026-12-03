@@ -453,7 +453,9 @@ def base_spec(name):
         return build_g1_spec(fast=(name == "g1fast")), None, None
     if name == "h1":
         return build_h1_spec(), H1_JOINT_MAP, ("left_ankle_link", "right_ankle_link")
-    raise KeyError(name)
+    if name in EXTRA:
+        return build_extra_spec(name), EXTRA[name][1], EXTRA[name][2]
+    raise KeyError(name)   # the hold-out robots (HOLDOUT) are never available here
 
 
 def _scale_spec(spec, s, f, u):
@@ -465,7 +467,8 @@ def _scale_spec(spec, s, f, u):
             continue
         b.pos = [x * s for x in b.pos]
         b.ipos = [x * s for x in b.ipos]
-        k = s ** 3 * f * (1.0 if (any(t in b.name for t in LEG_KEYS) or b.name == "pelvis") else u)
+        low = b.name.lower()
+        k = s ** 3 * f * (1.0 if (any(t in low for t in LEG_KEYS) or low == "pelvis") else u)
         b.mass = b.mass * k
         b.inertia = [x * k * s * s for x in b.inertia]
         if not np.any(np.isnan(b.fullinertia)):
@@ -516,3 +519,116 @@ def sample_variants(base, n, seed=0, ranges=VARIANT_RANGES, per_joint=False):
         out.append(make_variant(base, p["scale"], p["mass"], p["upper"], p["kp"], p["torque"], ref,
                                 rng if per_joint else None))
     return out
+
+
+# ---- extreme body randomization (round 3; idea from URMAv2 / LocoFormer, our own code) ----------------
+# One difficulty d in [0, 1] per body: d = 0 is the robot as built, d = 1 the widest ranges below.
+# A performance-based curriculum (ppo_direct.py) raises the largest d the bodies are drawn from.
+# Ranges are generic (not fitted to H1-2 / H2 / R1).
+EXTREME = dict(
+    scale=0.30,        # size x (1 +- 0.30 d)
+    mass=0.40,         # extra mass x (1 +- 0.40 d)
+    upper=(0.6, 2.5),  # upper-body mass factor: 1 -> [0.6, 2.5] at d = 1 (light or very heavy top)
+    kp=0.45,           # all motors' stiffness x (1 +- 0.45 d)
+    torque=0.45,       # all motors' torque limit x (1 +- 0.45 d)
+    joint_kp=0.4,      # per-motor stiffness x (1 +- 0.4 d)
+    joint_torque=(0.75, 0.3),  # per-motor torque x [1 - 0.75 d, 1 + 0.3 d] (some motors much weaker)
+    soft_other=0.6,    # joints the policy doesn't drive (waist roll/pitch, arms): stiffness x [1 - 0.6 d, 1 + 0.3 d]
+    segment=0.25,      # thigh and shin length x (1 +- 0.25 d), same on both legs
+    foot=0.30,         # sole length / width x (1 +- 0.30 d)
+    axis_deg=8.0,      # each leg joint axis tilted by up to 8 d degrees in a random direction
+)
+
+
+def _body_of_joint(spec, jname):
+    for b in spec.bodies:
+        if any(j.name == jname for j in b.joints):
+            return b
+    return None
+
+
+def _strip_visual(spec):
+    """Training-only copy: freeze every body's mass and inertia as compiled, then drop display-only mesh geoms
+    (no collisions) and the meshes nobody uses any more. Physics is unchanged; files get ~100x smaller."""
+    m = spec.compile()
+    for b in spec.bodies:
+        if b.name == "world":
+            continue
+        i = m.body(b.name).id
+        b.explicitinertial = True
+        b.mass, b.ipos, b.iquat = float(m.body_mass[i]), m.body_ipos[i].tolist(), m.body_iquat[i].tolist()
+        b.inertia = m.body_inertia[i].tolist()
+        b.fullinertia = [np.nan] * 6
+    for g in list(spec.geoms):
+        if g.type == mujoco.mjtGeom.mjGEOM_MESH and g.contype == 0 and g.conaffinity == 0:
+            spec.delete(g)
+    used = {g.meshname for g in spec.geoms if g.type == mujoco.mjtGeom.mjGEOM_MESH}
+    for me in list(spec.meshes):
+        if me.name not in used:
+            spec.delete(me)
+
+
+def make_extreme_variant(base, d, rng, ref_model=None, strip_visual=False):
+    """A randomly varied copy of a training robot at difficulty d (returns a Robot with .variant)."""
+    E = EXTREME
+    pm = lambda w: 1.0 + rng.uniform(-w, w) * d
+    spec, jmap, feet = base_spec(base)
+    jm = [(jmap or {}).get(j, j) for j in POLICY_JOINTS]
+    policy_joints = {j for j in jm if j}
+    s, f = pm(E["scale"]), pm(E["mass"])
+    lo, hi = E["upper"]
+    u = 1.0 + d * (rng.uniform(lo, hi) - 1.0)
+    m0 = sum(b.mass for b in spec.bodies)
+    _scale_spec(spec, s, f, u)
+    # thigh / shin lengths: the knee body sits at the end of the thigh, the ankle body at the end of the shin
+    for canon, w in (("knee", pm(E["segment"])), ("ankle_pitch", pm(E["segment"]))):
+        for side in ("left", "right"):
+            raw = jm[POLICY_JOINTS.index(f"{side}_{canon}_joint")]
+            b = _body_of_joint(spec, raw) if raw else None
+            if b is not None:
+                b.pos = [x * w for x in b.pos]
+    # foot size: spread the 4 sole spheres around their centre (one factor: they stay in the sole plane
+    # whatever way the foot's own frame points)
+    ff = pm(E["foot"])
+    by_name = {g.name: g for g in spec.geoms}
+    for side in ("left", "right"):
+        gs = [by_name[f"{side}_foot{i}_collision"] for i in range(1, 5)]
+        c = np.mean([np.array(g.pos) for g in gs], axis=0)
+        for g in gs:
+            g.pos = (c + (np.array(g.pos) - c) * ff).tolist()
+    # joint axis tilt (leg joints only; small enough that the canonical sign stays the same)
+    for jname in policy_joints:
+        if "waist" in jname.lower() or "torso" in jname.lower():
+            continue
+        j = spec.joint(jname)
+        a = np.array(j.axis, float)
+        a /= np.linalg.norm(a)
+        perp = np.cross(a, rng.normal(size=3))
+        perp /= np.linalg.norm(perp) + 1e-9
+        ang = np.radians(E["axis_deg"] * d * rng.uniform(0, 1))
+        j.axis = (np.cos(ang) * a + np.sin(ang) * perp).tolist()
+    # motors: size-matched (as make_variant), then global and per-motor factors
+    mr = sum(b.mass for b in spec.bodies) / m0
+    kp_all, tq_all = pm(E["kp"]), pm(E["torque"])
+    lo_t, hi_t = E["joint_torque"]
+    for a in spec.actuators:
+        if a.target in policy_joints:
+            jk = pm(E["joint_kp"])
+            jt = 1.0 + d * rng.uniform(-lo_t, hi_t)
+        else:
+            jk = 1.0 + d * rng.uniform(-E["soft_other"], 0.3)
+            jt = 1.0
+        k_kp = kp_all * mr * s * jk
+        a.gainprm[0] = a.gainprm[0] * k_kp
+        a.biasprm[1] = a.biasprm[1] * k_kp
+        a.biasprm[2] = a.biasprm[2] * np.sqrt(k_kp * mr) * s
+        if a.forcerange[1] > a.forcerange[0]:
+            a.forcerange = [x * tq_all * mr * s * jt for x in a.forcerange]
+    if strip_visual:
+        _strip_visual(spec)
+    if ref_model is None:
+        asimov_spec, _ = scene.build_model()
+        ref_model = _finish("asimov", asimov_spec, None)[0].model
+    r, _ = _finish(f"{base}~", spec, ref_model if base != "asimov" else None, jmap, feet)
+    r.variant = dict(base=base, d=d, scale=s, mass=f, upper=u, kp=kp_all, torque=tq_all, foot=ff)
+    return r

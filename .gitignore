@@ -13,3 +13,6 @@ scene_stand.xml
 
 # macOS
 .DS_Store
+
+# Compiled body pools (rebuild with build_pool.py)
+bodies/
