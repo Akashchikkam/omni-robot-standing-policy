@@ -68,13 +68,14 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **306M environment steps** across 54 runs, ≈ **28.3 hours** of training time (incl. round 2, not adopted).
+Total training: **309M environment steps** across 55 runs, ≈ **28.7 hours** of training time (incl. round 2, not adopted).
 
 ---
 
 ## ▶ Resume here (2026-12-04)
 
-**State:** 54 runs, ~306M steps, ~28.3 h. Round 3 (§5.29) committed locally as 102f613 (not pushed; push only when
+**State:** 55 runs, ~309M steps, ~28.7 h. Latest: §5.30 — `ppo_omni_v2` (6 train / 6 unseen robots) did not
+improve any unseen robot. Previous: Round 3 (§5.29) committed locally as 102f613 (not pushed; push only when
 the user asks). Best single policy now **`ppo_omni_v1`** (direct PPO on 9 robots). Still open: H2 falls in ~2.5 s,
 H1-2 never survives shoves, R1 ~half; T1 / Apollo / OP3 (training robots) fall in < 2 s even at difficulty 0.
 Next: find why T1/Apollo/OP3 can't stand at all, then longer `ppo_direct.py --resume runs/ppo_omni_v1` rounds.
@@ -179,6 +180,7 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 51 | `teacher_v11` | teacher_v10_backup | same, 16 variants + **per-motor factors** (torque ×0.25–1.3, kp ×0.6–1.4) | recover (PPO) | 1.0→1.6 | yes | 8.0M | ~31 min |
 | 52 | `stand_teacher_v9` | stand_teacher_v8_backup | same, 16 variants + per-motor factors | recover7 | 0.3→0.6 | yes | 8.0M | ~34 min |
 | 53 | `one_student_v3` | one_student_v2_backup; teachers v11 + stand v9 | same, 16 variants + per-motor factors | imitation | 0.6→1.6 | yes | 6.0M | ~58 min |
+| 55 | `ppo_omni_v2` | one_student_v3_backup (actor); new critic | **6 training robots** (Asimov, G1, H1, N1, Berkeley, Apollo) × 25 bodies; T1 / Adam Lite / OP3 now UNSEEN | recover7 (PPO directly) | 0.6 (×√height) | yes | 3.0M | ~23 min |
 | 54 | `ppo_omni_v1` | one_student_v3_backup (actor); new privileged critic | **9 robots** (+ T1, N1, Adam Lite, Apollo, Berkeley, OP3) × 25 extreme bodies (`bodies/pool_v1`), per-robot curriculum, 40 s episodes, mid-episode body changes | recover7 (**PPO directly**, no teachers) | 0.6 (×√height) | yes | 2.0M | ~16 min |
 | 24 | `selfsense_v1` | teacher_v3_backup (frozen) + new student: **1 s memory (25×2)**, **+ body-fact head** | 2× each | DAgger imitation of z + aux facts | 1.0→1.6, 0.01 | yes | 6.0M | ~42 min |
 
@@ -1039,6 +1041,31 @@ shoves = 0.6 m/s, 1 %/step):
 **Verdict:** direct PPO improved the training robots (Asimov/G1/H1 shoves, Berkeley, N1) without breaking anything
 clear, but not the goal: H2 still falls in 2.5 s, H1-2 never survives shoves. T1, Apollo and OP3 fall in < 2 s
 always, so PPO gets no signal from them — they need a diagnosis before more steps.
+
+### 5.30 Robot split + clean round (`ppo_omni_v2`) — no gain on unseen robots
+
+**Split (2026-12-04, user):** Menagerie robots divided — train: N1, Berkeley, Apollo; unseen: T1, Adam Lite, OP3
+(`robots.UNSEEN`, refused by builder / pool / trainer). ppo_omni_v1 had trained on T1/Adam/OP3, so the clean
+round restarts from one_student_v3.
+**Diagnosis before it:** wiring identical to Asimov on all 9 robots (`logs/check_conventions.log`); policy-off all
+robots tip over rigidly in 1.5–2.3 s (`logs/diagnose_stand.log`); solo PPO 300k on T1 2.7→3.7 s, Apollo and OP3 no
+change (`logs/solo_*.log`). Ankle stiffness vs gravity (`logs/stiffness_check.log`) does NOT explain who fails
+(H1 ratio 0.16 stands, OP3 0.88 falls).
+
+**Exam** (`evals/exam_round3_v2.txt`, stayed up / runs, 20 s, v3 → ppo_omni_v2):
+
+| unseen | still | shoves | trained | still | shoves |
+|---|---|---|---|---|---|
+| R1 | 3 → 4 /10 | 10 → 3 /20 | Asimov | 10 → 9 | 18 → 18 |
+| H1-2 | 6 → 6 | 0 → 0 | G1 | 10 → 10 | 17 → 17 |
+| H2 | 0 → 0 | 0 → 0 | H1 | 10 → 9 | 19 → 19 |
+| T1 | 0 → 0 | 0 → 0 | N1 | 4 → **1** | 2 → 0 |
+| Adam Lite | 7 → **4** | 4 → 1 | Berkeley | 5 → **9** | 5 → 8 |
+| OP3 | 0 → 0 | 0 → 0 | Apollo | 0 → 0 | 0 → 0 |
+
+**Verdict:** 3M steps of direct PPO did not help any unseen robot (Adam Lite and R1-shoves got worse) and even hurt
+N1, a training robot. Training survival oscillated 15–24 s without trend. Robots that fall fast give few samples
+(samples ∝ survival time), so Asimov/G1/H1 dominate the updates; N1 and Apollo stayed at difficulty 0.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
