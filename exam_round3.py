@@ -10,8 +10,8 @@ from multiprocessing import Pool
 
 import numpy as np
 
-UNSEEN = ["r1", "h1_2", "h2"]
-TRAINED = ["asimov", "g1", "h1", "t1", "n1", "adam_lite", "apollo", "berkeley", "op3"]
+UNSEEN = ["r1", "h1_2", "h2", "t1", "adam_lite", "op3"]       # robots.UNSEEN
+TRAINED = ["asimov", "g1", "h1", "n1", "berkeley", "apollo"]
 
 
 def run(job):

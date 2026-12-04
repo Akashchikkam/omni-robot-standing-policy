@@ -29,7 +29,7 @@ from one_student import OnePolicy
 from rma_student import HISTORY, STRIDE
 from train import RANDOMIZE, make_env
 
-TRAIN_BASES = ["asimov", "g1fast", "h1", "t1", "n1", "adam_lite", "apollo", "berkeley", "op3"]
+TRAIN_BASES = ["asimov", "g1fast", "h1", "n1", "berkeley", "apollo"]   # unseen: robots.UNSEEN (R1, H1-2, H2, T1, Adam Lite, OP3)
 CPRIV_DIM = 16
 
 
@@ -87,6 +87,8 @@ def main():
     torch.manual_seed(args.seed)
     torch.set_num_threads(2)
     bases = args.bases.split(",")
+    from robots import UNSEEN
+    assert not set(bases) & set(UNSEEN), f"unseen test robots in --bases: {set(bases) & set(UNSEEN)}"
     out = Path("runs") / args.name
     out.mkdir(parents=True, exist_ok=True)
     init = Path(args.resume or args.init)

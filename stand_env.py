@@ -385,12 +385,12 @@ class AsimovStandEnv(gym.Env):
         """Train on pre-built bodies (bodies/<pool>/*.mjb); a new body each episode. Hold-out robots are never in a pool."""
         import json
         from pathlib import Path
-        from robots import HOLDOUT
-        assert not set(bases) & set(HOLDOUT), "hold-out robots must never be used in training"
+        from robots import UNSEEN
+        assert not set(bases) & set(UNSEEN), "unseen test robots must never be used in training"
         self.body_pool = {}
         for f in sorted(Path(pool_dir).glob("*.json")):
             meta = json.loads(f.read_text())
-            if meta["base"] in bases:
+            if meta["base"] in bases and meta["base"] not in UNSEEN:
                 meta["file"] = str(f.with_suffix(".mjb"))
                 self.body_pool[f.stem] = meta
         self.pool_bases = sorted({m["base"] for m in self.body_pool.values()})

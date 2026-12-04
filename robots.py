@@ -306,6 +306,10 @@ EXTRA = {   # name: (scene file, joint map, foot bodies (left, right))
                                        "{s}_ank_roll"], None),
             ("l_ank_roll_link", "r_ank_roll_link")),
 }
+# Split of the Menagerie robots (2026-12-04): these three are UNSEEN test robots, like H1-2 / H2 / R1 -- never trained on.
+UNSEEN_EXTRA = ("t1", "adam_lite", "op3")
+UNSEEN = tuple(HOLDOUT) + UNSEEN_EXTRA
+TRAIN_EXTRA = tuple(n for n in EXTRA if n not in UNSEEN_EXTRA)      # n1, apollo, berkeley
 G1_MASS = 35.0     # PD gains of the extras = G1's gains x (robot mass / G1 mass)
 
 
@@ -453,9 +457,11 @@ def base_spec(name):
         return build_g1_spec(fast=(name == "g1fast")), None, None
     if name == "h1":
         return build_h1_spec(), H1_JOINT_MAP, ("left_ankle_link", "right_ankle_link")
+    if name in UNSEEN:
+        raise KeyError(f"{name} is an unseen test robot: never used to build training bodies")
     if name in EXTRA:
         return build_extra_spec(name), EXTRA[name][1], EXTRA[name][2]
-    raise KeyError(name)   # the hold-out robots (HOLDOUT) are never available here
+    raise KeyError(name)
 
 
 def _scale_spec(spec, s, f, u):

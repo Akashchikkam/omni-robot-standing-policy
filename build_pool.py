@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--pool", default="pool_v1")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
-    assert args.base not in robots.HOLDOUT, "hold-out robots are never used in training"
+    assert args.base not in robots.UNSEEN, "unseen test robots are never used in training"
     out = HERE / "bodies" / args.pool
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(zlib.crc32(args.base.encode()) + 1000 * args.seed)
