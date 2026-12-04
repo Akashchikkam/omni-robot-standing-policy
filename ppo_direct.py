@@ -150,6 +150,7 @@ def main():
     ret_run = np.zeros(E)
     outcomes = {b: collections.deque(maxlen=30) for b in bases}
     recent = collections.deque(maxlen=400)       # (base, seconds survived, survived?)
+    behaviour = collections.defaultdict(list)     # base -> episode behaviour summaries since the last print
     cur_len, steps, upd, t0 = np.zeros(E), 0, 0, time.time()
     best = -1.0
 
@@ -188,6 +189,8 @@ def main():
                 if base in outcomes:
                     outcomes[base].append(surv)
                 recent.append((base, secs, not inf.get("fell", False)))
+                if "behaviour" in inf:
+                    behaviour[base].append(inf["behaviour"])
                 cur_len[i], ret_run[i] = 0, 0.0
                 cpriv[i] = venv.reset_infos[i]["cpriv"]
             B_rew[t], B_done[t] = r, dones
@@ -285,11 +288,24 @@ def main():
             print("    per robot (s survived | difficulty" + (" | data share" if args.need_sampling else "") + "): " + "  ".join(
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
                 + (f"|{share[b]:.0%}" if args.need_sampling else "") for b in bases), flush=True)
+            for b in bases:
+                bl = behaviour.pop(b, [])
+                if not bl:
+                    continue
+                falls = collections.Counter(x["fell"] for x in bl if x["fell"])
+                nf = sum(falls.values())
+                fall_txt = ", ".join(f"{k} {v}" for k, v in falls.most_common()) or "-"
+                print(f"      {b:9s} {len(bl):3d} episodes, {len(bl) - nf:3d} stood the full {args.episode_s:.0f} s | "
+                      f"falls: {fall_txt} | feet width {np.mean([x['width_cm'] for x in bl]):+5.1f} cm, "
+                      f"slide {np.mean([x['slide_cm'] for x in bl]):5.1f} cm, drift {np.mean([x['drift_cm'] for x in bl]):5.1f} cm, "
+                      f"turn {np.mean([x['turn_deg'] for x in bl]):4.0f} deg, max tilt {np.mean([x['max_tilt'] for x in bl]):4.0f} deg",
+                      flush=True)
             torch.save(actor.state_dict(), out / "policy.pt")
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n)}, out / "trainer_state.pt")
     torch.save(actor.state_dict(), out / "policy.pt")
+    (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)
 
 

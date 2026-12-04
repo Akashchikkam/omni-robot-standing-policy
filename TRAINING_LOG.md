@@ -68,13 +68,14 @@ Everything here is **simulation only** (MuJoCo 3.4.0). Nothing has been run on h
   1.4 m/s, 86–98% at 1.6 m/s); Asimov gained nothing from harder-push training; hip yaw (Asimov, G1) and H1 knees still
   hit the ±0.5 rad cap; sim-only setup. (The varied-G1 light-push watch item is resolved: falls 17 → 7 of 50.) The body trade-off ("see-saw") was largely solved by RMA + the wider leg range.
 
-Total training: **312M environment steps** across 56 runs, ≈ **29 hours** of training time (incl. round 2, not adopted).
+Total training: **318M environment steps** across 57 runs, ≈ **29.8 hours** of training time (incl. round 2, not adopted).
 
 ---
 
 ## ▶ Resume here (2026-12-04)
 
-**State:** 56 runs, ~312M steps, ~29 h. Best: **`ppo_omni_v3`** (§5.31, need-based sampling): H1-2 9/10 and R1
+**State:** 57 runs, ~318M steps, ~29.8 h. §5.32: v4 (standing focus) worse; unseen robots fall sideways (right) —
+check ankle-roll wiring next. Best: **`ppo_omni_v3`** (§5.31, need-based sampling): H1-2 9/10 and R1
 6/10 stand 20 s. Before that: §5.30 — `ppo_omni_v2` (6 train / 6 unseen robots) did not
 improve any unseen robot. Previous: Round 3 (§5.29) committed locally as 102f613 (not pushed; push only when
 the user asks). Best single policy now **`ppo_omni_v1`** (direct PPO on 9 robots). Still open: H2 falls in ~2.5 s,
@@ -181,6 +182,7 @@ stand_v1 ─► stand_v2 ─► stand_v3 ══► [stand_v3_asimov_backup]
 | 51 | `teacher_v11` | teacher_v10_backup | same, 16 variants + **per-motor factors** (torque ×0.25–1.3, kp ×0.6–1.4) | recover (PPO) | 1.0→1.6 | yes | 8.0M | ~31 min |
 | 52 | `stand_teacher_v9` | stand_teacher_v8_backup | same, 16 variants + per-motor factors | recover7 | 0.3→0.6 | yes | 8.0M | ~34 min |
 | 53 | `one_student_v3` | one_student_v2_backup; teachers v11 + stand v9 | same, 16 variants + per-motor factors | imitation | 0.6→1.6 | yes | 6.0M | ~58 min |
+| 57 | `ppo_omni_v4` | ppo_omni_v3_backup (resume) | same 6 robots, need-based sampling, floor 10 %; **standing focus**: 70 % no-shove episodes, shove chance 0.3 %/step | recover7 (PPO) | 0.6 (×√height) | yes | 6.0M | ~50 min |
 | 56 | `ppo_omni_v3` | ppo_omni_v2_backup (resume: actor, critic, noise, difficulty) | same 6 robots; **need-based sampling** (step share ∝ 1 − survival/40 s, floor 5 %) | recover7 (PPO directly) | 0.6 (×√height) | yes | 3.0M | ~22 min |
 | 55 | `ppo_omni_v2` | one_student_v3_backup (actor); new critic | **6 training robots** (Asimov, G1, H1, N1, Berkeley, Apollo) × 25 bodies; T1 / Adam Lite / OP3 now UNSEEN | recover7 (PPO directly) | 0.6 (×√height) | yes | 3.0M | ~23 min |
 | 54 | `ppo_omni_v1` | one_student_v3_backup (actor); new privileged critic | **9 robots** (+ T1, N1, Adam Lite, Apollo, Berkeley, OP3) × 25 extreme bodies (`bodies/pool_v1`), per-robot curriculum, 40 s episodes, mid-episode body changes | recover7 (**PPO directly**, no teachers) | 0.6 (×√height) | yes | 2.0M | ~16 min |
@@ -1090,6 +1092,27 @@ steps). Typical shares: Apollo 30–50 %, N1/Berkeley/G1 15–25 %, Asimov/H1 2�
 **Verdict:** the biggest step towards the goal so far — H1-2 nearly meets it (9/10 stand 20 s), R1 improved,
 N1 and Apollo learned. Survival was still rising at the end (Apollo 1.7 → 4.0 s). Cost: shoves on the robots that
 were already good dropped (H1 19 → 13) — the 5 % floor is too low. H2, T1, OP3 still fall; Adam Lite got worse.
+
+### 5.32 Standing focus + behaviour watching (`ppo_omni_v4`) — worse; v3 stays best
+
+**New tools:** per-episode behaviour in the env (`behaviour` in info: seconds, fall direction forward/back/left/right/
+sink, stance-width change, feet sliding, drift, turn, max tilt), printed per robot every 10 updates; `watch_training.py`
+tests every saved checkpoint standing still on all 12 robots (observation only; `logs/watch_ppo_omni_v4.log`,
+145 checks).
+
+**Exam** (`evals/exam_round3_v4.txt`, v3 → v4): unseen still — R1 6 → 4, H1-2 9 → 7, H2 1 → 0, Adam Lite 2 → 0,
+T1/OP3 0; unseen shoves all ~0. Trained: H1 still 8 → 10, Apollo 4 → 5, Berkeley 6 → 8, but shoves dropped
+(G1 15 → 5, Berkeley 9 → 0). **Less shove practice made standing on unseen robots worse, not better.**
+
+**What the robots do** (behaviour lines + watcher):
+* **Unseen robots fall sideways, mostly to the RIGHT** — H2 right 121 / forward 57 / sink 65, T1 right 142 / left 31,
+  OP3 right 145 / left 78, R1 right 53 / forward 52. Five different bodies with the same side bias → suspect a
+  systematic lateral problem. `check_conventions.py` could not test the ankle joints (foot origin barely moves), so
+  **ankle-roll signs are unverified** on every robot.
+* Unseen robots did not improve during training: H2 ~2 s, T1 ~2 s, OP3 ~1 s throughout; Adam Lite 6 → 2 s.
+* "Standing" on trained robots is not still: G1's feet slide 8–15 m per 40 s episode (constant shuffling), feet end
+  +10–30 cm wider on Asimov/G1/H1, H1 drifts 1–2 m.
+* Apollo never lasted 40 s in training (falls back), Berkeley falls left, N1 falls right.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 

@@ -261,6 +261,8 @@ class AsimovStandEnv(gym.Env):
         self.last_push_step = -10_000
         self._stance0 = stance_ref if self.bad_start else self._stance()
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
+        # behaviour tracking (observation only; no effect on reward or physics)
+        self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy())
         return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv()}
 
     def step(self, action):
@@ -314,7 +316,9 @@ class AsimovStandEnv(gym.Env):
         if fell:
             reward -= 50.0
         truncated = self.steps >= self.max_steps
-        return self._obs(), float(reward), bool(fell), bool(truncated), {"fell": fell, "priv": self._priv,
+        self._track_behaviour(g)
+        info_bh = {"behaviour": self._behaviour_summary(fell)} if (fell or truncated) else {}
+        return self._obs(), float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
                                                                        "body": self.body_name, "base": self.body_var.get("base", self.robot),
                                                                        "d": self.body_d}
@@ -379,6 +383,45 @@ class AsimovStandEnv(gym.Env):
         self._bind(b["model"], data=b["data"], joint_map=b["jmap"], foot_bodies=b["feet"])
         self._nominal = b["nominal"]
         self.var_kp, self.var_tq = b["var"]["kp"], b["var"]["torque"]
+
+    # ---- behaviour observation (what the robot does, for logs only) -------------------------------
+    def _yaw(self):
+        R = self.data.xmat[1].reshape(3, 3)
+        return float(np.arctan2(R[1, 0], R[0, 0]))
+
+    def _track_behaviour(self, g):
+        d, bh = self.data, self._bh
+        fp = np.array([d.xpos[b][:2] for b in self.foot_bodies])
+        contact = self._foot_contacts()
+        bh["slide"] += float(np.sum(contact * np.linalg.norm(fp - bh["fp"], axis=1)))   # feet moving while on the floor
+        bh["fp"] = fp
+        bh["max_tilt"] = max(bh["max_tilt"], float(np.degrees(np.arccos(np.clip(-g[2], -1, 1)))))
+
+    def _behaviour_summary(self, fell):
+        """How the episode went: seconds, how it fell (forward/back/left/right/sink), stance width change,
+        feet sliding, turning, largest tilt."""
+        d, bh = self.data, self._bh
+        R = d.xmat[1].reshape(3, 3)
+        up, fwd = R[:, 2], R[:, 0].copy()
+        fwd[2] = 0
+        fwd /= np.linalg.norm(fwd) + 1e-9
+        left = np.array([-fwd[1], fwd[0], 0.0])
+        lean_f, lean_l = float(up @ fwd), float(up @ left)
+        how = None
+        if fell:
+            tilt = np.degrees(np.arccos(np.clip(up[2], -1, 1)))
+            if tilt < 30:
+                how = "sink"
+            elif abs(lean_f) >= abs(lean_l):
+                how = "forward" if lean_f > 0 else "back"
+            else:
+                how = "left" if lean_l > 0 else "right"
+        st = self._stance()
+        turn = np.degrees(np.angle(np.exp(1j * (self._yaw() - bh["yaw0"]))))
+        return dict(secs=self.steps * self.model.opt.timestep * FRAME_SKIP, fell=how,
+                    width_cm=float((st[0] - self._stance0[0]) * 100), slide_cm=float(bh["slide"] * 100),
+                    turn_deg=float(abs(turn)), max_tilt=bh["max_tilt"],
+                    drift_cm=float(np.linalg.norm(d.qpos[0:2] - self.home_xy) * 100))
 
     # ---- round 3: body pool + curriculum (build_pool.py, ppo_direct.py) ----------------------------
     def set_body_pool(self, pool_dir, bases, cache=8):
