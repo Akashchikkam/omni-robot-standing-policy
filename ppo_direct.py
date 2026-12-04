@@ -80,6 +80,9 @@ def main():
     ap.add_argument("--quiet-frac", type=float, default=0.4)
     ap.add_argument("--bad-start", type=float, default=0.3)
     ap.add_argument("--mid-change", type=float, default=0.002, help="per-step chance the hidden body params change")
+    ap.add_argument("--need-sampling", action="store_true",
+                    help="robots that struggle get more training data, robots that already stand get less (min share --min-share)")
+    ap.add_argument("--min-share", type=float, default=0.05, help="smallest share of steps any robot keeps")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
@@ -146,7 +149,7 @@ def main():
     priv_stat.update(cpriv)
     ret_run = np.zeros(E)
     outcomes = {b: collections.deque(maxlen=30) for b in bases}
-    recent = collections.deque(maxlen=200)       # (base, seconds survived, survived?)
+    recent = collections.deque(maxlen=400)       # (base, seconds survived, survived?)
     cur_len, steps, upd, t0 = np.zeros(E), 0, 0, time.time()
     best = -1.0
 
@@ -253,6 +256,19 @@ def main():
         if changed:
             venv.env_method("set_beta", beta)
 
+        # need-based sampling: share of STEPS per robot ~ how far it is from surviving the whole episode
+        # (floor --min-share so stood robots aren't forgotten); episodes are picked ~ share / mean episode length,
+        # because a robot that falls in 2 s needs many more episodes to get the same number of steps
+        if args.need_sampling:
+            lens = collections.defaultdict(list)
+            for b2, s2, _ in recent:
+                lens[b2].append(s2)
+            need = {b: max(args.min_share, 1.0 - np.mean(lens[b]) / args.episode_s) if lens[b] else 1.0 for b in bases}
+            tot = sum(need.values())
+            share = {b: need[b] / tot for b in bases}
+            ep_w = {b: share[b] / max(np.mean(lens[b]) if lens[b] else args.episode_s, 0.5) for b in bases}
+            venv.env_method("set_base_weights", ep_w)
+
         sps = steps / (time.time() - t0)
         eps = list(recent)
         mean_s = np.mean([e[1] for e in eps]) if eps else 0.0
@@ -266,8 +282,9 @@ def main():
             per = collections.defaultdict(list)
             for b, s, _ in eps:
                 per[b].append(s)
-            print("    per robot (s survived | difficulty): " + "  ".join(
-                f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}" for b in bases), flush=True)
+            print("    per robot (s survived | difficulty" + (" | data share" if args.need_sampling else "") + "): " + "  ".join(
+                f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
+                + (f"|{share[b]:.0%}" if args.need_sampling else "") for b in bases), flush=True)
             torch.save(actor.state_dict(), out / "policy.pt")
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),

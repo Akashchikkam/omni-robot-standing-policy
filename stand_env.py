@@ -397,6 +397,10 @@ class AsimovStandEnv(gym.Env):
         self._cache, self._cache_max = {}, int(cache)
         self.beta = {b: self.beta.get(b, 0.2) for b in self.pool_bases}
 
+    def set_base_weights(self, w):
+        """Chance of each training robot being picked at reset (need-based sampling, ppo_direct.py)."""
+        self.base_weights = dict(w)
+
     def set_beta(self, beta):
         self.beta.update(beta)
 
@@ -411,7 +415,12 @@ class AsimovStandEnv(gym.Env):
         self.push_by_height = bool(on)
 
     def _pick_pool_body(self, rng):
-        base = self.pool_bases[rng.integers(len(self.pool_bases))]
+        w = getattr(self, "base_weights", None)
+        if w:
+            p = np.array([w.get(b, 0.0) for b in self.pool_bases], float)
+            base = self.pool_bases[rng.choice(len(p), p=p / p.sum())]
+        else:
+            base = self.pool_bases[rng.integers(len(self.pool_bases))]
         names = [n for n, mt in self.body_pool.items()
                  if mt["base"] == base and mt["variant"]["d"] <= self.beta.get(base, 0.2) + 1e-9]
         name = names[rng.integers(len(names))]
