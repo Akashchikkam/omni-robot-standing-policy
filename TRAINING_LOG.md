@@ -1114,6 +1114,26 @@ T1/OP3 0; unseen shoves all ~0. Trained: H1 still 8 → 10, Apollo 4 → 5, Berk
   +10–30 cm wider on Asimov/G1/H1, H1 drifts 1–2 m.
 * Apollo never lasted 40 s in training (falls back), Berkeley falls left, N1 falls right.
 
+### 5.33 Formula bodies + feet fix (`ppo_formula_v3`) — worse than v2; v2 stays best of the formula rounds
+
+Setup: resumed `runs/ppo_formula_v2_backup` on `bodies/pool_f1` (formula bodies, training robots only), 4M steps,
+`--need-sampling --max-share 0.2`, new feet fix `--slide-pen 2.0 --spread-pen 3.0` (log `logs/ppo_formula_v3.log`,
+backup `runs/ppo_formula_v3_backup`). Unseen robots not tested (current rounds: training robots + variants first).
+
+| robot | v2 end: s survived / difficulty | v3 end | feet slide per episode, v2 → v3 (last 60 episodes) | width change v2 → v3 |
+|---|---|---|---|---|
+| Asimov | 32.2 / 1.0 | 21.7 / 1.0 | 184 → 152 cm | +16 → +4 cm |
+| G1 | 29.8 / 0.4 | **7.0 / 0.0** | 1084 → 467 cm | +25 → +23 cm |
+| H1 | 31.3 / 0.8 | 21.5 / 0.6 | 156 → 142 cm | +16 → +6 cm |
+| N1 | 26.7 / 0.7 | 22.5 / 0.9 | 226 → 169 cm | +9 → +8 cm |
+| Berkeley | 18.9 / 1.0 | 30.0 / 0.9 | 317 → 222 cm | -1 → -5 cm |
+| Apollo | 3.1 / 0.0 | 2.8 / 0.0 | 49 → 48 cm | +11 → +12 cm |
+
+Full-40 s episodes fell from ~30 % (start) to ~9 % (end). **The penalties cut sliding and spreading somewhat but cost
+standing**: G1 now falls forward almost every episode (forward 19 of 22 at the end) and its difficulty dropped to 0.
+Slide stays metres per episode while drift is only ~0.5 m → the "slide" is mostly feet jittering in place, not
+walking away; a slide penalty alone does not stop it. Apollo unchanged (~3 s, never stands): needs the harness.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
