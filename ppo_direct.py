@@ -325,14 +325,25 @@ def main():
                 bl = behaviour.pop(b, [])
                 if not bl:
                     continue
-                falls = collections.Counter(x["fell"] for x in bl if x["fell"])
-                nf = sum(falls.values())
-                fall_txt = ", ".join(f"{k} {v}" for k, v in falls.most_common()) or "-"
-                print(f"      {b:9s} {len(bl):3d} episodes, {len(bl) - nf:3d} stood the full {args.episode_s:.0f} s | "
-                      f"falls: {fall_txt} | feet width {np.mean([x['width_cm'] for x in bl]):+5.1f} cm, "
-                      f"slide {np.mean([x['slide_cm'] for x in bl]):5.1f} cm, drift {np.mean([x['drift_cm'] for x in bl]):5.1f} cm, "
-                      f"turn {np.mean([x['turn_deg'] for x in bl]):4.0f} deg, max tilt {np.mean([x['max_tilt'] for x in bl]):4.0f} deg",
+                good = [x for x in bl if not x["fell"]]
+                bad = [x for x in bl if x["fell"]]
+                print(f"      {b:9s} {len(bl):3d} episodes: GOOD (stood {args.episode_s:.0f} s) {len(good)}, BAD (fell) {len(bad)}",
                       flush=True)
+                avg = lambda xs, k, dflt=np.nan: np.mean([x.get(k, dflt) for x in xs])
+                for tag, xs in (("GOOD", good), ("BAD ", bad)):
+                    if not xs:
+                        continue
+                    extra = ""
+                    if tag.strip() == "BAD":
+                        cnt = lambda f: ", ".join(f"{k} {v}" for k, v in collections.Counter(f(x) for x in xs).most_common())
+                        extra = (f" | falls: {cnt(lambda x: x['fell'])} | when: "
+                                 f"{cnt(lambda x: 'early' if x['secs'] < 3 else 'mid' if x['secs'] < 15 else 'late')} | "
+                                 f"after push {sum(x.get('after_push', False) for x in xs)} | first foot up: "
+                                 f"{cnt(lambda x: x.get('first_lift') or 'none')}")
+                    print(f"        {tag} feet width {avg(xs, 'width_cm'):+5.1f} cm, slide {avg(xs, 'slide_cm'):5.0f} cm, "
+                          f"drift {avg(xs, 'drift_cm'):4.0f} cm, turn {avg(xs, 'turn_deg'):3.0f} deg, max tilt {avg(xs, 'max_tilt'):3.0f} deg, "
+                          f"one foot {avg(xs, 'one_foot'):4.0%}, steps {avg(xs, 'steps_10s'):4.1f}/10s, jitter {avg(xs, 'jitter'):.3f}, "
+                          f"d {avg(xs, 'd'):.2f}, bad start {sum(x.get('bad_start', False) for x in xs)}{extra}", flush=True)
             torch.save(actor.state_dict(), out / "policy.pt")
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),

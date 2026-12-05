@@ -1153,6 +1153,36 @@ policy never sees it; fades by 0.1 when Apollo survives >80 %, Apollo's difficul
 harnessed. Check (`logs/harness_check.log`, v2, shoves + bad starts, 6 x 20 s): 0 → 1/6, 0.25 → 1/6, 0.5 → 6/6,
 0.75 → 6/6, 1.0 → 4/6.
 
+### 5.35 `ppo_harness_v2` + good-vs-bad episode study (2026-12-05)
+
+`ppo_harness_v2` (resume harness_v1, 4M, harness auto from saved state): Apollo harness again stuck at 0.25–0.40,
+every Apollo fall below that a "sink" with feet splaying +40–70 cm. Exam (`evals/exam_trained_harness_v2.txt`,
+still /10 · shoves /20): Asimov 10·8, H1 10·7, G1 6·7, N1 9·1, Berkeley 10·14, Apollo 0·0. Only Berkeley improved
+(best of all policies); shove recovery fell on Asimov/G1 → **`ppo_omni_v3` stays best overall**.
+
+**Good-vs-bad study** (`study_episodes.py`, harness_v2, 40 x 40 s per robot, training conditions, no harness,
+`logs/study_episodes_harness_v2.log` + `.json`). Stood/fell: Asimov 22/18, G1 18/22, H1 21/19,
+N1 18/22, Berkeley 31/9, Apollo 0/40. Findings:
+- **Pushes cause most falls, and the robot falls WITH the push**: falls ≤1.5 s after a push Asimov 12/18 (all with
+  the push), N1 14/22 (12 with), H1 11/19. Quiet episodes almost never fail. → the push response (stepping) fails.
+- **Bad episodes = stepping/shuffling**: time on one foot 15–32 % vs 2–4 %, foot lift-offs 17–46 /10 s vs 3–12,
+  action jitter 4–10x, feet slide 4–10x. Good episodes keep both feet down.
+- **Forward is the main fall** for G1 (10/22), H1 (13/19), N1 (10/22), Berkeley (5/9): last second CoM ~0.21–0.44 leg
+  lengths ahead of the feet, moving forward, motors NOT at their limit (0–5 %) → a strategy problem, not strength.
+- **Left foot lifts first** in most falls: Asimov 15/18, G1 14/22, N1 15/22, Apollo 29/40 → left/right asymmetry.
+- **Bad start is not a cause** (more bad starts among good episodes for every robot).
+- **Body only matters for Berkeley** (failing bodies: higher d 0.73 vs 0.35, weaker ankles 0.198 vs 0.241 MgL,
+  lower kp/torque) and a little for G1 (narrower hips 0.21 vs 0.25 L, heavier arms; G1 "sinks" with feet +42 cm).
+- **Apollo without harness**: 33/40 fall in <3 s, mostly LEFT (23), left foot up first 29/40.
+
+Next ideas from this: (1) left/right mirror symmetry in training, (2) a CoM-over-feet (capture point) term so it
+doesn't drift forward, (3) penalise lifting a foot / jitter when a small push can be taken with ankles+hips,
+(4) push curriculum that trains the step direction, (5) Apollo: fix the left tip before fading the harness.
+
+Training printout now shows, every 10 updates per robot, a GOOD line and a BAD line (feet width, slide, drift,
+turn, max tilt, time on one foot, steps/10 s, jitter, mean d, bad starts; for BAD also fall direction, when,
+after-push count, first foot up). New fields come from `stand_env._behaviour_summary` (logs only).
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

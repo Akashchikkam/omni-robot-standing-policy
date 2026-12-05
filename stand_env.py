@@ -268,7 +268,8 @@ class AsimovStandEnv(gym.Env):
         self._stance0 = stance_ref if self.bad_start else self._stance()
         self.foot_pos = np.array([d.xpos[b][:2].copy() for b in self.foot_bodies])
         # behaviour tracking (observation only; no effect on reward or physics)
-        self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy())
+        self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy(), one_foot=0, lifts=0,
+                        jit=0.0, prev_a=None, c=self._foot_contacts(), first_lift=None)
         return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv()}
 
     def step(self, action):
@@ -414,6 +415,15 @@ class AsimovStandEnv(gym.Env):
         bh["slide"] += float(np.sum(contact * np.linalg.norm(fp - bh["fp"], axis=1)))   # feet moving while on the floor
         bh["fp"] = fp
         bh["max_tilt"] = max(bh["max_tilt"], float(np.degrees(np.arccos(np.clip(-g[2], -1, 1)))))
+        bh["one_foot"] += int(contact.sum() < 2)                    # time spent on one foot (or none)
+        bh["lifts"] += int(np.sum(contact & ~bh["c"]))              # foot touch-downs = steps / hops
+        if bh["first_lift"] is None and bh["c"].all() and not contact.all():
+            bh["first_lift"] = "left" if not contact[0] else "right"
+        bh["c"] = contact
+        a = np.asarray(self.last_action[:12], float)
+        if bh["prev_a"] is not None:
+            bh["jit"] += float(np.mean(np.abs(a - bh["prev_a"])))   # action jitter
+        bh["prev_a"] = a.copy()
 
     def _behaviour_summary(self, fell):
         """How the episode went: seconds, how it fell (forward/back/left/right/sink), stance width change,
@@ -436,7 +446,11 @@ class AsimovStandEnv(gym.Env):
                 how = "left" if lean_l > 0 else "right"
         st = self._stance()
         turn = np.degrees(np.angle(np.exp(1j * (self._yaw() - bh["yaw0"]))))
-        return dict(secs=self.steps * self.model.opt.timestep * FRAME_SKIP, fell=how,
+        secs = self.steps * self.model.opt.timestep * FRAME_SKIP
+        return dict(secs=secs, fell=how, d=float(self.body_d), bad_start=bool(self.started_bad), quiet=bool(self.quiet),
+                    one_foot=bh["one_foot"] / max(self.steps, 1), steps_10s=bh["lifts"] / max(secs, 0.02) * 10,
+                    jitter=bh["jit"] / max(self.steps - 1, 1), first_lift=bh["first_lift"],
+                    after_push=bool(fell) and (self.steps - self.last_push_step) * 0.02 <= 1.5,
                     width_cm=float((st[0] - self._stance0[0]) * 100), slide_cm=float(bh["slide"] * 100),
                     turn_deg=float(abs(turn)), max_tilt=bh["max_tilt"],
                     drift_cm=float(np.linalg.norm(d.qpos[0:2] - self.home_xy) * 100))
