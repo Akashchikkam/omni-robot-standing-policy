@@ -71,6 +71,8 @@ class AsimovStandEnv(gym.Env):
         self.w_width = 1.0        # posture weight multipliers (set_posture_weights)
         self.w_toe = 1.0
         self.w_twist = 1.0
+        self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
+        self.w_spread = 0.0       # feet fix: penalty per m of stance width/stagger error beyond 3 cm (after the push grace)
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -348,7 +350,14 @@ class AsimovStandEnv(gym.Env):
                  else self._posture_v3_terms(contact) if self.task == "recover5"
                  else self._posture_v3_terms(contact) + self._untwist_terms() if self.task in ("recover6", "recover7")
                  else 0.0)
-        return extra + corrective + (
+        feet_fix = 0.0
+        if self.w_slide or self.w_spread:
+            slide = float(np.sum(contact * np.sqrt(foot_speed2)))
+            st, st0 = self._stance(), self._stance0
+            spread = max(abs(st[0] - st0[0]) + abs(st[1] - st0[1]) - 0.03, 0.0)
+            settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+            feet_fix = -self.w_slide * slide - self.w_spread * settled * spread
+        return feet_fix + extra + corrective + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
             + 0.5 * np.exp(-dz ** 2 / 0.002)                      # pelvis near stand height
@@ -496,6 +505,9 @@ class AsimovStandEnv(gym.Env):
             self.bad_wide_max = float(wide_max)
         if flat is not None:
             self.bad_flat = bool(flat)
+
+    def set_feet_fix(self, slide=0.0, spread=0.0):
+        self.w_slide, self.w_spread = float(slide), float(spread)
 
     def set_posture_weights(self, width=1.0, toe=1.0, twist=1.0):
         self.w_width, self.w_toe, self.w_twist = float(width), float(toe), float(twist)

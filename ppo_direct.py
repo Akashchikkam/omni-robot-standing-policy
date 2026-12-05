@@ -83,6 +83,8 @@ def main():
     ap.add_argument("--need-sampling", action="store_true",
                     help="robots that struggle get more training data, robots that already stand get less (min share --min-share)")
     ap.add_argument("--min-share", type=float, default=0.05, help="smallest share of steps any robot keeps")
+    ap.add_argument("--slide-pen", type=float, default=0.0, help="penalty per m/s of a foot sliding on the floor")
+    ap.add_argument("--spread-pen", type=float, default=0.0, help="penalty per m of feet too wide/staggered (>3 cm)")
     ap.add_argument("--max-share", type=float, default=1.0, help="largest share of steps any robot gets")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
@@ -96,7 +98,8 @@ def main():
     out = Path("runs") / args.name
     out.mkdir(parents=True, exist_ok=True)
     init = Path(args.resume or args.init)
-    shutil.copy(init / "hist_norm.npz", out / "hist_norm.npz")
+    (out / "hist_norm.npz").unlink(missing_ok=True)       # a read-only copy from a backup would block the rewrite
+    shutil.copyfile(init / "hist_norm.npz", out / "hist_norm.npz")   # copyfile: don't copy the backup's read-only mode
     cfg0 = json.loads((init / "config.json").read_text())
     limit = float(cfg0["action_limit"])
     json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": "recover7",
@@ -119,6 +122,7 @@ def main():
     venv.env_method("set_push", args.push_prob, args.push_speed)
     venv.env_method("set_quiet_frac", args.quiet_frac)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
+    venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
