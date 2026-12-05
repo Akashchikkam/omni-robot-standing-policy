@@ -1202,6 +1202,28 @@ asymmetry, and motors that are not saturated (a strategy problem, not a strength
 - Round: resume ppo_omni_v3_backup, pool_f1, need-sampling, max-share 0.2, mirror-w 1.0, com-w 1.0, 4M steps.
   Log: logs/ppo_mirror_com_v1.log. At start the policy's symmetry error is sym 0.68 (it is quite asymmetric).
 
+**Result of ppo_mirror_com_v1 (4M steps, backup runs/ppo_mirror_com_v1_backup): worse.**
+Training is read from logs/ppo_mirror_com_v1.log. Each cell is seconds survived / difficulty.
+
+| robot    | ~upd 50  | end (upd 970) |
+|----------|----------|---------------|
+| Asimov   | 35 / 1.0 | 30 / 1.0      |
+| G1       | 30 / 0.4 | 15 / 0.0      |
+| H1       | 26 / 1.0 | 15 / 0.0      |
+| N1       | 27 / 0.0 | 13 / 0.0      |
+| Berkeley | 19 / 0.1 | 24 / 0.0      |
+| Apollo   | 5.5      | 3             |
+
+The decline started around update 250 (about 1M steps); full-40 s episodes fell from 25-28% to about 12%.
+
+- The symmetry loss itself worked: sym fell from 0.68 to about 0.01.
+- **New failure mode, "sink".** H1 and Berkeley falls became mostly "sink" (the pelvis lowers, the robot does not tip); before this round they were tips.
+  - Likely cause: the capture-point reward pays for crouching. A lower CoM gives a bigger omega, so v/omega and xi get smaller and the reward goes up. Only the weak height term (0.5) resists this.
+- **Asymmetry still there.** N1 BAD episodes often still lift the left foot first (e.g. 15 left vs 3 right), so the mirror loss did not remove it there.
+- Apollo is unchanged: about 3 s, with lots of stepping (90 steps/10 s).
+- Exam: evals/exam_trained_mirror_com_v1.txt. Study: logs/study_episodes_mirror_com_v1.log.
+- Next idea (not done): keep mirror only (com-w 0), or make the CoM term height-safe (fixed omega from the stand height, plus a stronger height term).
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
