@@ -1247,6 +1247,26 @@ User decision (2026-12-05): set Berkeley aside.
   - **no** mirror or CoM terms, so the only change from omni_v3 is removing Berkeley.
 - Log: logs/ppo_no_berkeley_v1.log.
 
+**Result: worse than omni_v3; omni_v3 stays the best policy.**
+- Backup (read-only): runs/ppo_no_berkeley_v1_backup.
+- Exam (evals/exam_trained_no_berkeley_v1.txt). Still stood /10 and shoves survived /20, omni_v3 | no_berkeley_v1:
+
+  | robot | omni_v3 still | omni_v3 shoves | no_berkeley_v1 still | no_berkeley_v1 shoves |
+  |---|---|---|---|---|
+  | Asimov | 10 | 17 | 10 | 18 |
+  | G1 | 10 | 15 | 10 | 13 |
+  | H1 | 8 | 13 | **2** | **1** |
+  | N1 | 10 | 3 | 7 | 3 |
+  | Apollo | 4 | 0 | 1 | 0 |
+  | Berkeley (not trained) | 6 | 9 | 1 | 0 |
+
+- Training: curriculum stepped back (h1 1.0 → 0.6, g1fast 0.4 → 0.3). Apollo stood 0 of every batch (~3 s episodes) while taking the 25% max data share.
+- Study (logs/study_episodes_no_berkeley_v1.log):
+  - H1: 27/40 fell, 19 to the left, CoM behind the feet (-0.27 L); 13 falls came after a bad start; only 4 came after a push. It is losing balance on its own, not from shoves.
+  - N1: 11 of its 20 falls came within 1.5 s of a push.
+  - Apollo: 40/40 fell, 24 of them in under 3 s.
+- Reading: removing Berkeley alone did not help. Every round resumed from omni_v3 (formula, mirror+CoM, no-Berkeley) has ended worse than omni_v3. The common factors are continued training itself and Apollo taking a quarter of the data with no success signal.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
