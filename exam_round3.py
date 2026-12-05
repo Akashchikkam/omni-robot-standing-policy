@@ -53,10 +53,11 @@ def main():
     ap.add_argument("--still", type=int, default=10)
     ap.add_argument("--shoves", type=int, default=20)
     ap.add_argument("--procs", type=int, default=3)
+    ap.add_argument("--trained-only", action="store_true", help="only the training robots (no unseen tests)")
     args = ap.parse_args()
     names = [r.rstrip("/").split("/")[-1].replace("_backup", "") for r in args.runs]
     print("stayed up / runs (mean seconds of 20)   policies: " + "  vs  ".join(names), flush=True)
-    jobs = [(r, args.runs, args.still, args.shoves) for r in UNSEEN + TRAINED]
+    jobs = [(r, args.runs, args.still, args.shoves) for r in (TRAINED if args.trained_only else UNSEEN + TRAINED)]
     with Pool(args.procs) as pool:
         for robot, out in pool.imap_unordered(run, jobs):
             tag = "UNSEEN " if robot in UNSEEN else "trained"

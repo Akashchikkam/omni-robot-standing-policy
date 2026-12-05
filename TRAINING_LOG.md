@@ -1134,6 +1134,25 @@ standing**: G1 now falls forward almost every episode (forward 19 of 22 at the e
 Slide stays metres per episode while drift is only ~0.5 m → the "slide" is mostly feet jittering in place, not
 walking away; a slide penalty alone does not stop it. Apollo unchanged (~3 s, never stands): needs the harness.
 
+### 5.34 Feet diagnosis, trained-robot exam, Apollo harness (2026-12-05)
+
+**Feet** (`diagnose_feet.py`, `logs/diagnose_feet.log`; v2 policy, robots as built, no shoves, per 40 s): G1's sole
+really slips 190 cm while the pelvis drifts only 11 cm, 36 % of its action power is above 5 Hz and the feet rock
+255 deg → **feet buzz in place from jittery commands**. Asimov/N1 are calm (8 cm slip, ~15 % >5 Hz). The behaviour
+"slide" uses the ankle point, so it also counts rocking. Fix to try: smoother actions (action-rate / low-pass), not a
+slide penalty.
+
+**Trained-robot exam** (`evals/exam_trained_formula.txt`, still /10 and shoves /20; omni_v3 | formula_v2 | formula_v3):
+Asimov 10,17 | 10,15 | 9,11 · G1 10,15 | 9,12 | **2,7** · H1 8,13 | 5,2 | **1,1** · N1 10,3 | 7,3 | 9,6 ·
+Berkeley 6,9 | 10,3 | 10,4 · Apollo 4,0 | 3,0 | 0,0. **The formula rounds lost H1 and G1; `ppo_omni_v3` is still the
+best on the training robots** (Berkeley still-standing is the formula rounds' one gain).
+
+**Apollo harness** (`stand_env.set_harness`, `ppo_direct --harness apollo:0.75 --harness-step 0.1`): spring-damper
+lift + upright torque on the pelvis, recomputed every 5 ms substep (once per 20 ms was unstable at full strength),
+policy never sees it; fades by 0.1 when Apollo survives >80 %, Apollo's difficulty frozen and data share kept while
+harnessed. Check (`logs/harness_check.log`, v2, shoves + bad starts, 6 x 20 s): 0 → 1/6, 0.25 → 1/6, 0.5 → 6/6,
+0.75 → 6/6, 1.0 → 4/6.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

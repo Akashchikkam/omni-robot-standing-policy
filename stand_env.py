@@ -73,6 +73,8 @@ class AsimovStandEnv(gym.Env):
         self.w_twist = 1.0
         self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
         self.w_spread = 0.0       # feet fix: penalty per m of stance width/stagger error beyond 3 cm (after the push grace)
+        self.harness = {}         # training aid: base robot -> support strength 0..1 (set_harness); policy never sees it
+        self.h_s = 0.0            # this episode's harness strength
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -241,6 +243,8 @@ class AsimovStandEnv(gym.Env):
             self._randomize_body(rng)
         self._priv = self._privileged()
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
+        d.xfrc_applied[:] = 0.0
+        self.h_s = float(self.harness.get(self.body_var.get("base", self.robot) if self.body_var else self.robot, 0.0))
         if self.bad_start:                       # proper-stance reference, before any perturbation
             mujoco.mj_kinematics(m, d)
             stance_ref = self._stance()
@@ -289,7 +293,12 @@ class AsimovStandEnv(gym.Env):
         if self.mid_change_p and self.randomize and self.np_random.random() < self.mid_change_p:
             self._randomize_body(self.np_random)      # the body changes mid-episode (mass, friction, motors)
             self._priv = self._privileged()
-        mujoco.mj_step(m, d, nstep=FRAME_SKIP)
+        if self.h_s > 0:                               # harness force recomputed every physics substep (stable)
+            for _ in range(FRAME_SKIP):
+                self._apply_harness()
+                mujoco.mj_step(m, d)
+        else:
+            mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
 
         g = self._gravity_in_base()
@@ -322,7 +331,7 @@ class AsimovStandEnv(gym.Env):
         info_bh = {"behaviour": self._behaviour_summary(fell)} if (fell or truncated) else {}
         return self._obs(), float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
-                                                                       "body": self.body_name, "base": self.body_var.get("base", self.robot),
+                                                                       "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
                                                                        "d": self.body_d}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
@@ -505,6 +514,28 @@ class AsimovStandEnv(gym.Env):
             self.bad_wide_max = float(wide_max)
         if flat is not None:
             self.bad_flat = bool(flat)
+
+    def set_harness(self, strengths):
+        """Support harness (training aid, like a gantry): a spring-damper force on the pelvis that holds its stand
+        height and an upright torque, scaled by `strength` (1 = carries the full body weight / beats toppling).
+        Faded out by the trainer as the robot learns. Not seen by the policy."""
+        self.harness = {k: float(v) for k, v in strengths.items()}
+
+    def _apply_harness(self):
+        m, d, s = self.model, self.data, self.h_s
+        M, h, g = float(m.body_subtreemass[1]), float(self.pelvis_z0), 9.81
+        k = M * g / 0.10                               # full body weight at 10 cm below stand height
+        c = 2.0 * np.sqrt(k * M)                       # critically damped
+        fz = np.clip(k * (h - d.qpos[2]) - c * d.qvel[2], 0.0, 1.5 * M * g)   # pushes up only
+        up = d.xmat[1].reshape(3, 3)[:, 2]             # pelvis up-axis in world
+        err = np.cross(up, [0.0, 0.0, 1.0])            # rotation axis * sin(tilt) that brings it upright
+        kr = 2.0 * M * g * h                           # twice the toppling stiffness M g h
+        cr = 2.0 * np.sqrt(kr * M * h * h)
+        w = d.cvel[1][:3]                              # pelvis angular velocity (world)
+        tau = kr * err - cr * np.array([w[0], w[1], 0.0])
+        d.xfrc_applied[1, :] = 0.0
+        d.xfrc_applied[1, 2] = s * fz
+        d.xfrc_applied[1, 3:6] = s * tau
 
     def set_feet_fix(self, slide=0.0, spread=0.0):
         self.w_slide, self.w_spread = float(slide), float(spread)

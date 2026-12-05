@@ -86,6 +86,8 @@ def main():
     ap.add_argument("--slide-pen", type=float, default=0.0, help="penalty per m/s of a foot sliding on the floor")
     ap.add_argument("--spread-pen", type=float, default=0.0, help="penalty per m of feet too wide/staggered (>3 cm)")
     ap.add_argument("--max-share", type=float, default=1.0, help="largest share of steps any robot gets")
+    ap.add_argument("--harness", default="", help="support harness per robot, e.g. 'apollo:1.0' (fades as it learns)")
+    ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
@@ -135,6 +137,8 @@ def main():
     opt_c = torch.optim.Adam(critic.parameters(), lr=args.lr_critic)
     priv_stat, ret_stat = RunningStat((CPRIV_DIM,)), RunningStat(())
     beta = {b: args.beta0 for b in bases}
+    harness = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in args.harness.split(",") if kv}
+    h_max = dict(harness)
     if args.resume:
         st = torch.load(init / "trainer_state.pt", map_location="cpu", weights_only=False)
         critic.load_state_dict(st["critic"])
@@ -143,8 +147,13 @@ def main():
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
         ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
         args.critic_warmup = 0
+        if not args.harness and st.get("harness"):
+            harness = dict(st["harness"]); h_max = dict(st.get("harness_max", harness))
         venv.env_method("set_beta", beta)
         print(f"resumed {init}: noise {log_std.exp().mean():.3f}, difficulty {beta}", flush=True)
+    venv.env_method("set_harness", harness)
+    if harness:
+        print(f"harness (training aid, fades out): {harness}", flush=True)
     pnorm = lambda p: torch.as_tensor(np.clip((p - priv_stat.mean) / np.sqrt(priv_stat.var + 1e-6), -10, 10),
                                       dtype=torch.float32)
 
@@ -255,7 +264,16 @@ def main():
         changed = []
         for b in bases:
             o = outcomes[b]
-            if len(o) >= 20:
+            if len(o) >= 20 and harness.get(b, 0.0) > 0:      # harnessed: fade the harness, keep difficulty
+                m = float(np.mean(o))
+                if m > 0.8:
+                    harness[b] = round(max(0.0, harness[b] - args.harness_step), 3); o.clear(); changed.append(f"{b} harness {harness[b]:.2f}")
+                elif m < 0.4 and harness[b] < h_max[b]:
+                    harness[b] = round(min(h_max[b], harness[b] + args.harness_step / 2), 3); o.clear(); changed.append(f"{b} harness {harness[b]:.2f}")
+                if harness[b] == 0.0:
+                    o.clear()
+                venv.env_method("set_harness", harness)
+            elif len(o) >= 20:
                 m = float(np.mean(o))
                 if m > 0.8 and beta[b] < 1.0:
                     beta[b] = round(min(1.0, beta[b] + 0.1), 2); o.clear(); changed.append(f"{b}+")
@@ -272,6 +290,7 @@ def main():
             for b2, s2, _ in recent:
                 lens[b2].append(s2)
             need = {b: max(args.min_share, 1.0 - np.mean(lens[b]) / args.episode_s) if lens[b] else 1.0 for b in bases}
+            need.update({b: 1.0 for b in bases if harness.get(b, 0.0) > 0})   # still learning with support
             tot = sum(need.values())
             share = {b: need[b] / tot for b in bases}
             for _ in range(5):                       # cap (e.g. Apollo), give the rest to the others
@@ -300,7 +319,8 @@ def main():
                 per[b].append(s)
             print("    per robot (s survived | difficulty" + (" | data share" if args.need_sampling else "") + "): " + "  ".join(
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
-                + (f"|{share[b]:.0%}" if args.need_sampling else "") for b in bases), flush=True)
+                + (f"|{share[b]:.0%}" if args.need_sampling else "")
+                + (f"|harness {harness[b]:.2f}" if b in harness else "") for b in bases), flush=True)
             for b in bases:
                 bl = behaviour.pop(b, [])
                 if not bl:
@@ -316,7 +336,8 @@ def main():
             torch.save(actor.state_dict(), out / "policy.pt")
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
-                        "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n)}, out / "trainer_state.pt")
+                        "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),
+                        "harness": harness, "harness_max": h_max}, out / "trainer_state.pt")
     torch.save(actor.state_dict(), out / "policy.pt")
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)
