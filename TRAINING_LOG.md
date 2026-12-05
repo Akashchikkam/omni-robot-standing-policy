@@ -1224,6 +1224,29 @@ The decline started around update 250 (about 1M steps); full-40 s episodes fell 
 - Exam: evals/exam_trained_mirror_com_v1.txt. Study: logs/study_episodes_mirror_com_v1.log.
 - Next idea (not done): keep mirror only (com-w 0), or make the CoM term height-safe (fixed omega from the stand height, plus a stronger height term).
 
+**Exam of ppo_omni_v3 vs ppo_mirror_com_v1** (evals/exam_trained_mirror_com_v1.txt). Each cell is shoves survived out of 20.
+
+| robot    | ppo_omni_v3 | ppo_mirror_com_v1 |
+|----------|-------------|-------------------|
+| Asimov   | 17          | 0                 |
+| H1       | 13          | 0                 |
+| G1       | 15          | 0                 |
+| N1       | 3           | 0                 |
+| Berkeley | 9           | 0                 |
+| Apollo   | 0           | 0                 |
+
+Standing still is about the same for both policies. The new policy forgot shove recovery completely.
+
+### 5.37 Drop Berkeley (ppo_no_berkeley_v1)
+User decision (2026-12-05): set Berkeley aside.
+- Reason: it has no waist/pelvis yaw, and training on it seemed to cost the other robots their shove recovery.
+- Round setup:
+  - resumes from ppo_omni_v3_backup;
+  - bases asimov,g1fast,h1,n1,apollo; pool_f1 (Berkeley bodies are skipped through --bases);
+  - need-sampling, max-share 0.25, 4M steps;
+  - **no** mirror or CoM terms, so the only change from omni_v3 is removing Berkeley.
+- Log: logs/ppo_no_berkeley_v1.log.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
