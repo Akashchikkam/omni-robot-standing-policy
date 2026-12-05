@@ -1183,6 +1183,25 @@ Training printout now shows, every 10 updates per robot, a GOOD line and a BAD l
 turn, max tilt, time on one foot, steps/10 s, jitter, mean d, bad starts; for BAD also fall direction, when,
 after-push count, first foot up). New fields come from `stand_env._behaviour_summary` (logs only).
 
+### 5.36 Mirror symmetry + capture-point reward (ppo_mirror_com_v1)
+
+Why: the 5.35 study showed falls come from pushes (the robot steps WITH the push, mostly forward), a left-foot-first
+asymmetry, and motors that are not saturated (a strategy problem, not a strength problem).
+
+- `mirror.py`: left/right mirror of the observation history and actions. In canonical space every L<->R leg pair
+  and the waist yaw mirror with sign -1 (checked from the joint axes on all 6 robots). Gravity and linear
+  velocity flip y; angular velocity flips x and z.
+- `test_mirror.py` (logs/test_mirror.log) runs an action sequence and its mirror from the stand pose. Error
+  relative to no mirroring: Asimov 0.0002, G1 0.0008, H1 0.018, N1 0.036, Berkeley 0.021 (vs 0.7-0.9), so the
+  map is right. Apollo has error 0.21; its model or stand pose is likely not quite symmetric (it tips left on
+  its own).
+- Trainer: `--mirror-w` adds `w * mean|actor(mirror(o)) - mirror(actor(o))|^2` to the actor loss.
+- Env: `set_com_weight(w, sigma2)` / `--com-w` adds a reward `w * exp(-|xi|^2/sigma2)`, where
+  xi = (CoM - mid-feet, relative to the stand pose) + v/omega (capture point), with
+  omega = sqrt(g / CoM height), in pelvis heights, and sigma2 = 0.003.
+- Round: resume ppo_omni_v3_backup, pool_f1, need-sampling, max-share 0.2, mirror-w 1.0, com-w 1.0, 4M steps.
+  Log: logs/ppo_mirror_com_v1.log. At start the policy's symmetry error is sym 0.68 (it is quite asymmetric).
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

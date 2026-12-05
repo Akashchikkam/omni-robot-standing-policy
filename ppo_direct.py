@@ -25,6 +25,7 @@ import torch
 from torch import nn
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
+from mirror import Mirror, mirror_obs_np
 from one_student import OnePolicy
 from rma_student import HISTORY, STRIDE
 from train import RANDOMIZE, make_env
@@ -85,6 +86,10 @@ def main():
     ap.add_argument("--min-share", type=float, default=0.05, help="smallest share of steps any robot keeps")
     ap.add_argument("--slide-pen", type=float, default=0.0, help="penalty per m/s of a foot sliding on the floor")
     ap.add_argument("--spread-pen", type=float, default=0.0, help="penalty per m of feet too wide/staggered (>3 cm)")
+    ap.add_argument("--mirror-w", type=float, default=0.0,
+                    help="left/right symmetry loss: actor(mirror(obs)) should equal mirror(actor(obs))")
+    ap.add_argument("--com-w", type=float, default=0.0, help="reward for the capture point (CoM + v/omega) over the feet")
+    ap.add_argument("--com-sigma2", type=float, default=0.003, help="width of the capture-point reward (in pelvis heights^2)")
     ap.add_argument("--max-share", type=float, default=1.0, help="largest share of steps any robot gets")
     ap.add_argument("--harness", default="", help="support harness per robot, e.g. 'apollo:1.0' (fades as it learns)")
     ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
@@ -126,6 +131,7 @@ def main():
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
+    venv.env_method("set_com_weight", args.com_w, args.com_sigma2)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
@@ -133,6 +139,7 @@ def main():
     actor.load_state_dict(torch.load(init / "policy.pt", map_location="cpu"))
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * 75)
+    MIR = Mirror(HISTORY * 75)
     opt_a = torch.optim.Adam(list(actor.parameters()) + [log_std], lr=args.lr_actor)
     opt_c = torch.optim.Adam(critic.parameters(), lr=args.lr_critic)
     priv_stat, ret_stat = RunningStat((CPRIV_DIM,)), RunningStat(())
@@ -229,6 +236,7 @@ def main():
         ret = adv + B_val
 
         O = nrm(B_obs.reshape(T * E, -1))
+        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1))) if args.mirror_w else None
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
         LP = torch.tensor(B_logp.reshape(-1))
@@ -236,7 +244,7 @@ def main():
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
         RET = torch.tensor(ret.reshape(-1))
         train_actor = upd >= args.critic_warmup
-        kls, vls = [], []
+        kls, vls, syms = [], [], []
         stop = False
         for _ in range(args.epochs):
             perm = torch.randperm(T * E)
@@ -250,6 +258,10 @@ def main():
                     lp = (-0.5 * ((A[idx] - mu) / log_std.exp()) ** 2 - log_std - 0.5 * np.log(2 * np.pi)).sum(1)
                     ratio = (lp - LP[idx]).exp()
                     pl = -torch.min(ratio * ADV[idx], ratio.clamp(0.8, 1.2) * ADV[idx]).mean()
+                    if args.mirror_w:
+                        sym = ((actor(OM[idx]) - MIR.act(mu)) ** 2).mean()
+                        pl = pl + args.mirror_w * sym
+                        syms.append(sym.item())
                     opt_a.zero_grad(); pl.backward()
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 1.0); opt_a.step()
                     with torch.no_grad():
@@ -311,7 +323,8 @@ def main():
         print(f"[upd {upd:4d} | {steps:>10,} steps | {sps:,.0f}/s] episode {mean_s:5.1f}s of {args.episode_s:.0f}  "
               f"full {surv:4.0%}  reward/step {np.mean(raw_rew):5.2f}  std {log_std.exp().mean():.3f}  "
               f"vloss {np.mean(vls):.3f}  kl {np.mean(kls) if kls else 0:.4f}  "
-              f"{'policy+critic' if train_actor else 'critic warm-up'}"
+              + (f"sym {np.mean(syms):.4f}  " if syms else "")
+              + f"{'policy+critic' if train_actor else 'critic warm-up'}"
               f"{'  curriculum ' + ' '.join(changed) if changed else ''}", flush=True)
         if upd % 10 == 0:
             per = collections.defaultdict(list)

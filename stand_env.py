@@ -73,6 +73,8 @@ class AsimovStandEnv(gym.Env):
         self.w_twist = 1.0
         self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
         self.w_spread = 0.0       # feet fix: penalty per m of stance width/stagger error beyond 3 cm (after the push grace)
+        self.w_com, self.com_sigma2 = 0.0, 0.003   # capture point over the feet (set_com_weight)
+        self._com_ref = np.zeros(2)
         self.harness = {}         # training aid: base robot -> support strength 0..1 (set_harness); policy never sees it
         self.h_s = 0.0            # this episode's harness strength
         self.task = task
@@ -245,8 +247,10 @@ class AsimovStandEnv(gym.Env):
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
         d.xfrc_applied[:] = 0.0
         self.h_s = float(self.harness.get(self.body_var.get("base", self.robot) if self.body_var else self.robot, 0.0))
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_comPos(m, d)
+        self._com_ref = self._com_offset()       # CoM vs feet in the stand pose (feet origins aren't sole centres)
         if self.bad_start:                       # proper-stance reference, before any perturbation
-            mujoco.mj_kinematics(m, d)
             stance_ref = self._stance()
         d.qpos[self.pol_qadr] += rng.uniform(-self.init_noise, self.init_noise, len(self.pol_qadr))
         self.started_bad = bool(self.bad_start) and rng.random() < self.bad_start
@@ -367,6 +371,8 @@ class AsimovStandEnv(gym.Env):
             spread = max(abs(st[0] - st0[0]) + abs(st[1] - st0[1]) - 0.03, 0.0)
             settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
             feet_fix = -self.w_slide * slide - self.w_spread * settled * spread
+        if self.w_com:
+            feet_fix += self.w_com * self._capture_reward()
         return feet_fix + extra + corrective + (
             1.0                                                   # alive
             + 1.0 * np.exp(-tilt2 / 0.02)                         # upright torso
@@ -550,6 +556,30 @@ class AsimovStandEnv(gym.Env):
         d.xfrc_applied[1, :] = 0.0
         d.xfrc_applied[1, 2] = s * fz
         d.xfrc_applied[1, 3:6] = s * tau
+
+    def set_com_weight(self, w=0.0, sigma2=0.003):
+        self.w_com, self.com_sigma2 = float(w), float(sigma2)
+
+    def _com_offset(self):
+        """Whole-body CoM minus the middle of the feet, in the pelvis heading frame (forward, left), metres."""
+        d = self.data
+        fx, fy = d.xmat[1].reshape(3, 3)[:2, 0]
+        n = np.hypot(fx, fy) + 1e-9
+        fwd, left = np.array([fx, fy]) / n, np.array([-fy, fx]) / n
+        rel = d.subtree_com[1][:2] - np.mean([d.xpos[b][:2] for b in self.foot_bodies], axis=0)
+        return np.array([rel @ fwd, rel @ left])
+
+    def _capture_reward(self):
+        """exp(-|xi|^2/sigma2): xi = CoM offset over the feet (vs the stand pose) + v/omega (capture point),
+        in pelvis heights, omega = sqrt(g / CoM height). Rewards keeping the 'where I'd stop' point over the feet."""
+        d = self.data
+        fx, fy = d.xmat[1].reshape(3, 3)[:2, 0]
+        n = np.hypot(fx, fy) + 1e-9
+        v = d.qvel[0:2]
+        v_hf = np.array([v[0] * fx + v[1] * fy, -v[0] * fy + v[1] * fx]) / n
+        omega = np.sqrt(9.81 / max(d.subtree_com[1][2], 0.1))
+        xi = (self._com_offset() - self._com_ref + v_hf / omega) / self.pelvis_z0
+        return float(np.exp(-np.sum(xi ** 2) / self.com_sigma2))
 
     def set_feet_fix(self, slide=0.0, spread=0.0):
         self.w_slide, self.w_spread = float(slide), float(spread)
