@@ -1302,6 +1302,15 @@ User decision (2026-12-06): another round with a little more focus on Apollo.
   - berkeley (not trained): 10 · 8 → 8 · 0
 - Study (logs/study_episodes_apollo_focus_v1.log), stood the full time, bigpool_v1 → apollo_focus_v1: asimov 24 → 21, g1fast 30 → 22, h1 29 → 23, n1 29 → 9, apollo 4 → 3.
 - **Much worse everywhere, including Apollo.** bigpool_v1 stays the best policy. Extra Apollo data with no success signal mostly pulls the shared policy toward Apollo's failing behaviour, and N1 is hurt most. More data for Apollo is not the fix. It needs an easier way to first succeed (e.g. support/harness or an easier start), not more of the same.
+- Why everyone got worse (one shared policy, no body ID):
+  1. Apollo stood the full time in 0/87 training episodes, so 35% of each update came from episodes with nothing to copy.
+  2. The policy guesses the body from motion, so changes made for Apollo apply to every robot. In failing episodes, foot lifts rose for the other robots too (H1 26 → 44 per 10 s).
+  3. The others got less data (H1 25% → 16%), and unpractised skills fade, shove recovery first.
+  4. As N1 fell more, its curriculum difficulty dropped from 0.2 to 0. It saw fewer of its harder bodies and fell further.
+- Why Apollo itself got worse (still 8 → 2 /10):
+  1. With no success, the only reward left was falling later, which it does by stepping. Failing Apollo episodes went from 73 to 94 foot lifts per 10 s and from 43% to 55% of the time on one foot. Stepping buys a second or two after a shove or bad start but ruins quiet standing, which is exactly the exam's still test.
+  2. In bigpool_v1, Apollo's standing came mostly from what the policy learned on the other robots. When they got worse, Apollo lost what it had borrowed.
+- Lesson: extra data helps only a robot that sometimes succeeds. Apollo needs real standing successes first (harness, or easy starts without bad poses or shoves), then extra data.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
