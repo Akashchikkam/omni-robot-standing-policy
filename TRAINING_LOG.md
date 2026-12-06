@@ -1267,6 +1267,25 @@ User decision (2026-12-05): set Berkeley aside.
   - Apollo: 40/40 fell, 24 of them in under 3 s.
 - Reading: removing Berkeley alone did not help. Every round resumed from omni_v3 (formula, mirror+CoM, no-Berkeley) has ended worse than omni_v3. The common factors are continued training itself and Apollo taking a quarter of the data with no success signal.
 
+### 5.38 Bigger body pool (ppo_bigpool_v1)
+User decision (2026-12-06): more body variants per robot, and longer training.
+- Viewer check of no_berkeley_v1: Apollo falls most; most robots stand with one foot forward, and a few roll their feet slightly inward.
+- New pool `bodies/pool_f2`: 61 formula bodies per robot (was 25), asimov,g1fast,h1,n1,apollo = 305 bodies. Log: logs/body_formula_pool_f2.log.
+- Round: resume ppo_omni_v3_backup, pool_f2, need-sampling, max-share 0.25, **10M steps** (was 4M). Learning rate unchanged (raising it would likely speed up the forgetting seen in 5.35-5.37). No stance penalties: the earlier stagger penalty (formula_v3, spread-pen) made things worse.
+- Log: logs/ppo_bigpool_v1.log.
+- End of training: asimov 40.0 s at d 1.0, g1fast 30.8 s at d 0.6, h1 27.4 s at d 0.6, n1 26.8 s at d 0.2, apollo 4.2 s at d 0.0 (0/45 stood).
+- Exam (evals/exam_trained_bigpool_v1.txt), omni_v3 → bigpool_v1, still /10 · shoves /20:
+  - asimov 10 · 17 → 10 · 18
+  - g1 10 · 15 → 9 · 13
+  - h1 8 · 13 → 9 · 17
+  - n1 10 · 3 → 10 · 11
+  - apollo 4 · 0 → 8 · 0
+  - totals (5 trained): still 42 → 46 /50, shoves 48 → 59 /100
+  - berkeley (not trained): 6 · 9 → 10 · 8
+- **First round to beat omni_v3 overall.** It is the new best policy. Big gains: n1 shoves (3 → 11) and h1 shoves (13 → 17). Apollo now mostly stands still but still survives no shoves. g1 is slightly worse.
+- Study (logs/study_episodes_bigpool_v1.log; pool_f1, 40 episodes each), stood the full time, no_berkeley_v1 → bigpool_v1: asimov 27 → 24, g1fast 33 → 30, h1 13 → 29, n1 20 → 29, apollo 0 → 4. Apollo's falls: mostly left (18/36) and mostly early (22 within 3 s). Its left foot lifts first in 24/36 falls, and failing episodes spend 53% of the time on one foot.
+- Reading: more body variety plus longer training fixed the forgetting seen in 5.35–5.37. Apollo is still the weak robot. It falls in the first seconds by stepping, not from shoves.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
