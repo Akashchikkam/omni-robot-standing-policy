@@ -91,6 +91,8 @@ def main():
     ap.add_argument("--com-w", type=float, default=0.0, help="reward for the capture point (CoM + v/omega) over the feet")
     ap.add_argument("--com-sigma2", type=float, default=0.003, help="width of the capture-point reward (in pelvis heights^2)")
     ap.add_argument("--max-share", type=float, default=1.0, help="largest share of steps any robot gets")
+    ap.add_argument("--focus", default="", help="comma list of robots allowed a bigger cap (--focus-share)")
+    ap.add_argument("--focus-share", type=float, default=None, help="cap for --focus robots (default: --max-share)")
     ap.add_argument("--harness", default="", help="support harness per robot, e.g. 'apollo:1.0' (fades as it learns)")
     ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
@@ -305,14 +307,16 @@ def main():
             need.update({b: 1.0 for b in bases if harness.get(b, 0.0) > 0})   # still learning with support
             tot = sum(need.values())
             share = {b: need[b] / tot for b in bases}
+            focus = set(filter(None, args.focus.split(",")))
+            cap = {b: (args.focus_share if b in focus and args.focus_share is not None else args.max_share) for b in bases}
             for _ in range(5):                       # cap (e.g. Apollo), give the rest to the others
-                over = {b: v for b, v in share.items() if v > args.max_share}
+                over = {b: v for b, v in share.items() if v > cap[b] + 1e-9}
                 if not over:
                     break
-                extra = sum(v - args.max_share for v in over.values())
+                extra = sum(v - cap[b] for b, v in over.items())
                 under = [b for b in bases if b not in over]
                 ut = sum(share[b] for b in under)
-                share = {b: args.max_share if b in over else share[b] + extra * share[b] / ut for b in bases}
+                share = {b: cap[b] if b in over else share[b] + extra * share[b] / ut for b in bases}
             ep_w = {b: share[b] / max(np.mean(lens[b]) if lens[b] else args.episode_s, 0.5) for b in bases}
             venv.env_method("set_base_weights", ep_w)
 

@@ -1286,6 +1286,23 @@ User decision (2026-12-06): more body variants per robot, and longer training.
 - Study (logs/study_episodes_bigpool_v1.log; pool_f1, 40 episodes each), stood the full time, no_berkeley_v1 → bigpool_v1: asimov 27 → 24, g1fast 33 → 30, h1 13 → 29, n1 20 → 29, apollo 0 → 4. Apollo's falls: mostly left (18/36) and mostly early (22 within 3 s). Its left foot lifts first in 24/36 falls, and failing episodes spend 53% of the time on one foot.
 - Reading: more body variety plus longer training fixed the forgetting seen in 5.35–5.37. Apollo is still the weak robot. It falls in the first seconds by stepping, not from shoves.
 
+### 5.39 More focus on Apollo (ppo_apollo_focus_v1)
+User decision (2026-12-06): another round with a little more focus on Apollo.
+- New ppo_direct options: `--focus apollo --focus-share 0.35` give Apollo a 35% data cap, while the others stay capped at 0.25. With the last round's survival times the split is asimov 4%, g1fast 16%, h1 22%, n1 23%, apollo 35% (was 4/20/25/25/25).
+- Round: resume ppo_bigpool_v1_backup, pool_f2, need-sampling, 10M steps. Everything else is the same as 5.38.
+- Log: logs/ppo_apollo_focus_v1.log.
+- End of training: asimov 40.0 s at d 1.0, g1fast 19.2 s at d 0.5, h1 24.9 s at d 0.6, n1 14.2 s at d 0.0, apollo 3.5 s at d 0.0 (0/87 stood).
+- Exam (evals/exam_trained_apollo_focus_v1.txt), bigpool_v1 → apollo_focus_v1, still /10 · shoves /20:
+  - asimov 10 · 18 → 10 · 13
+  - g1 9 · 13 → 9 · 5
+  - h1 9 · 17 → 8 · 5
+  - n1 10 · 11 → 2 · 2
+  - apollo 8 · 0 → 2 · 0
+  - totals (5 trained): still 46 → 31 /50, shoves 59 → 25 /100
+  - berkeley (not trained): 10 · 8 → 8 · 0
+- Study (logs/study_episodes_apollo_focus_v1.log), stood the full time, bigpool_v1 → apollo_focus_v1: asimov 24 → 21, g1fast 30 → 22, h1 29 → 23, n1 29 → 9, apollo 4 → 3.
+- **Much worse everywhere, including Apollo.** bigpool_v1 stays the best policy. Extra Apollo data with no success signal mostly pulls the shared policy toward Apollo's failing behaviour, and N1 is hurt most. More data for Apollo is not the fix. It needs an easier way to first succeed (e.g. support/harness or an easier start), not more of the same.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
