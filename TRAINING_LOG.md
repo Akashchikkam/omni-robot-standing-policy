@@ -1359,6 +1359,35 @@ User decision (2026-12-07): "make the reward pay for staying up properly than st
 - First try had a stance width of 5 cm and paid ~0 even to good standers (no gradient). Widened: stance exp(-err/10 cm), pose exp(-err²/1.0).
 - Pool `bodies/pool_f3`: 61 bodies per robot built with the FIXED formula (5.40), seed 0. Log: logs/body_formula_pool_f3.log.
 - Round: resume ppo_bigpool_v1_backup, recover8, fall-pen 200, pool_f3, need-sampling, max-share 0.25, 10M steps. Log: logs/ppo_proper_v1.log. Judge with bench.py against bigpool_v1.
+- 2026-12-07: the Mac switched off at 2.0M steps (checkpoint 2,007,040 steps, saved read-only as runs/ppo_proper_v1_part1_backup; log logs/ppo_proper_v1_part1.log). A first restart died after 1 update. Restarted from part1_backup for the remaining 8M steps; log logs/ppo_proper_v1_part2.log. Difficulty at the stop: asimov 1.0, g1fast 0.8, h1 0.7, n1 0.4, apollo 0.0 (it started at 1.0/0.6/0.6/0.2/0.0).
+- Speed drops were Mac sleep on screen lock (2,200 steps/s when awake). Fixed with `caffeinate -i -s -w <pid>`. Stopped by the user at part2 5.28M steps (total about 7.3M of 10M); saved read-only as runs/ppo_proper_v1_part2_backup. Difficulty then: asimov 1.0, g1fast 1.0, h1 0.9, n1 0.6, apollo 0.0. Training survival: asimov 27 s, g1 29 s, h1 27 s, n1 20 s, apollo 5 s (0/26 stood).
+
+### 5.42 Why ppo_proper_v1 shows mostly BAD (diagnosis, 2026-12-08)
+Stopped by the user at part3 778k steps (total about 8.07M of 10M); saved read-only as runs/ppo_proper_v1_part3_backup. Log logs/ppo_proper_v1_part3.log.
+- **The BAD lines over-count falls.** They list episodes that ENDED in the last 10 updates. Apollo falls every ~4 s with 25% of the data, so it alone adds 40–67 BAD lines per window, while a robot that stands 40 s adds 1–3.
+- **The reward per step never rose:** about 0 from start to end of 8M steps (bigpool's recover7 was about 5).
+- **Reward breakdown** (reward_breakdown.py, logs/reward_breakdown_proper_v1.log; training conditions, 20 episodes per robot):
+  - The bottleneck is foot placement: stance error 16–28 cm even when standing, so the quiet factor is 0.08–0.22 and the 2.5 quiet reward pays only 0.16–0.48.
+  - Training is very hard: stood 40 s asimov 12/20, g1 10/20, h1 10/20, n1 3/20, apollo 1/20. Falls are on harder bodies (d about 0.6 vs 0.35 for stands).
+- **Apollo isolation** (real body, 10 × 20 s, stood the full 20 s):
+
+  | Condition | bigpool_v1 | proper_v1 |
+  |---|---|---|
+  | Clean, no pushes | 7/10 | 0/10 (falls in about 5 s) |
+  | Pushes only | 0/10 | 0/10 |
+
+  With pushes, even bigpool falls in about 6 s: one push (up to ~0.7 m/s with height scaling) is enough. Apollo never gets a success to learn from.
+- **Bench** (evals/bench_proper_v1_8M.txt), bigpool_v1 → proper_v1: quiet stood 62 → 55 /75, steps/min 102 → 137, push AUC 35 → 26%, V50 0.61 → 0.38 m/s.
+  - **What worked (posture):** real G1 stance error 32 → 8 cm and steps/min 66 → 5. Real H1 37 → 13 cm and 8 → 3 steps/min, with V80 0.0 → 0.8. Asimov 18 → 12 cm.
+  - **What got worse:** push recovery, especially big pushes (1.0 m/s: 30 → 17%). Real N1 stood only 1/3 (3/3 before). Apollo got worse (steps/min 7 → 179 on its real body).
+- Reading:
+  1. The new reward does teach proper standing to robots that can already stand.
+  2. It makes recovery worse: after a push, being up pays only 0.5 for 2 s, while settled quiet standing pays up to 2.8, so steps that save the robot pay too little.
+  3. Apollo (25% of the data, ~0 successes) and too-hard training conditions (frequent pushes + bad starts + randomization + bodies up to d 1.0) keep most episodes failing, which drowns the signal.
+- Fix ideas:
+  - (a) Pay more for being up during recovery, and for longer (e.g. 1.0 × up for 3 s after a push).
+  - (b) Take Apollo out of training for now, or give it the harness, so it stops pulling the shared policy.
+  - (c) Cap the curriculum difficulty (e.g. 0.6) until robots stand reliably, and use fewer or gentler pushes early.
 
 ### 5.4 Zero-shot transfer (before training on the new body)
 
