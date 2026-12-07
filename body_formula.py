@@ -122,6 +122,7 @@ def make_formula_variant(base, rng, rng_ranges, ref_model, d=1.0):
 
     # 4) motors in M g L units (L after length changes ~ thigh+shin+ankle; re-measured below)
     MgL = M_t * G * L_t
+    MgL0 = cur["mass_kg"] * G * cur["leg_len_m"]
     which = {0: "hip", 1: "hip", 2: "hip", 3: "knee", 4: "ankle", 5: "ankle_roll"}
     joint_key = {}
     for o in (0, 6):
@@ -137,12 +138,16 @@ def make_formula_variant(base, rng, rng_ranges, ref_model, d=1.0):
             if a.forcerange[1] > a.forcerange[0]:
                 a.forcerange = [x * k for x in a.forcerange]
             continue
+        # scale each motor by its type's target/current ratio (body units), so every joint keeps its own
+        # strength relative to the others (hip roll/yaw vs hip pitch, ankle roll vs ankle pitch) and d = 0
+        # reproduces the real robot exactly. Before 2026-12-07 all hip joints were SET to the hip-pitch value
+        # and ankle roll kp to ankle pitch kp (e.g. Apollo hip roll torque 494 -> 342 Nm even at d = 0).
         kp_key = "ankle_kp" if key == "ankle_roll" else key + "_kp"
-        kp_new = tgt[kp_key] * MgL
-        k = kp_new / a.gainprm[0]
+        k = tgt[kp_key] / cur[kp_key] * MgL / MgL0
+        kp_new = a.gainprm[0] * k
         a.gainprm[0] = kp_new; a.biasprm[1] = -kp_new; a.biasprm[2] *= np.sqrt(k * mr) * s
         if a.forcerange[1] > a.forcerange[0] and key + "_tau" in tgt:
-            t = tgt[key + "_tau"] * MgL
+            t = a.forcerange[1] * tgt[key + "_tau"] / cur[key + "_tau"] * MgL / MgL0
             a.forcerange = [-t, t]
 
     r, _ = robots._finish(f"{base}~", spec, ref_model if base != "asimov" else None, jmap, feet)

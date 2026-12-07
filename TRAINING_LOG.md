@@ -1312,6 +1312,37 @@ User decision (2026-12-06): another round with a little more focus on Apollo.
   2. In bigpool_v1, Apollo's standing came mostly from what the policy learned on the other robots. When they got worse, Apollo lost what it had borrowed.
 - Lesson: extra data helps only a robot that sometimes succeeds. Apollo needs real standing successes first (harness, or easy starts without bad poses or shoves), then extra data.
 
+### 5.40 Reward flaw, formula bug, and a proper benchmark (2026-12-07)
+**Reward flaw** (user: "this is wrong reward"). The recover reward pays about +5 per step just for being up (flat +1 alive plus always-positive terms), about 240 per second. A fall costs only -50, the same as 0.2 s of standing. So delaying a fall by any means, stepping included, pays. The step bonus `3.0 * disturbed * step_rew` gates on pelvis speed, not on a real push. A wobbling robot (Apollo) is therefore "disturbed" and earns up to +2.7 per step, a wobble → step → wobble loop. Proposed fix, not done yet: no flat alive bonus, reward quiet standing quality, step bonus only after a real push, penalty for foot lifts with no push, fall cost about equal to a few seconds of good standing.
+
+**Formula bug** (body_formula.py). The motor step SET all 3 hip motors to the hip-pitch value and ankle-roll kp to the ankle-pitch kp. So even d = 0 "real" bodies were not the real robots:
+- Apollo hip roll torque 494 → 342 Nm (hip yaw 120 → 342)
+- G1 hip roll 139 → 88 Nm
+- N1 hip roll/yaw 54 → 95 Nm
+- Asimov hip yaw kp 80 → 150 and ankle roll kp 50 → 100
+Every body in pool_f1 and pool_f2 has this, so the exam robots (real) differed from the training bodies. Apollo, trained only at d = 0, trained with 31% weaker hip roll, and it mostly falls sideways. Fix: scale each motor by its type's target/current ratio, keeping each joint's own ratio. Verified: d = 0 now matches the real robot exactly for all 5 robots, and d = 1 bodies keep the real hip roll/pitch ratios. Build accuracy was already fine (mean target-vs-got error < 1%, logs/body_formula_pool_f2.log). Also note: the ranges still include Berkeley's numbers (measure_segments.TRAIN). pool_f1/pool_f2 were NOT rebuilt.
+
+**Benchmark** (bench.py). Method from push-recovery literature (methodology only):
+- Swept push size × directions, a fixed recovery rule, and success per size.
+- V80/V50 = the largest push survived 80%/50% of the time (like J80/F50 in papers).
+- Bodies: bodies/bench, the real robot (d = 0) + 4 held-out formula bodies per training robot (seed 77, fixed formula, never trained on). No randomization, no bad starts. Fixed seeds.
+- Quiet test: 3 × 30 s. Reports stood, pelvis sway (cm and % of L), foot touch-downs/min, time on one foot, final stance error.
+- Push test: 8 directions × dv 0.2–1.6 m/s after 2 s of standing, then 6 s.
+- Recovered = no fall AND, for the last 0.5 s, both feet down, tilt < 10°, pelvis speed < 0.1 m/s. Also records recovery time and steps taken.
+- Scores: AUC, V80, V50, and V80/sqrt(gL).
+- First run: omni_v3 vs bigpool_v1 vs apollo_focus_v1 → evals/bench_v1.txt / .json. Bodies log: logs/body_formula_bench.log.
+- bench_v1 overall (25 bodies), quiet stood /75 · steps/min · push AUC · V80 · V50:
+  - omni_v3: 62 · 110 · 34% · 0.14 · 0.54 m/s
+  - bigpool_v1: 62 · 102 · 35% · 0.21 · 0.61 m/s
+  - apollo_focus_v1: 49 · 121 · 26% · 0.10 · 0.37 m/s
+- Reading: by the strict rule (must end standing still), bigpool_v1 is only slightly better than omni_v3. Its big exam gain was mostly "did not fall".
+  - Even the smallest push (0.2 m/s) is recovered only 63–68% of the time.
+  - In quiet standing the policies step about 100 times a minute on average. H1 variants step about 360–400/min and Apollo (omni_v3) about 300/min.
+  - Stance error is 10–44 cm.
+  - Apollo push success is 2–10%.
+  - Sideways pushes are weakest (right 19–20%).
+  - This matches the reward flaw: the policies learned to stay up by stepping, not to stand.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

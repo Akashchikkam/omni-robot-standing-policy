@@ -1,0 +1,128 @@
+bench: 25 bodies (bodies/bench), 3 policies; quiet 3 x 30 s; pushes 8 dirs x sizes 0.2-1.6 m/s
+  ... apollo_01  ppo_omni_v3        quiet 1/3  sway  0.1 cm  steps/min 290.3  | push AUC   5%  V80 0.0  V50 0.0 m/s
+  ... apollo_00  ppo_omni_v3        quiet 1/3  sway  0.1 cm  steps/min 308.9  | push AUC   5%  V80 0.0  V50 0.0 m/s
+  ... apollo_00  ppo_apollo_focus_v1 quiet 0/3  sway  3.6 cm  steps/min 383.3  | push AUC   3%  V80 0.0  V50 0.0 m/s
+  ... apollo_00  ppo_bigpool_v1     quiet 3/3  sway  0.4 cm  steps/min   7.3  | push AUC   2%  V80 0.0  V50 0.0 m/s
+  ... apollo_01  ppo_apollo_focus_v1 quiet 0/3  sway  4.1 cm  steps/min 128.0  | push AUC   8%  V80 0.0  V50 0.2 m/s
+  ... apollo_02  ppo_omni_v3        quiet 1/3  sway  0.1 cm  steps/min 162.8  | push AUC   8%  V80 0.0  V50 0.2 m/s
+  ... apollo_01  ppo_bigpool_v1     quiet 3/3  sway  0.4 cm  steps/min  16.0  | push AUC   3%  V80 0.0  V50 0.0 m/s
+  ... apollo_02  ppo_bigpool_v1     quiet 2/3  sway  0.1 cm  steps/min 129.9  | push AUC   9%  V80 0.0  V50 0.2 m/s
+  ... apollo_02  ppo_apollo_focus_v1 quiet 0/3  sway  0.0 cm  steps/min 553.4  | push AUC   5%  V80 0.0  V50 0.0 m/s
+  ... apollo_03  ppo_omni_v3        quiet 2/3  sway  0.2 cm  steps/min 115.9  | push AUC   8%  V80 0.0  V50 0.2 m/s
+  ... apollo_03  ppo_bigpool_v1     quiet 3/3  sway  0.1 cm  steps/min  73.3  | push AUC   6%  V80 0.0  V50 0.0 m/s
+  ... apollo_03  ppo_apollo_focus_v1 quiet 3/3  sway  0.2 cm  steps/min  17.3  | push AUC  12%  V80 0.0  V50 0.2 m/s
+  ... apollo_04  ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min  10.0  | push AUC  11%  V80 0.0  V50 0.2 m/s
+  ... apollo_04  ppo_bigpool_v1     quiet 3/3  sway  0.1 cm  steps/min  20.7  | push AUC  17%  V80 0.2  V50 0.2 m/s
+  ... apollo_04  ppo_apollo_focus_v1 quiet 3/3  sway  0.1 cm  steps/min  14.0  | push AUC  14%  V80 0.0  V50 0.2 m/s
+  ... asimov_00  ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   2.7  | push AUC  66%  V80 0.8  V50 1.0 m/s
+  ... asimov_00  ppo_bigpool_v1     quiet 3/3  sway  0.0 cm  steps/min   6.7  | push AUC  70%  V80 0.6  V50 1.2 m/s
+  ... asimov_00  ppo_apollo_focus_v1 quiet 3/3  sway  0.0 cm  steps/min   5.3  | push AUC  52%  V80 0.2  V50 1.0 m/s
+  ... asimov_01  ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   2.7  | push AUC  55%  V80 0.2  V50 0.8 m/s
+  ... asimov_01  ppo_bigpool_v1     quiet 3/3  sway  0.0 cm  steps/min   4.0  | push AUC  48%  V80 0.6  V50 0.8 m/s
+  ... asimov_01  ppo_apollo_focus_v1 quiet 3/3  sway  0.0 cm  steps/min   6.0  | push AUC  34%  V80 0.0  V50 0.8 m/s
+  ... asimov_02  ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   3.3  | push AUC  62%  V80 0.6  V50 1.0 m/s
+  ... asimov_02  ppo_bigpool_v1     quiet 3/3  sway  0.0 cm  steps/min   4.0  | push AUC  55%  V80 0.6  V50 1.0 m/s
+  ... asimov_02  ppo_apollo_focus_v1 quiet 3/3  sway  0.0 cm  steps/min   4.7  | push AUC  45%  V80 0.2  V50 1.0 m/s
+  ... asimov_03  ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   2.7  | push AUC  45%  V80 0.2  V50 0.8 m/s
+  ... asimov_03  ppo_apollo_focus_v1 quiet 3/3  sway  0.0 cm  steps/min   6.0  | push AUC  34%  V80 0.2  V50 0.2 m/s
+  ... asimov_03  ppo_bigpool_v1     quiet 3/3  sway  0.0 cm  steps/min   5.3  | push AUC  52%  V80 0.6  V50 1.0 m/s
+  ... asimov_04  ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   4.0  | push AUC  50%  V80 0.4  V50 0.8 m/s
+  ... asimov_04  ppo_bigpool_v1     quiet 3/3  sway  0.0 cm  steps/min   4.0  | push AUC  41%  V80 0.0  V50 1.0 m/s
+  ... asimov_04  ppo_apollo_focus_v1 quiet 3/3  sway  0.0 cm  steps/min   5.3  | push AUC  34%  V80 0.0  V50 0.6 m/s
+  ... g1fast_00  ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   6.7  | push AUC  42%  V80 0.0  V50 0.4 m/s
+  ... g1fast_00  ppo_apollo_focus_v1 quiet 2/3  sway  0.1 cm  steps/min  59.4  | push AUC  28%  V80 0.0  V50 0.2 m/s
+  ... g1fast_00  ppo_bigpool_v1     quiet 2/3  sway  0.4 cm  steps/min  65.5  | push AUC  50%  V80 0.4  V50 0.8 m/s
+  ... g1fast_01  ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   6.7  | push AUC  52%  V80 0.0  V50 1.0 m/s
+  ... g1fast_01  ppo_bigpool_v1     quiet 3/3  sway  0.9 cm  steps/min   5.3  | push AUC  48%  V80 0.6  V50 0.6 m/s
+  ... g1fast_01  ppo_apollo_focus_v1 quiet 3/3  sway  0.2 cm  steps/min   8.7  | push AUC  27%  V80 0.0  V50 0.2 m/s
+  ... g1fast_02  ppo_omni_v3        quiet 3/3  sway  0.5 cm  steps/min   5.3  | push AUC  50%  V80 0.0  V50 0.8 m/s
+  ... g1fast_02  ppo_apollo_focus_v1 quiet 1/3  sway  0.1 cm  steps/min 158.5  | push AUC  23%  V80 0.0  V50 0.0 m/s
+  ... g1fast_02  ppo_bigpool_v1     quiet 3/3  sway  2.9 cm  steps/min   8.7  | push AUC  42%  V80 0.0  V50 0.6 m/s
+  ... g1fast_03  ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   6.7  | push AUC  55%  V80 0.6  V50 0.8 m/s
+  ... g1fast_04  ppo_omni_v3        quiet 1/3  sway  0.1 cm  steps/min 184.9  | push AUC   3%  V80 0.0  V50 0.0 m/s
+  ... g1fast_03  ppo_bigpool_v1     quiet 3/3  sway  0.4 cm  steps/min   8.7  | push AUC  59%  V80 0.6  V50 0.8 m/s
+  ... g1fast_03  ppo_apollo_focus_v1 quiet 3/3  sway  0.2 cm  steps/min   2.7  | push AUC  50%  V80 0.6  V50 0.8 m/s
+  ... g1fast_04  ppo_bigpool_v1     quiet 0/3  sway  0.0 cm  steps/min 612.8  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... g1fast_04  ppo_apollo_focus_v1 quiet 3/3  sway  0.3 cm  steps/min  19.3  | push AUC  34%  V80 0.0  V50 0.4 m/s
+  ... h1_00      ppo_omni_v3        quiet 3/3  sway  0.7 cm  steps/min   7.3  | push AUC  59%  V80 0.0  V50 1.4 m/s
+  ... h1_00      ppo_apollo_focus_v1 quiet 3/3  sway  0.1 cm  steps/min   4.0  | push AUC  48%  V80 0.2  V50 1.0 m/s
+  ... h1_00      ppo_bigpool_v1     quiet 3/3  sway  0.3 cm  steps/min   8.0  | push AUC  78%  V80 0.0  V50 1.6 m/s
+  ... h1_01      ppo_omni_v3        quiet 3/3  sway  0.2 cm  steps/min   2.7  | push AUC  73%  V80 0.2  V50 1.4 m/s
+  ... h1_02      ppo_omni_v3        quiet 2/3  sway  9.4 cm  steps/min 650.2  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_01      ppo_bigpool_v1     quiet 3/3  sway  0.2 cm  steps/min   8.0  | push AUC  83%  V80 0.6  V50 1.6 m/s
+  ... h1_01      ppo_apollo_focus_v1 quiet 3/3  sway  0.1 cm  steps/min   4.0  | push AUC  67%  V80 0.8  V50 1.2 m/s
+  ... h1_02      ppo_bigpool_v1     quiet 0/3  sway  0.0 cm  steps/min 395.1  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_03      ppo_bigpool_v1     quiet 0/3  sway  0.0 cm  steps/min 820.7  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_03      ppo_omni_v3        quiet 0/3  sway  0.0 cm  steps/min 882.7  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_02      ppo_apollo_focus_v1 quiet 0/3  sway  0.0 cm  steps/min 400.1  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_03      ppo_apollo_focus_v1 quiet 0/3  sway  0.0 cm  steps/min 814.3  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_04      ppo_apollo_focus_v1 quiet 0/3  sway  0.0 cm  steps/min 212.7  | push AUC   2%  V80 0.0  V50 0.0 m/s
+  ... n1_00      ppo_omni_v3        quiet 3/3  sway  0.0 cm  steps/min   4.0  | push AUC  33%  V80 0.2  V50 0.2 m/s
+  ... h1_04      ppo_bigpool_v1     quiet 1/3  sway  4.2 cm  steps/min 225.7  | push AUC   2%  V80 0.0  V50 0.0 m/s
+  ... h1_04      ppo_omni_v3        quiet 3/3  sway  1.8 cm  steps/min  70.0  | push AUC   9%  V80 0.0  V50 0.0 m/s
+  ... n1_00      ppo_apollo_focus_v1 quiet 0/3  sway  0.0 cm  steps/min 109.7  | push AUC  19%  V80 0.0  V50 0.0 m/s
+  ... n1_00      ppo_bigpool_v1     quiet 3/3  sway  0.4 cm  steps/min   5.3  | push AUC  52%  V80 0.2  V50 1.0 m/s
+  ... n1_01      ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   3.3  | push AUC  41%  V80 0.2  V50 0.8 m/s
+  ... n1_01      ppo_apollo_focus_v1 quiet 1/3  sway  0.0 cm  steps/min  80.3  | push AUC  23%  V80 0.0  V50 0.0 m/s
+  ... n1_01      ppo_bigpool_v1     quiet 3/3  sway  0.2 cm  steps/min   2.0  | push AUC  55%  V80 0.2  V50 1.0 m/s
+  ... n1_02      ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   4.7  | push AUC  33%  V80 0.0  V50 0.2 m/s
+  ... n1_02      ppo_apollo_focus_v1 quiet 3/3  sway  0.1 cm  steps/min   6.7  | push AUC  28%  V80 0.0  V50 0.2 m/s
+  ... n1_02      ppo_bigpool_v1     quiet 3/3  sway  0.2 cm  steps/min   1.3  | push AUC  53%  V80 0.0  V50 1.0 m/s
+  ... n1_03      ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min   4.0  | push AUC  50%  V80 0.2  V50 1.0 m/s
+  ... n1_03      ppo_bigpool_v1     quiet 3/3  sway 40.7 cm  steps/min 118.7  | push AUC  14%  V80 0.0  V50 0.0 m/s
+  ... n1_04      ppo_omni_v3        quiet 3/3  sway  0.1 cm  steps/min  10.0  | push AUC  25%  V80 0.0  V50 0.4 m/s
+  ... n1_03      ppo_apollo_focus_v1 quiet 3/3  sway  0.2 cm  steps/min   4.0  | push AUC  41%  V80 0.2  V50 0.8 m/s
+  ... n1_04      ppo_bigpool_v1     quiet 3/3  sway  0.5 cm  steps/min   4.0  | push AUC  36%  V80 0.0  V50 0.8 m/s
+  ... n1_04      ppo_apollo_focus_v1 quiet 3/3  sway  0.1 cm  steps/min   6.7  | push AUC  16%  V80 0.0  V50 0.2 m/s
+
+================ RESULTS (per robot: real body d=0 | mean over the 4 held-out variants) ================
+robot    policy             body  quiet sway cm sway %L steps/min 1-foot stance cm   AUC  V80  V50 V80/sqrt(gL) rec s steps
+asimov   ppo_omni_v3        real   3/3      0.0    0.01       2.7     0%      11.3   66%  0.8  1.0         0.33   1.3   6.7
+asimov   ppo_omni_v3        vars  12/12     0.0    0.01       3.2     0%      10.1   53%  0.3  0.9         0.14   1.1   5.5
+asimov   ppo_bigpool_v1     real   3/3      0.0    0.01       6.7     0%      18.1   70%  0.6  1.2         0.25   1.0   8.5
+asimov   ppo_bigpool_v1     vars  12/12     0.0    0.01       4.3     0%      13.2   49%  0.4  0.9         0.19   1.0   7.2
+asimov   ppo_apollo_focus_v1 real   3/3      0.0    0.00       5.3     0%      19.1   52%  0.2  1.0         0.08   1.3   9.8
+asimov   ppo_apollo_focus_v1 vars  12/12     0.0    0.00       5.5     0%      20.4   37%  0.1  0.7         0.04   1.1   7.9
+
+g1fast   ppo_omni_v3        real   3/3      0.1    0.13       6.7     0%      10.7   42%  0.0  0.4         0.00   1.4   8.7
+g1fast   ppo_omni_v3        vars  10/12     0.2    0.28      50.9     3%      12.8   40%  0.1  0.7         0.05   1.4   7.9
+g1fast   ppo_bigpool_v1     real   2/3      0.4    0.64      65.5     6%      32.4   50%  0.4  0.8         0.15   1.4   8.9
+g1fast   ppo_bigpool_v1     vars   9/12     1.1    1.59     158.9    13%      39.0   38%  0.3  0.5         0.11   1.7   7.5
+g1fast   ppo_apollo_focus_v1 real   2/3      0.1    0.19      59.4     3%      23.6   28%  0.0  0.2         0.00   1.6  10.5
+g1fast   ppo_apollo_focus_v1 vars  10/12     0.2    0.26      47.3     3%      21.8   34%  0.1  0.3         0.05   1.7   9.6
+
+h1       ppo_omni_v3        real   3/3      0.7    0.78       7.3     1%      22.7   59%  0.0  1.4         0.00   1.4   7.3
+h1       ppo_omni_v3        vars   8/12     2.8    3.35     401.4    31%      23.4   21%  0.1  0.3         0.02   1.4   5.3
+h1       ppo_bigpool_v1     real   3/3      0.3    0.36       8.0     1%      36.9   78%  0.0  1.6         0.00   2.0   9.3
+h1       ppo_bigpool_v1     vars   4/12     1.1    1.41     362.4    41%      44.4   21%  0.1  0.4         0.05   3.1  10.8
+h1       ppo_apollo_focus_v1 real   3/3      0.1    0.10       4.0     0%      28.2   48%  0.2  1.0         0.07   1.5   8.1
+h1       ppo_apollo_focus_v1 vars   3/12     0.0    0.03     357.8    45%      44.1   17%  0.2  0.3         0.07   3.0   8.2
+
+n1       ppo_omni_v3        real   3/3      0.0    0.07       4.0     0%       8.0   33%  0.2  0.2         0.08   1.2   8.0
+n1       ppo_omni_v3        vars  12/12     0.1    0.14       5.5     0%       8.3   37%  0.1  0.6         0.04   1.5  11.4
+n1       ppo_bigpool_v1     real   3/3      0.4    0.56       5.3     0%      14.6   52%  0.2  1.0         0.08   1.2  10.2
+n1       ppo_bigpool_v1     vars  12/12    10.4   13.51      31.5     4%      18.4   39%  0.1  0.7         0.02   1.8  12.6
+n1       ppo_apollo_focus_v1 real   0/3      0.0    0.00     109.7    16%      39.2   19%  0.0  0.0         0.00   1.5  12.8
+n1       ppo_apollo_focus_v1 vars  10/12     0.1    0.18      24.4     3%      24.2   27%  0.1  0.3         0.02   1.3   9.5
+
+apollo   ppo_omni_v3        real   1/3      0.1    0.12     308.9    26%      17.7    5%  0.0  0.0         0.00   0.7   6.3
+apollo   ppo_omni_v3        vars   7/12     0.1    0.14     144.7    18%      14.0    8%  0.0  0.2         0.00   0.6   6.0
+apollo   ppo_bigpool_v1     real   3/3      0.4    0.40       7.3     1%      15.9    2%  0.0  0.0         0.00   0.7   6.0
+apollo   ppo_bigpool_v1     vars  11/12     0.2    0.21      60.0     7%      20.3    9%  0.1  0.1         0.02   1.0  10.1
+apollo   ppo_apollo_focus_v1 real   0/3      3.6    3.96     383.3    30%      44.3    3%  0.0  0.0         0.00   0.2   1.5
+apollo   ppo_apollo_focus_v1 vars   6/12     1.1    1.26     178.2    18%      20.9   10%  0.0  0.2         0.00   0.9   7.6
+
+push success by size (all bodies),  0.2  0.4  0.6  0.8  1.0  1.2  1.4  1.6 m/s
+  ppo_omni_v3         68%  48%  46%  39%  28%  18%  14%   7%
+  ppo_bigpool_v1      63%  54%  53%  36%  30%  20%  14%  10%
+  ppo_apollo_focus_v1  59%  34%  42%  32%  24%   9%   6%   1%
+push success by direction (all bodies),    fwd  fwd-L   left back-L   back back-R  right  fwd-R
+  ppo_omni_v3           44%    25%    28%    40%    38%    20%    19%    56%
+  ppo_bigpool_v1        39%    29%    30%    46%    42%    26%    20%    48%
+  ppo_apollo_focus_v1    36%    20%    14%    32%    26%    24%    16%    39%
+
+OVERALL (mean over all bench bodies)
+  ppo_omni_v3        quiet stood 62/75  steps/min 110.1  push AUC  34%  V80 0.14 m/s  V50 0.54 m/s
+  ppo_bigpool_v1     quiet stood 62/75  steps/min 102.4  push AUC  35%  V80 0.21 m/s  V50 0.61 m/s
+  ppo_apollo_focus_v1 quiet stood 49/75  steps/min 120.6  push AUC  26%  V80 0.10 m/s  V50 0.37 m/s
+saved evals/bench_v1.json
