@@ -97,6 +97,8 @@ def main():
     ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--task", default="recover7", help="reward: recover7 (old) or recover8 (pay for standing properly)")
+    ap.add_argument("--fall-pen", type=float, default=50.0, help="reward lost on a fall")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -111,7 +113,7 @@ def main():
     shutil.copyfile(init / "hist_norm.npz", out / "hist_norm.npz")   # copyfile: don't copy the backup's read-only mode
     cfg0 = json.loads((init / "config.json").read_text())
     limit = float(cfg0["action_limit"])
-    json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": "recover7",
+    json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": args.task,
                "action_limit": limit, "robot": args.bases, "pool": args.pool, "randomize": RANDOMIZE,
                "history": HISTORY, "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
                "episode_s": args.episode_s, "args": vars(args)}, open(out / "config.json", "w"), indent=1)
@@ -121,7 +123,7 @@ def main():
     nrm = lambda o: torch.clamp((torch.as_tensor(o, dtype=torch.float32) - h_mean) / h_std, -10, 10)
 
     E = args.envs
-    venv = SubprocVecEnv([make_env(i, args.seed, "recover7", limit, "asimov", True, HISTORY, STRIDE, True, False, None)
+    venv = SubprocVecEnv([make_env(i, args.seed, args.task, limit, "asimov", True, HISTORY, STRIDE, True, False, None)
                           for i in range(E)])
     venv.env_method("set_body_pool", args.pool, bases, args.cache)
     venv.env_method("set_beta", {b: args.beta0 for b in bases})
@@ -134,6 +136,7 @@ def main():
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
     venv.env_method("set_com_weight", args.com_w, args.com_sigma2)
+    venv.env_method("set_fall_penalty", args.fall_pen)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
@@ -154,8 +157,12 @@ def main():
         log_std.data[:] = st["log_std"]
         beta.update({b: v for b, v in st["beta"].items() if b in beta})
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
-        ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
-        args.critic_warmup = 0
+        if cfg0.get("task", "recover7") == args.task:
+            ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
+            args.critic_warmup = 0
+        else:   # new reward: the critic must re-learn values first (actor frozen for --critic-warmup updates)
+            print(f"reward changed {cfg0.get('task', 'recover7')} -> {args.task}: return stats reset, "
+                  f"critic warm-up {args.critic_warmup} updates", flush=True)
         if not args.harness and st.get("harness"):
             harness = dict(st["harness"]); h_max = dict(st.get("harness_max", harness))
         venv.env_method("set_beta", beta)

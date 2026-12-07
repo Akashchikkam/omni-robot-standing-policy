@@ -1343,6 +1343,23 @@ Every body in pool_f1 and pool_f2 has this, so the exam robots (real) differed f
   - Sideways pushes are weakest (right 19–20%).
   - This matches the reward flaw: the policies learned to stay up by stepping, not to stand.
 
+### 5.41 Reward that pays for standing properly (ppo_proper_v1)
+User decision (2026-12-07): "make the reward pay for staying up properly than standing by any means". No training from scratch: continue from bigpool_v1.
+- New task `recover8` (stand_env._proper_stand_reward). There is no flat alive bonus.
+  - Being up earns only 0.3.
+  - The main reward, 2.5, is QUIET standing: both feet down, pelvis still, feet in their proper place (no stagger), near the stand pose. It is gated by time since the last REAL push.
+  - For 2 s after a real push: 0.5 for being up + the step bonus.
+  - Corrective steps still pay. Penalties for sliding, jitter and effort are kept.
+  - Fall penalty 200 (was 50); new `--fall-pen` option.
+- ppo_direct: `--task`, `--fall-pen`. When the reward changes on resume, the return stats are reset and the critic warms up for 40 updates (actor frozen).
+- Sanity check with bigpool_v1 (bench bodies, quiet, 20 s), reward per step:
+  - old: asimov 5.9, n1 5.9, apollo 5.4, g1 4.7; H1 variant flailing 1.1 (645 steps/min) before it falls.
+  - new: asimov 0.92, n1 0.94, apollo 0.75, g1 0.36; H1 flailing -0.43.
+  - Perfect quiet standing would be about 2.8, so today's standers have room to grow. Most of what is missing is foot placement: stance error 7–21 cm, mostly stagger (one foot 5–13 cm forward), as seen in the viewer.
+- First try had a stance width of 5 cm and paid ~0 even to good standers (no gradient). Widened: stance exp(-err/10 cm), pose exp(-err²/1.0).
+- Pool `bodies/pool_f3`: 61 bodies per robot built with the FIXED formula (5.40), seed 0. Log: logs/body_formula_pool_f3.log.
+- Round: resume ppo_bigpool_v1_backup, recover8, fall-pen 200, pool_f3, need-sampling, max-share 0.25, 10M steps. Log: logs/ppo_proper_v1.log. Judge with bench.py against bigpool_v1.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

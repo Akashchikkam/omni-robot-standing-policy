@@ -330,7 +330,7 @@ class AsimovStandEnv(gym.Env):
 
         fell = d.qpos[2] < 0.645 * self.pelvis_z0 or g[2] > -0.6  # pelvis low or tilted > ~53 deg
         if fell:
-            reward -= 50.0
+            reward -= getattr(self, "fall_pen", 50.0)
         truncated = self.steps >= self.max_steps
         self._track_behaviour(g)
         info_bh = {"behaviour": self._behaviour_summary(fell)} if (fell or truncated) else {}
@@ -355,8 +355,12 @@ class AsimovStandEnv(gym.Env):
         # step reward: when a foot lands after a real swing (> 0.15 s in the air)
         first_contact = contact & (self.air_time > 0)
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
-        corrective = self._corrective_step_terms(contact, first_contact) if self.task == "recover7" else 0.0
+        corrective = (self._corrective_step_terms(contact, first_contact)
+                      if self.task in ("recover7", "recover8") else 0.0)
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
+        if self.task == "recover8":
+            return self._proper_stand_reward(tilt2, dz, pose_err, jvel, torque, action, contact, foot_speed2,
+                                             step_rew, corrective, speed2)
 
         extra = (self._torque_aware_terms(torque, dz, disturbed) if self.task == "recover2"
                  else self._posture_terms(calm) if self.task == "recover3"
@@ -387,6 +391,41 @@ class AsimovStandEnv(gym.Env):
             - 1e-4 * np.sum(jvel ** 2)
             - 1e-5 * np.sum(torque ** 2)
         )
+
+    def _proper_stand_reward(self, tilt2, dz, pose_err, jvel, torque, action, contact, foot_speed2, step_rew,
+                             corrective, speed2):
+        """task="recover8": pay for standing PROPERLY, not for staying up by any means (TRAINING_LOG §5.41).
+
+        recover7 paid ~+5 per step just for being up (flat alive bonus) and gave its step bonus whenever the
+        pelvis moved, so a wobbling robot earned reward for stepping. Here:
+          * being up (upright, at height) earns only a little (0.3);
+          * the big reward (2.5) is QUIET standing: both feet down, pelvis still, feet in their proper place
+            (no one-foot-forward stagger), near the stand pose. Gated by time since the last real push (off for 1 s, ramps in over 1 s), so
+            the policy can't fake it by moving;
+          * for 2 s after a REAL push (not after its own wobble): 0.5 for being up + the step bonus;
+          * corrective steps (recover7) still pay when they move the feet back to their place;
+          * every per-step term while up is >= ~0, and a fall costs fall_pen (set_fall_penalty; 200 for
+            recover8 runs) so falling on purpose never pays.
+        """
+        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        up = np.exp(-tilt2 / 0.02) * np.exp(-dz ** 2 / 0.002)
+        both = float(contact.all())
+        still = np.exp(-speed2 / 0.01)                               # ~1 below 0.05 m/s, 0.37 at 0.1 m/s
+        stance = np.exp(-self._stance_err() / 0.10)                  # feet in place: 1 at 0, 0.37 at 10 cm, 0.14 at 20 cm
+        pose = np.exp(-np.sum(pose_err ** 2) / 1.0)                  # wide: today's standers sit at 0.5-1.0 rad^2
+        quiet = both * still * stance * (0.5 + 0.5 * pose)
+        self.last_quiet = float(quiet)
+        return (0.3 * up
+                + 2.5 * up * settled * quiet
+                + (1.0 - settled) * (0.5 * up + 3.0 * step_rew)
+                + corrective
+                - 0.5 * np.sum(contact * foot_speed2)                 # no sliding feet
+                - 0.05 * np.sum((action - self.last_action) ** 2)
+                - 1e-4 * np.sum(jvel ** 2)
+                - 1e-5 * np.sum(torque ** 2))
+
+    def set_fall_penalty(self, p):
+        self.fall_pen = float(p)
 
     def set_variants(self, n, seed=0, per_joint=False):
         """Train on n procedurally varied copies of this robot (size, mass, upper-body weight, motor stiffness
