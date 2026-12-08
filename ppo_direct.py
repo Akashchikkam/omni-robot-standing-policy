@@ -94,6 +94,8 @@ def main():
     ap.add_argument("--focus", default="", help="comma list of robots allowed a bigger cap (--focus-share)")
     ap.add_argument("--focus-share", type=float, default=None, help="cap for --focus robots (default: --max-share)")
     ap.add_argument("--harness", default="", help="support harness per robot, e.g. 'apollo:1.0' (fades as it learns)")
+    ap.add_argument("--until-stands", default="", help="stop once this robot stands 40 s in >=80%% of its last 40 "
+                    "episodes with no harness, e.g. apollo (§5.47)")
     ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
@@ -198,6 +200,7 @@ def main():
     behaviour = collections.defaultdict(list)     # base -> episode behaviour summaries since the last print
     cur_len, steps, upd, t0 = np.zeros(E), 0, 0, time.time()
     best = -1.0
+    free = collections.deque(maxlen=40)
 
     nz = {kv.split(':')[0]: float(kv.split(':')[1]) for kv in args.noise_scale.split(',') if kv}
     env_scale = np.ones(E, np.float32)            # exploration noise multiplier of each env's current robot
@@ -238,6 +241,8 @@ def main():
                 base = inf.get("base", "?")
                 if base in outcomes:
                     outcomes[base].append(surv)
+                    if base == args.until_stands and harness.get(base, 0.0) == 0.0:
+                        free.append(surv > 0.999)           # no-harness episodes of the --until-stands robot
                 recent.append((base, secs, not inf.get("fell", False)))
                 if "behaviour" in inf:
                     behaviour[base].append(inf["behaviour"])
@@ -418,6 +423,10 @@ def main():
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),
                         "harness": harness, "harness_max": h_max, "ladder": ladder, "real": real}, out / "trainer_state.pt")
+            if args.until_stands and len(free) == free.maxlen and np.mean(free) >= 0.8:
+                print(f"{args.until_stands} stands with no harness: {np.mean(free):.0%} of its last {len(free)} episodes "
+                      f"stood 40 s - stopping", flush=True)
+                break
     torch.save(actor.state_dict(), out / "policy.pt")
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)

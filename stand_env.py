@@ -493,6 +493,10 @@ class AsimovStandEnv(gym.Env):
         """Body/world part of the imperfect data, on top of the (randomized) body. Re-applied after a
         mid-episode body change, so the flaws last the whole episode."""
         m, nom = self.model, self._nominal
+        rp = self._rp
+        if not rp and not getattr(self, "_rdirty", False):
+            return                                   # nothing of ours to undo: leave outside edits (realgap.py) alone
+        self._rdirty = bool(rp)
         if not self.randomize:                       # nothing else resets these each episode
             m.body_mass[:], m.body_inertia[:] = nom["mass"], nom["inertia"]
             m.geom_friction[:] = nom["friction"]
@@ -502,7 +506,6 @@ class AsimovStandEnv(gym.Env):
         m.body_ipos[:] = nom["ipos"]
         m.geom_solref[:] = nom["solref"]
         m.opt.solver, m.opt.cone, m.opt.integrator = nom["opt"]
-        rp = self._rp
         if not rp:
             return
         for act in self.pol_act[self.valid > 0]:
@@ -519,8 +522,6 @@ class AsimovStandEnv(gym.Env):
         m.geom_solref[self.floor_id, 0] = rp["soft"]
         if rp["phys"] == "pgs":
             m.opt.solver, m.opt.cone = mujoco.mjtSolver.mjSOL_PGS, mujoco.mjtCone.mjCONE_PYRAMIDAL
-        elif rp["phys"] == "euler":
-            m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
 
     def set_fall_penalty(self, p):
         self.fall_pen = float(p)

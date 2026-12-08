@@ -1544,3 +1544,17 @@ Changes:
 - Start from ppo_bigpool_v1_backup (best stander), task recover9, fall penalty 200, pool_f4 (605 bodies).
 - Apollo exploration noise x0.15 (--noise-scale apollo:0.15) plus the ladder.
 Smoke (11 updates): survival 24 s (was 10 s), Apollo 2/6 stood 40 s (was 0/51).
+
+## 5.47 Why Apollo fell in real_v2, and ppo_apollo_stand_v1 (2026-12-08)
+Results of real_v2 (§5.46) vs bigpool_v1. Bench: quiet stood 48/75 vs 62/75, push AUC 29% vs 35%, Apollo quiet 0/15
+vs 14/15; asimov/g1fast/h1/n1 quiet 48/60 both. Reality gap: lower push recovery in every condition that was applied.
+Eval bug: the motors/payload/slippery/softfloor/physics rows equal clean because `_reality_model` reset the body each
+episode and wiped realgap.py's edits. Fixed in stand_env.py (restore only what imperfect data itself changed; also
+removed the unused Euler branch). Training was not affected.
+Apollo check (scratch script, ladder-0 conditions, 8 x 20 s, real body | pool_f4 body):
+- bigpool_v1: no noise 6/8 | 7/8 stood; noise 0.022 5/8 | 2/8; noise >= 0.05 0/8. Apollo stands, but the training
+  noise (0.146) knocks it over, so it never gets a success to learn from.
+- real_v2: 0/8 | 1/8 even with no noise (falls in ~2 s). The run broke Apollo.
+New run ppo_apollo_stand_v1: from bigpool_v1, recover9, no imperfect data, harness apollo:0.5 fading 0.05 per step,
+Apollo noise x0.3, Apollo share up to 35%. New `--until-stands apollo`: stops once Apollo stands 40 s in >= 80% of
+its last 40 episodes with no harness. Smoke (10 updates): Apollo 3/3 stood with the harness.
