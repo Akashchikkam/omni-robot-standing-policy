@@ -16,3 +16,7 @@ scene_stand.xml
 
 # Compiled body pools (rebuild with build_pool.py)
 bodies/
+
+# Training / eval logs: kept locally, not in git
+logs/
+MUJOCO_LOG.TXT
