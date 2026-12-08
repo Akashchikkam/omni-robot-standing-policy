@@ -1,0 +1,38 @@
+reality gap: 10 bodies x 2 conditions x 2 policies; quiet 2 x 20 s, pushes 8 dirs x [0.4, 0.8, 1.2] m/s
+  ... ppo_bigpool_v1     clean         h1_02      quiet 0/2  steps/min 403.4  pushes recovered   0%  fell 100%
+  ... ppo_bigpool_v1     clean         asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_bigpool_v1     clean         asimov_00  quiet 2/2  steps/min   7.5  pushes recovered  67%  fell  33%
+  ... ppo_bigpool_v1     clean         g1fast_00  quiet 2/2  steps/min   4.5  pushes recovered  50%  fell  50%
+  ... ppo_bigpool_v1     clean         g1fast_02  quiet 2/2  steps/min  15.0  pushes recovered  46%  fell  46%
+  ... ppo_bigpool_v1     clean         h1_00      quiet 2/2  steps/min  15.0  pushes recovered  88%  fell  12%
+  ... ppo_bigpool_v1     clean         n1_00      quiet 2/2  steps/min   7.5  pushes recovered  67%  fell  33%
+  ... ppo_bigpool_v1     clean         apollo_00  quiet 2/2  steps/min  12.0  pushes recovered   0%  fell 100%
+  ... ppo_bigpool_v1     clean         n1_02      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_bigpool_v1     clean         apollo_02  quiet 1/2  steps/min 187.9  pushes recovered   0%  fell 100%
+  ... ppo_bigpool_v1     slippery      asimov_00  quiet 2/2  steps/min  22.5  pushes recovered  92%  fell   8%
+  ... ppo_bigpool_v1     slippery      g1fast_02  quiet 1/2  steps/min 111.8  pushes recovered  17%  fell  83%
+  ... ppo_bigpool_v1     slippery      g1fast_00  quiet 1/2  steps/min 115.0  pushes recovered  33%  fell  67%
+  ... ppo_bigpool_v1     slippery      asimov_02  quiet 2/2  steps/min   9.0  pushes recovered  88%  fell  12%
+  ... ppo_bigpool_v1     slippery      h1_02      quiet 0/2  steps/min 591.2  pushes recovered   0%  fell  92%
+  ... ppo_bigpool_v1     slippery      apollo_00  quiet 0/2  steps/min 1029.4  pushes recovered   0%  fell 100%
+  ... ppo_bigpool_v1     slippery      h1_00      quiet 2/2  steps/min   6.0  pushes recovered  83%  fell  12%
+  ... ppo_bigpool_v1     slippery      n1_02      quiet 2/2  steps/min   3.0  pushes recovered  50%  fell  50%
+  ... ppo_bigpool_v1     slippery      apollo_02  quiet 0/2  steps/min 841.8  pushes recovered   0%  fell  96%
+  ... ppo_bigpool_v1     slippery      n1_00      quiet 1/2  steps/min 183.2  pushes recovered  58%  fell  42%
+  ... ppo_proper_v1_part3 clean         asimov_00  quiet 2/2  steps/min  10.5  pushes recovered  38%  fell  62%
+  ... ppo_proper_v1_part3 clean         asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  29%  fell  54%
+  ... ppo_proper_v1_part3 clean         h1_00      quiet 2/2  steps/min   3.0  pushes recovered  71%  fell  29%
+  ... ppo_proper_v1_part3 clean         n1_00      quiet 1/2  steps/min  43.7  pushes recovered  29%  fell  71%
+  ... ppo_proper_v1_part3 clean         h1_02      quiet 0/2  steps/min 346.4  pushes recovered   0%  fell  92%
+  ... ppo_proper_v1_part3 clean         g1fast_02  quiet 2/2  steps/min  10.5  pushes recovered  54%  fell  46%
+  ... ppo_proper_v1_part3 clean         g1fast_00  quiet 2/2  steps/min   7.5  pushes recovered  58%  fell  42%
+  ... ppo_proper_v1_part3 clean         n1_02      quiet 2/2  steps/min   4.5  pushes recovered  33%  fell  67%
+  ... ppo_proper_v1_part3 clean         apollo_02  quiet 0/2  steps/min 594.5  pushes recovered   0%  fell 100%
+  ... ppo_proper_v1_part3 clean         apollo_00  quiet 1/2  steps/min 267.7  pushes recovered   0%  fell 100%
+  ... ppo_proper_v1_part3 slippery      g1fast_02  quiet 1/2  steps/min 134.6  pushes recovered  12%  fell  83%
+  ... ppo_proper_v1_part3 slippery      asimov_00  quiet 2/2  steps/min  15.0  pushes recovered  62%  fell  38%
+  ... ppo_proper_v1_part3 slippery      asimov_02  quiet 2/2  steps/min   7.5  pushes recovered  54%  fell  46%
+  ... ppo_proper_v1_part3 slippery      n1_00      quiet 0/2  steps/min 409.3  pushes recovered   8%  fell  92%
+  ... ppo_proper_v1_part3 slippery      g1fast_00  quiet 2/2  steps/min  22.5  pushes recovered  38%  fell  62%
+/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/multiprocessing/resource_tracker.py:479: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown: {'/mp-m2e52yt0', '/mp-eon1kguo', '/mp-efwwnomy', '/mp-swht1sj9', '/mp-alaywfzj', '/mp-cv6gtnd1'}
+  warnings.warn(

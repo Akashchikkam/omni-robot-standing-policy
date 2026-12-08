@@ -1389,6 +1389,32 @@ Stopped by the user at part3 778k steps (total about 8.07M of 10M); saved read-o
   - (b) Take Apollo out of training for now, or give it the harness, so it stops pulling the shared policy.
   - (c) Cap the curriculum difficulty (e.g. 0.6) until robots stand reliably, and use fewer or gentler pushes early.
 
+### 5.43 Reality-gap test without a robot (realgap.py, 2026-12-08)
+User: "How can we check the real world usefulness of our policy but i dont have the physical robot" → "try these now".
+- realgap.py tests 10 bench bodies (real d = 0 + one held-out variant per robot), 2 × 20 s quiet + 8 directions × 0.4/0.8/1.2 m/s pushes, with the bench recovery rule. Each condition is compared with clean:
+  - sensor noise; a body-velocity estimate (bias ±0.1 + noise 0.1 m/s); a height estimate (±2 cm + 1 cm)
+  - 20 and 40 ms delay; motor mismatch (kp ×0.8–1.2, torque −20%, joint friction)
+  - +10% payload with the CoM shifted; slippery ground (×0.5); soft floor
+  - another solver (PGS + pyramidal) and another integrator (Euler); all-real = sensors + velocity + height + 20 ms + motors + payload
+  - Motion safety: action power above 5 Hz, time at the torque limit, max joint speed, mechanical power.
+- **Observation problem found:** the policy reads EXACT body linear velocity and EXACT pelvis height (stand_env._frame), which a real robot only has as estimates.
+- Results (evals/realgap_v1.txt), pushes recovered, bigpool_v1 | proper_v1:
+  - clean 44% | 31%
+  - sensors 25 | 19; velocity estimate 12 | 5; height 47 | 28
+  - delay 20 ms 24 | 19; delay 40 ms 2 | 4
+  - motors 42 | 33; payload 33 | 16; soft floor 41 | 31
+  - PGS 39 | 30; Euler 36 | 20
+  - **all-real 3% | 0%**; quiet stood with all-real 5/20 | 3/20
+- Slippery: the first run was a test bug (only the floor was halved, but MuJoCo uses the higher friction of the two). After the fix: bigpool quiet 17 → 11 /20, pushes 44 → 42%. The proper_v1 rerun was interrupted after 5 bodies (evals/realgap_v1_slippery.txt).
+- G1 depends on simulator details: bigpool G1 pushes clean 48% → PGS 8% → Euler 0%.
+- Motion safety (clean): 25–57% of action power is above 5 Hz (jittery; real motors would buzz and heat). Max joint speed reaches 22 rad/s on G1. Torque saturation is low (≤3%) except in falls.
+- Reading: **not deployable yet.** The two biggest killers are the body-velocity estimate (−32 points) and delay (−20 at 20 ms, −42 at 40 ms), then sensor noise (−19). Robust to: height noise, motor mismatch, soft floor, solver (except G1).
+- Fixes for the next training (can resume, observation size unchanged):
+  - Feed a noisy, biased velocity estimate (or zero) and a noisy height in the same slots.
+  - Train with sensor noise and a random 0–40 ms delay.
+  - Add an action-smoothness term or filter against >5 Hz jitter.
+  - Randomize solver/contact settings.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
