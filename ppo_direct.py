@@ -99,6 +99,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--task", default="recover7", help="reward: recover7 (old) or recover8 (pay for standing properly)")
     ap.add_argument("--fall-pen", type=float, default=50.0, help="reward lost on a fall")
+    ap.add_argument("--reality", type=float, default=0.0, help="imperfect data level reached (0..1), see stand_env.set_reality")
+    ap.add_argument("--reality-ramp", type=float, default=0.3, help="share of --steps over which --reality ramps up from 0")
+    ap.add_argument("--ladder", default="", help="robots that start easy (no pushes / bad starts / randomization / imperfect data) and climb with success, e.g. apollo")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -137,6 +140,9 @@ def main():
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
     venv.env_method("set_com_weight", args.com_w, args.com_sigma2)
     venv.env_method("set_fall_penalty", args.fall_pen)
+    ladder = {b: 0.0 for b in args.ladder.split(",") if b}
+    venv.env_method("set_ladder", ladder)
+    venv.env_method("set_reality", 0.0)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
@@ -165,6 +171,9 @@ def main():
                   f"critic warm-up {args.critic_warmup} updates", flush=True)
         if not args.harness and st.get("harness"):
             harness = dict(st["harness"]); h_max = dict(st.get("harness_max", harness))
+        if st.get("ladder"):
+            ladder.update({b: v for b, v in st["ladder"].items() if b in ladder})
+            venv.env_method("set_ladder", ladder)
         venv.env_method("set_beta", beta)
         print(f"resumed {init}: noise {log_std.exp().mean():.3f}, difficulty {beta}", flush=True)
     venv.env_method("set_harness", harness)
@@ -281,10 +290,22 @@ def main():
                         stop = True
         upd += 1
 
+        # imperfect data ramps up over the first --reality-ramp share of the run (§5.44)
+        if args.reality > 0 and upd % 10 == 1:
+            venv.env_method("set_reality", args.reality * min(1.0, steps / max(1.0, args.reality_ramp * args.steps)))
+
         # performance-based curriculum, per training robot
         changed = []
         for b in bases:
             o = outcomes[b]
+            if b in ladder and ladder[b] < 1.0 and len(o) >= 20:     # ladder first: pushes, bad starts, randomization
+                m = float(np.mean(o))
+                if m > 0.6:
+                    ladder[b] = round(min(1.0, ladder[b] + 0.1), 2); o.clear(); changed.append(f"{b} ladder {ladder[b]:.1f}")
+                elif m < 0.3 and ladder[b] > 0.0:
+                    ladder[b] = round(max(0.0, ladder[b] - 0.1), 2); o.clear(); changed.append(f"{b} ladder {ladder[b]:.1f}")
+                venv.env_method("set_ladder", ladder)
+                continue
             if len(o) >= 20 and harness.get(b, 0.0) > 0:      # harnessed: fade the harness, keep difficulty
                 m = float(np.mean(o))
                 if m > 0.8:
@@ -344,7 +365,9 @@ def main():
             print("    per robot (s survived | difficulty" + (" | data share" if args.need_sampling else "") + "): " + "  ".join(
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
                 + (f"|{share[b]:.0%}" if args.need_sampling else "")
-                + (f"|harness {harness[b]:.2f}" if b in harness else "") for b in bases), flush=True)
+                + (f"|harness {harness[b]:.2f}" if b in harness else "")
+                + (f"|ladder {ladder[b]:.1f}" if b in ladder else "") for b in bases)
+                + (f"   imperfect data {args.reality * min(1.0, steps / max(1.0, args.reality_ramp * args.steps)):.2f}" if args.reality > 0 else ""), flush=True)
             for b in bases:
                 bl = behaviour.pop(b, [])
                 if not bl:
@@ -372,7 +395,7 @@ def main():
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),
-                        "harness": harness, "harness_max": h_max}, out / "trainer_state.pt")
+                        "harness": harness, "harness_max": h_max, "ladder": ladder}, out / "trainer_state.pt")
     torch.save(actor.state_dict(), out / "policy.pt")
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)

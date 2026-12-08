@@ -132,13 +132,16 @@ class AsimovStandEnv(gym.Env):
         self.foot_bodies = [m.body(b).id for b in foot_bodies]
         self._nominal = dict(mass=m.body_mass.copy(), inertia=m.body_inertia.copy(),
                              friction=m.geom_friction.copy(), gain=m.actuator_gainprm.copy(),
-                             bias=m.actuator_biasprm.copy(), force=m.actuator_forcerange.copy())
+                             bias=m.actuator_biasprm.copy(), force=m.actuator_forcerange.copy(),
+                             frictionloss=m.dof_frictionloss.copy(), ipos=m.body_ipos.copy(),
+                             solref=m.geom_solref.copy(), opt=(m.opt.solver, m.opt.cone, m.opt.integrator))
         self._renderer = None
 
     def _randomize_body(self, rng):
         """New hidden body variation each episode (masses, friction, motor strength)."""
         m, nom, r = self.model, self._nominal, self.randomize
-        u = lambda frac, size=None: rng.uniform(1 - frac, 1 + frac, size)
+        e = getattr(self, "_ease", 1.0)                       # Apollo ladder: 0 = exact body
+        u = lambda frac, size=None: rng.uniform(1 - e * frac, 1 + e * frac, size)
         k = u(r.get("mass", 0), m.nbody)                       # per-link mass scale
         m.body_mass[:] = nom["mass"] * k
         m.body_inertia[:] = nom["inertia"] * k[:, None]
@@ -189,6 +192,21 @@ class AsimovStandEnv(gym.Env):
         return np.concatenate(self._hist[::self.history_stride])
 
     def _frame(self):
+        f = self._frame_true()
+        rl = getattr(self, "_rl", None)
+        if rl:                                             # imperfect data (set_reality)
+            rng, n, v = self.np_random, len(self.valid), self.valid
+            f[0:3] += rng.normal(0, 0.02 * rl["noise"], 3)
+            f[3:6] += rng.normal(0, 0.05 * rl["noise"], 3) * 0.25
+            f[6:9] += rl["v_bias"] + rng.normal(0, 0.1 * rl["vel"], 3)
+            f[9] += rl["h_bias"] + rng.normal(0, 0.01 * rl["vel"])
+            f[10:10 + n] += v * rng.normal(0, 0.01 * rl["noise"], n)
+            f[10 + n:10 + 2 * n] += v * rng.normal(0, 0.2 * rl["noise"], n) * 0.05
+            if self.feel:
+                f[10 + 3 * n:10 + 4 * n] *= 1 + rng.normal(0, 0.05 * rl["noise"], n)
+        return f
+
+    def _frame_true(self):
         d = self.data
         R = d.xmat[1].reshape(3, 3)
         lin_vel = R.T @ d.qvel[0:3]
@@ -241,8 +259,11 @@ class AsimovStandEnv(gym.Env):
         elif self._pool:
             self._use_body(self._pool[rng.integers(len(self._pool))])
         m, d = self.model, self.data    # after the body switch (before 2026-12-04 this reset the OLD body)
+        base_now = self.body_var.get("base", self.robot) if self.body_var else self.robot
+        self._ease = float(getattr(self, "ladder", {}).get(base_now, 1.0))
         if self.randomize:
             self._randomize_body(rng)
+        self._apply_reality(rng, base_now)
         self._priv = self._privileged()
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
         d.xfrc_applied[:] = 0.0
@@ -253,7 +274,7 @@ class AsimovStandEnv(gym.Env):
         if self.bad_start:                       # proper-stance reference, before any perturbation
             stance_ref = self._stance()
         d.qpos[self.pol_qadr] += rng.uniform(-self.init_noise, self.init_noise, len(self.pol_qadr))
-        self.started_bad = bool(self.bad_start) and rng.random() < self.bad_start
+        self.started_bad = bool(self.bad_start) and rng.random() < self.bad_start * self._ease
         if self.started_bad:
             self._apply_bad_stance(rng)
         d.qvel[0:2] = rng.uniform(-0.1, 0.1, 2)
@@ -283,10 +304,13 @@ class AsimovStandEnv(gym.Env):
         target = self.ctrl_default.copy()
         new = np.clip(self.q_default[self.pol_qadr] + self.sign * ACTION_SCALE * action, self.pol_lo, self.pol_hi)
         target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored
+        if getattr(self, "_delay", 0):                    # imperfect data: command arrives 20-40 ms late
+            self._dq.append(target)
+            target = self._dq.pop(0) if len(self._dq) > self._delay else self.ctrl_default.copy()
         d.ctrl[:] = target
 
         # random push: instantaneous horizontal velocity kick to the pelvis
-        if self.push_prob > 0 and self.np_random.random() < self.push_prob and not self.quiet:
+        if self.push_prob > 0 and self.np_random.random() < self.push_prob * self._ease and not self.quiet:
             ang = self.np_random.uniform(0, 2 * np.pi)
             dv = self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
             if self.push_by_height:
@@ -295,8 +319,9 @@ class AsimovStandEnv(gym.Env):
             self.push_log.append((self.steps, dv.copy()))   # for analysis (fall_study.py); no effect on training
             self.last_push_step = self.steps
 
-        if self.mid_change_p and self.randomize and self.np_random.random() < self.mid_change_p:
+        if self.mid_change_p and self.randomize and self.np_random.random() < self.mid_change_p * self._ease:
             self._randomize_body(self.np_random)      # the body changes mid-episode (mass, friction, motors)
+            self._reality_model()
             self._priv = self._privileged()
         if self.h_s > 0:                               # harness force recomputed every physics substep (stable)
             for _ in range(FRAME_SKIP):
@@ -356,9 +381,9 @@ class AsimovStandEnv(gym.Env):
         first_contact = contact & (self.air_time > 0)
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
         corrective = (self._corrective_step_terms(contact, first_contact)
-                      if self.task in ("recover7", "recover8") else 0.0)
+                      if self.task in ("recover7", "recover8", "recover9") else 0.0)
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
-        if self.task == "recover8":
+        if self.task in ("recover8", "recover9"):
             return self._proper_stand_reward(tilt2, dz, pose_err, jvel, torque, action, contact, foot_speed2,
                                              step_rew, corrective, speed2)
 
@@ -407,7 +432,10 @@ class AsimovStandEnv(gym.Env):
           * every per-step term while up is >= ~0, and a fall costs fall_pen (set_fall_penalty; 200 for
             recover8 runs) so falling on purpose never pays.
         """
-        settled = np.clip((self.steps - self.last_push_step - 50) / 50.0, 0.0, 1.0)
+        # recover9 (§5.44): recovery pays more and for longer: free for 1.5 s after a push, quiet standing ramps in
+        # over the next 1.5 s, and being up while recovering pays 1.5 (recover8: 1 s + 1 s, 0.5)
+        g0, g1, w_rec = (75, 75, 1.5) if self.task == "recover9" else (50, 50, 0.5)
+        settled = np.clip((self.steps - self.last_push_step - g0) / g1, 0.0, 1.0)
         up = np.exp(-tilt2 / 0.02) * np.exp(-dz ** 2 / 0.002)
         both = float(contact.all())
         still = np.exp(-speed2 / 0.01)                               # ~1 below 0.05 m/s, 0.37 at 0.1 m/s
@@ -417,12 +445,76 @@ class AsimovStandEnv(gym.Env):
         self.last_quiet = float(quiet)
         return (0.3 * up
                 + 2.5 * up * settled * quiet
-                + (1.0 - settled) * (0.5 * up + 3.0 * step_rew)
+                + (1.0 - settled) * (w_rec * up + 3.0 * step_rew)
                 + corrective
                 - 0.5 * np.sum(contact * foot_speed2)                 # no sliding feet
                 - 0.05 * np.sum((action - self.last_action) ** 2)
                 - 1e-4 * np.sum(jvel ** 2)
                 - 1e-5 * np.sum(torque ** 2))
+
+    def set_reality(self, level):
+        """Imperfect data (TRAINING_LOG §5.44), level 0..1 (a dict per robot or one number). Each episode draws its
+        own amount up to the level: sensor noise, a biased/noisy body-velocity and height estimate, 0-40 ms
+        command delay, per-motor stiffness / torque / joint friction, payload with a CoM shift, slippery or soft
+        ground, and sometimes another MuJoCo solver or integrator. Same flaws as realgap.py."""
+        self.reality = level if isinstance(level, dict) else {"*": float(level)}
+
+    def set_ladder(self, ease):
+        """Apollo ladder: per robot 0..1, scales pushes, bad starts, body randomization and imperfect data
+        (0 = exact body, no pushes, normal start). Robots not listed: 1."""
+        self.ladder = dict(ease)
+
+    def _apply_reality(self, rng, base):
+        """Draw this episode's imperfect data (amounts up to the level), then apply the body/world part."""
+        lv = getattr(self, "reality", {})
+        lvl = float(lv.get(base, lv.get("*", 0.0))) * self._ease
+        self._delay, self._dq, self._rl, self._rp = 0, [], None, None
+        if lvl > 0:
+            a = lambda: rng.uniform(0, lvl)
+            vel, mo, pl = a(), a(), a()
+            self._rl = dict(noise=a(), vel=vel, v_bias=rng.uniform(-0.1, 0.1, 3) * vel,
+                            h_bias=rng.uniform(-0.02, 0.02) * vel)
+            self._delay = int(rng.integers(0, 3)) if rng.random() < lvl else 0
+            nu = self.model.nu
+            r = rng.random()
+            self._rp = dict(kp=rng.uniform(1 - 0.2 * mo, 1 + 0.2 * mo, nu), tq=1 - 0.2 * mo * rng.random(nu),
+                            fl=0.02 * mo, pl=0.1 * pl, shift=rng.uniform(-0.03, 0.03, 2) * pl,
+                            slip=1 - 0.5 * a() * (rng.random() < 0.5), soft=0.02 + 0.03 * a() * (rng.random() < 0.5),
+                            phys="pgs" if r < 0.15 * lvl else "euler" if r < 0.3 * lvl else None)
+        self._reality_model()
+
+    def _reality_model(self):
+        """Body/world part of the imperfect data, on top of the (randomized) body. Re-applied after a
+        mid-episode body change, so the flaws last the whole episode."""
+        m, nom = self.model, self._nominal
+        if not self.randomize:                       # nothing else resets these each episode
+            m.body_mass[:], m.body_inertia[:] = nom["mass"], nom["inertia"]
+            m.geom_friction[:] = nom["friction"]
+            m.actuator_gainprm[:], m.actuator_biasprm[:] = nom["gain"], nom["bias"]
+            m.actuator_forcerange[:] = nom["force"]
+        m.dof_frictionloss[:] = nom["frictionloss"]
+        m.body_ipos[:] = nom["ipos"]
+        m.geom_solref[:] = nom["solref"]
+        m.opt.solver, m.opt.cone, m.opt.integrator = nom["opt"]
+        rp = self._rp
+        if not rp:
+            return
+        for act in self.pol_act[self.valid > 0]:
+            m.actuator_gainprm[act, 0] *= rp["kp"][act]
+            m.actuator_biasprm[act, 1] *= rp["kp"][act]
+            m.actuator_forcerange[act] *= rp["tq"][act]
+            m.dof_frictionloss[m.jnt_dofadr[m.actuator_trnid[act, 0]]] = rp["fl"] * m.actuator_forcerange[act, 1]
+        M = float(nom["mass"].sum())
+        m0 = m.body_mass[1]
+        m.body_mass[1] += rp["pl"] * M
+        m.body_inertia[1] *= m.body_mass[1] / m0
+        m.body_ipos[1, :2] += rp["shift"] * M / m.body_mass[1]
+        m.geom_friction[:, 0] *= rp["slip"]
+        m.geom_solref[self.floor_id, 0] = rp["soft"]
+        if rp["phys"] == "pgs":
+            m.opt.solver, m.opt.cone = mujoco.mjtSolver.mjSOL_PGS, mujoco.mjtCone.mjCONE_PYRAMIDAL
+        elif rp["phys"] == "euler":
+            m.opt.integrator = mujoco.mjtIntegrator.mjINT_EULER
 
     def set_fall_penalty(self, p):
         self.fall_pen = float(p)

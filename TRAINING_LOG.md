@@ -1415,6 +1415,22 @@ User: "How can we check the real world usefulness of our policy but i dont have 
   - Add an action-smoothness term or filter against >5 Hz jitter.
   - Randomize solver/contact settings.
 
+### 5.44 Training with imperfect data (ppo_real_v1)
+User decision (2026-12-08): "add these imperfect-data and lets train a round". Goal: stand AND recover from shoves even with imperfect data; bigger body pool.
+- **Imperfect data in training** (stand_env.set_reality, same flaws as realgap.py). Each episode draws its own amount of each flaw, up to the current level:
+  - sensor noise; a biased + noisy body-velocity and height estimate
+  - 0–40 ms command delay
+  - per-motor stiffness ±20%, torque −20%, joint friction
+  - +10% payload with a CoM shift
+  - sometimes slippery (×0.5 grip) or soft ground
+  - 15% another solver (PGS), 15% Euler integrator
+  The flaws are restored every episode and re-applied after mid-episode body changes. Level ramps 0 → 1 over the first 30% of the run (`--reality 1 --reality-ramp 0.3`).
+- **Apollo ladder** (`--ladder apollo`). Apollo starts easy: no pushes, normal start, exact body, no imperfect data. Its ladder goes +0.1 when > 60% of its recent episodes reach full length (−0.1 below 30%). The ladder scales pushes, bad starts, randomization and imperfect data. The other robots are unchanged.
+- **recover9 reward:** recover8 with stronger recovery. Free for 1.5 s after a push (was 1 s), quiet standing ramps in over 1.5 s, and being up while recovering pays 1.5 (was 0.5). This answers 5.42: recover8 made push recovery worse.
+- **Pool** `bodies/pool_f4`: 121 bodies per robot (was 61), 605 total, fixed formula, seed 2. Log: logs/body_formula_pool_f4.log.
+- **Round:** resume ppo_bigpool_v1_backup (best on bench and realgap), recover9, fall-pen 200, pool_f4, need-sampling, max-share 0.25, 10M steps; critic warm-up because the reward changed. Log: logs/ppo_real_v1.log. smoke_reality.py passed: flaws reset exactly; Apollo at ladder 0 gets no pushes or flaws.
+- Judge with bench.py + realgap.py against bigpool_v1.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |
