@@ -170,6 +170,8 @@ def main():
     ap.add_argument("--widen", type=float, default=0.0, help="0 = exactly the training robots' range")
     ap.add_argument("--pool", default=None, help="save bodies to bodies/<pool> (default: only test)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--start", type=int, default=0, help="continue a stopped build: skip bodies before this index "
+                    "(their random draws are still taken, so later bodies are identical)")
     args = ap.parse_args()
     rr = train_ranges(args.widen)
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
@@ -179,7 +181,15 @@ def main():
     print("   " + "  ".join(f"{k} {rr[k][0]:.2f}-{rr[k][1]:.2f}" for k in show), flush=True)
     for base in args.bases.split(","):
         rng = np.random.default_rng(zlib.crc32(base.encode()) + 1000 * args.seed)
-        for i in range(args.n + 1):
+        if args.start:                                         # draws per body: one per formula number + size + mass
+            spec0, jm0, ft0 = robots.base_spec(base)
+            robots._strip_visual(spec0)
+            r0, _ = robots._finish(base, spec0, ref if base != "asimov" else None, jm0, ft0)
+            cur = measure_model(r0.model, dict(joint_map=r0.joint_map, sign=list(r0.sign), stand_z=r0.stand_z), base)
+            per_body = sum(not np.isnan(cur[k]) for k in KEYS) + 2
+            for _ in range(args.start * per_body):
+                rng.uniform()
+        for i in range(args.start, args.n + 1):
             d = 0.0 if i == 0 else (i - 0.5) / args.n          # spread evenly, like build_pool.py
             t = time.time()
             r, tgt, got, spec = make_formula_variant(base, rng, rr, ref, d)
