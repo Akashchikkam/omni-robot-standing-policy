@@ -1558,3 +1558,9 @@ Apollo check (scratch script, ladder-0 conditions, 8 x 20 s, real body | pool_f4
 New run ppo_apollo_stand_v1: from bigpool_v1, recover9, no imperfect data, harness apollo:0.5 fading 0.05 per step,
 Apollo noise x0.3, Apollo share up to 35%. New `--until-stands apollo`: stops once Apollo stands 40 s in >= 80% of
 its last 40 episodes with no harness. Smoke (10 updates): Apollo 3/3 stood with the harness.
+Result (15M, never stopped early): the Apollo harness stayed between 0.30 and 0.38 the whole run, so Apollo never
+trained without help. Bench (evals/bench_apollo_stand_v1.txt), bigpool_v1 -> apollo_stand_v1: quiet stood 62 -> 49/75,
+push AUC 35 -> 26%, V50 0.61 -> 0.35. Apollo quiet 14/15 -> 0/15 with stance 83 cm (feet splay = leans on the
+harness). g1fast quiet 11 -> 15/15, asimov 15/15 both, h1 7 -> 6/15, n1 15 -> 13/15. bigpool_v1 stays best.
+Lesson: a lift harness teaches Apollo to hang in it (third time). Next: an Apollo-only teacher from bigpool_v1, then
+distill it into the one policy.
