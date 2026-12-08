@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--focus-share", type=float, default=None, help="cap for --focus robots (default: --max-share)")
     ap.add_argument("--harness", default="", help="support harness per robot, e.g. 'apollo:1.0' (fades as it learns)")
     ap.add_argument("--until-stands", default="", help="stop once this robot stands 40 s in >=80%% of its last 40 "
-                    "episodes with no harness, e.g. apollo (§5.47)")
+                    "episodes with no harness and its ladder at 1, e.g. apollo (§5.47)")
     ap.add_argument("--harness-step", type=float, default=0.1, help="harness change per fade decision")
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
@@ -241,7 +241,7 @@ def main():
                 base = inf.get("base", "?")
                 if base in outcomes:
                     outcomes[base].append(surv)
-                    if base == args.until_stands and harness.get(base, 0.0) == 0.0:
+                    if base == args.until_stands and harness.get(base, 0.0) == 0.0 and ladder.get(base, 1.0) >= 1.0:
                         free.append(surv > 0.999)           # no-harness episodes of the --until-stands robot
                 recent.append((base, secs, not inf.get("fell", False)))
                 if "behaviour" in inf:

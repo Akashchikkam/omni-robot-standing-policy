@@ -1564,3 +1564,9 @@ push AUC 35 -> 26%, V50 0.61 -> 0.35. Apollo quiet 14/15 -> 0/15 with stance 83 
 harness). g1fast quiet 11 -> 15/15, asimov 15/15 both, h1 7 -> 6/15, n1 15 -> 13/15. bigpool_v1 stays best.
 Lesson: a lift harness teaches Apollo to hang in it (third time). Next: an Apollo-only teacher from bigpool_v1, then
 distill it into the one policy.
+
+## 5.48 ppo_apollo_only_v1 — Apollo trained alone (teacher) (2026-12-08)
+From bigpool_v1, Apollo bodies only (pool_f4, 121), recover9, fall penalty 200, no harness, ladder apollo (starts
+with no shoves / bad starts / randomization, climbs on >60% success), Apollo noise x0.1, up to 8M steps.
+`--until-stands` now also needs the ladder at 1. Smoke (noise x0.15): 5/55 episodes stood 40 s at the start.
+Plan: once Apollo stands, distill it into the one policy, with bigpool_v1 as the teacher for the other 4 robots.
