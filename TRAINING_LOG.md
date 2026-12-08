@@ -1591,3 +1591,8 @@ apollo  -1.8 cm             0.23           0.31          0.09
 Apollo has the smallest support base for its height (tall CoM 0.94 m on 22 x 30 cm feet). The CoM is not far back
 when still, but Apollo mostly falls BACKWARD (§5.47 check), matching the user's "heavy back + narrow stance" idea.
 Possible fix if v2 fails: a wider Apollo stance in its start / nominal pose.
+Result (4M): failed. Steps now the right size (mean KL 0.017), but Apollo stayed at ladder 0, ~7% of episodes stood
+40 s, survival 5.5 -> ~6.5 s. Check (8 x 20 s, no shoves): real body 0/8 at every noise level (bigpool_v1: 6/8 with no
+noise), pool bodies 1-2/8. Falls mostly BACKWARD (real body, no noise: 7 of 8).
+apollo_only_v1 damaged Apollo and 4M at the right step size did not repair it. Next: start again from bigpool_v1 and
+fix the backward tip (wider stance / CoM over the feet in Apollo's start pose).
