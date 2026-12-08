@@ -1577,3 +1577,17 @@ The noise scale shrinks Apollo's sigma 10x but the actor learning rate stayed 5e
 relative to sigma and the KL early stop fires after the first minibatch with KL already 13x over. The same effect
 (scale 0.15, 25% of samples) explains Apollo breaking in real_v2.
 Fix to try: --lr-actor scaled with the noise (1.5e-5 at x0.1, KL ~ step^2 -> ~0.01).
+
+## 5.49 ppo_apollo_only_v2 + Apollo balance geometry (2026-12-08)
+4M round on Apollo only, from ppo_apollo_only_v1_backup (user's choice), same setup but --lr-actor 1.5e-5 (fixes the
+20x-too-big steps of §5.48).
+Body check (start pose, real robots; support = sole contact spheres; CoM height h):
+robot   CoM vs foot centre  foot length/h  foot width/h  back margin/h
+asimov  -3.3 cm             0.28           0.38          0.09
+g1fast  +0.8 cm             0.29           0.40          0.15
+h1      -5.8 cm             0.33           0.40          0.10
+n1      -1.0 cm             0.35           0.45          0.16
+apollo  -1.8 cm             0.23           0.31          0.09
+Apollo has the smallest support base for its height (tall CoM 0.94 m on 22 x 30 cm feet). The CoM is not far back
+when still, but Apollo mostly falls BACKWARD (§5.47 check), matching the user's "heavy back + narrow stance" idea.
+Possible fix if v2 fails: a wider Apollo stance in its start / nominal pose.
