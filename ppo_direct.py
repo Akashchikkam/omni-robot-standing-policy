@@ -99,8 +99,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--task", default="recover7", help="reward: recover7 (old) or recover8 (pay for standing properly)")
     ap.add_argument("--fall-pen", type=float, default=50.0, help="reward lost on a fall")
-    ap.add_argument("--reality", type=float, default=0.0, help="imperfect data level reached (0..1), see stand_env.set_reality")
-    ap.add_argument("--reality-ramp", type=float, default=0.3, help="share of --steps over which --reality ramps up from 0")
+    ap.add_argument("--reality", type=float, default=0.0, help="max imperfect data level (0..1), see stand_env.set_reality; each robot climbs to it only while it succeeds (§5.46)")
     ap.add_argument("--reset-return-stats", action="store_true", help="on resume: drop the saved reward scale "
                     "(e.g. after a simulation blow-up) and warm the critic up again (§5.45)")
     ap.add_argument("--noise-scale", default="", help="per-robot exploration noise multiplier, e.g. apollo:0.2 (§5.45)")
@@ -145,7 +144,8 @@ def main():
     venv.env_method("set_fall_penalty", args.fall_pen)
     ladder = {b: 0.0 for b in args.ladder.split(",") if b}
     venv.env_method("set_ladder", ladder)
-    venv.env_method("set_reality", 0.0)
+    real = {b: 0.0 for b in bases}                  # per-robot imperfect data level (success-gated, §5.46)
+    venv.env_method("set_reality", real)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
@@ -174,6 +174,9 @@ def main():
                   f"critic warm-up {args.critic_warmup} updates", flush=True)
         if not args.harness and st.get("harness"):
             harness = dict(st["harness"]); h_max = dict(st.get("harness_max", harness))
+        if st.get("real"):
+            real.update({b: v for b, v in st["real"].items() if b in real})
+            venv.env_method("set_reality", real)
         if st.get("ladder"):
             ladder.update({b: v for b, v in st["ladder"].items() if b in ladder})
             venv.env_method("set_ladder", ladder)
@@ -301,10 +304,6 @@ def main():
                         stop = True
         upd += 1
 
-        # imperfect data ramps up over the first --reality-ramp share of the run (§5.44)
-        if args.reality > 0 and upd % 10 == 1:
-            venv.env_method("set_reality", args.reality * min(1.0, steps / max(1.0, args.reality_ramp * args.steps)))
-
         # performance-based curriculum, per training robot
         changed = []
         for b in bases:
@@ -327,13 +326,25 @@ def main():
                     o.clear()
                 venv.env_method("set_harness", harness)
             elif len(o) >= 20:
+                # success raises whichever is behind (shoves = beta, imperfect data = real), failure lowers whichever
+                # is ahead, so a robot only gets more flaws / harder shoves once it stands with what it has (§5.46)
                 m = float(np.mean(o))
-                if m > 0.8 and beta[b] < 1.0:
-                    beta[b] = round(min(1.0, beta[b] + 0.1), 2); o.clear(); changed.append(f"{b}+")
-                elif m < 0.4 and beta[b] > 0.0:
-                    beta[b] = round(max(0.0, beta[b] - 0.1), 2); o.clear(); changed.append(f"{b}-")
+                rr = real[b] / args.reality if args.reality > 0 else 1.0
+                if m > 0.8 and (beta[b] < 1.0 or rr < 1.0):
+                    if rr < beta[b] or beta[b] >= 1.0:
+                        real[b] = round(min(args.reality, real[b] + 0.1 * args.reality), 3); changed.append(f"{b} data+")
+                    else:
+                        beta[b] = round(min(1.0, beta[b] + 0.1), 2); changed.append(f"{b}+")
+                    o.clear()
+                elif m < 0.4 and (beta[b] > 0.0 or real[b] > 0.0):
+                    if real[b] > 0.0 and (rr >= beta[b] or beta[b] <= 0.0):
+                        real[b] = round(max(0.0, real[b] - 0.1 * args.reality), 3); changed.append(f"{b} data-")
+                    else:
+                        beta[b] = round(max(0.0, beta[b] - 0.1), 2); changed.append(f"{b}-")
+                    o.clear()
         if changed:
             venv.env_method("set_beta", beta)
+            venv.env_method("set_reality", real)
 
         # need-based sampling: share of STEPS per robot ~ how far it is from surviving the whole episode
         # (floor --min-share so stood robots aren't forgotten); episodes are picked ~ share / mean episode length,
@@ -377,8 +388,8 @@ def main():
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
                 + (f"|{share[b]:.0%}" if args.need_sampling else "")
                 + (f"|harness {harness[b]:.2f}" if b in harness else "")
-                + (f"|ladder {ladder[b]:.1f}" if b in ladder else "") for b in bases)
-                + (f"   imperfect data {args.reality * min(1.0, steps / max(1.0, args.reality_ramp * args.steps)):.2f}" if args.reality > 0 else ""), flush=True)
+                + (f"|ladder {ladder[b]:.1f}" if b in ladder else "")
+                + (f"|data {real[b]:.1f}" if args.reality > 0 else "") for b in bases), flush=True)
             for b in bases:
                 bl = behaviour.pop(b, [])
                 if not bl:
@@ -406,7 +417,7 @@ def main():
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),
-                        "harness": harness, "harness_max": h_max, "ladder": ladder}, out / "trainer_state.pt")
+                        "harness": harness, "harness_max": h_max, "ladder": ladder, "real": real}, out / "trainer_state.pt")
     torch.save(actor.state_dict(), out / "policy.pt")
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)

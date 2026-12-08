@@ -1534,3 +1534,13 @@ User decision (2026-12-08): "add these imperfect-data and lets train a round". G
 4. **More eval episodes** (50/cell) for less noise; add a "1.0 m/s, varied" leaderboard.
 5. Sim-to-real prep: actuator latency, observation noise, ONNX export for Menlo's humanoid-policy-viewer.
 6. Walking: imitation of `asimov_1_walking.npz` from menloresearch/asimov-1-amp (check licence first).
+
+## 5.46 ppo_real_v2 — imperfect data only once a robot stands (2026-12-08)
+ppo_real_v1 (resumed) stopped at 2.15M: imperfect data ramped by step count (0.84 by 2.1M) while robots
+still fell (episodes ~10 s, Apollo 0/51). Start point was also the already-damaged real_v1 checkpoint.
+Changes:
+- Imperfect data is now per robot and success-gated: >80% full episodes raises whichever is behind
+  (shoves = difficulty, or data +0.1), <40% lowers whichever is ahead. --reality-ramp removed.
+- Start from ppo_bigpool_v1_backup (best stander), task recover9, fall penalty 200, pool_f4 (605 bodies).
+- Apollo exploration noise x0.15 (--noise-scale apollo:0.15) plus the ladder.
+Smoke (11 updates): survival 24 s (was 10 s), Apollo 2/6 stood 40 s (was 0/51).
