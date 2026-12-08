@@ -1431,6 +1431,16 @@ User decision (2026-12-08): "add these imperfect-data and lets train a round". G
 - **Round:** resume ppo_bigpool_v1_backup (best on bench and realgap), recover9, fall-pen 200, pool_f4, need-sampling, max-share 0.25, 10M steps; critic warm-up because the reward changed. Log: logs/ppo_real_v1.log. smoke_reality.py passed: flaws reset exactly; Apollo at ladder 0 gets no pushes or flaws.
 - Judge with bench.py + realgap.py against bigpool_v1.
 
+### 5.45 ppo_real_v1 broke at about 1.1M steps: simulation blow-up (2026-12-08)
+- The value loss went to 0.000 at about 1.1M steps, and the saved reward scale (return variance) was 8.4e15. Cause: the Euler integrator in the imperfect-data mix blows up. Joint speeds reached 4e7 rad/s and one step gave a reward of -1.3e6, which wrecked the reward normalization so all later rewards counted as ~0.
+- Fixes in stand_env:
+  - Euler removed from training (PGS stays, 30% × level).
+  - Guard: non-finite or > 100 rad/s → ends as a fall with the normal fall penalty, and the observation is cleaned.
+  - Re-test with Euler forced: worst step -201 (a normal fall).
+- ppo_direct `--reset-return-stats`: on resume, drop the saved reward scale and warm the critic up again.
+- Apollo finding (not applied to this run): training exploration noise alone knocks the clean Apollo over. bigpool_v1 on clean Apollo stood 4/10 with no noise, 0/10 with noise 0.05 or 0.146. `--noise-scale apollo:0.15` was added to ppo_direct but is NOT used in this resume (the user asked to only resume).
+- Resumed (user: "only do that resume the training"): from runs/ppo_real_v1_part1_backup (1,556,480 steps, read-only; log logs/ppo_real_v1_part1.log) for the remaining 8,443,520 steps with --reset-return-stats. Same settings otherwise. Log: logs/ppo_real_v1_part2.log. The imperfect-data level ramps again from 0 because the step counter restarts.
+
 ### 5.4 Zero-shot transfer (before training on the new body)
 
 | Policy → new body | Result |

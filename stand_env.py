@@ -354,12 +354,18 @@ class AsimovStandEnv(gym.Env):
         self.last_action = action
 
         fell = d.qpos[2] < 0.645 * self.pelvis_z0 or g[2] > -0.6  # pelvis low or tilted > ~53 deg
+        blown = not (np.isfinite(d.qvel).all() and np.isfinite(reward)) or float(np.max(np.abs(d.qvel))) > 100.0
+        if blown:                                # simulation exploded: count it as a fall, never a huge reward (§5.45)
+            fell, reward = True, 0.0
         if fell:
             reward -= getattr(self, "fall_pen", 50.0)
         truncated = self.steps >= self.max_steps
         self._track_behaviour(g)
         info_bh = {"behaviour": self._behaviour_summary(fell)} if (fell or truncated) else {}
-        return self._obs(), float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
+        obs = self._obs()
+        if blown:
+            obs = np.nan_to_num(obs, nan=0.0, posinf=0.0, neginf=0.0)
+        return obs, float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
                                                                        "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
                                                                        "d": self.body_d}
@@ -480,7 +486,7 @@ class AsimovStandEnv(gym.Env):
             self._rp = dict(kp=rng.uniform(1 - 0.2 * mo, 1 + 0.2 * mo, nu), tq=1 - 0.2 * mo * rng.random(nu),
                             fl=0.02 * mo, pl=0.1 * pl, shift=rng.uniform(-0.03, 0.03, 2) * pl,
                             slip=1 - 0.5 * a() * (rng.random() < 0.5), soft=0.02 + 0.03 * a() * (rng.random() < 0.5),
-                            phys="pgs" if r < 0.15 * lvl else "euler" if r < 0.3 * lvl else None)
+                            phys="pgs" if r < 0.3 * lvl else None)   # no Euler: it blows up (§5.45)
         self._reality_model()
 
     def _reality_model(self):

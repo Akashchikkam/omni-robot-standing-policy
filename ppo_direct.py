@@ -101,6 +101,9 @@ def main():
     ap.add_argument("--fall-pen", type=float, default=50.0, help="reward lost on a fall")
     ap.add_argument("--reality", type=float, default=0.0, help="imperfect data level reached (0..1), see stand_env.set_reality")
     ap.add_argument("--reality-ramp", type=float, default=0.3, help="share of --steps over which --reality ramps up from 0")
+    ap.add_argument("--reset-return-stats", action="store_true", help="on resume: drop the saved reward scale "
+                    "(e.g. after a simulation blow-up) and warm the critic up again (§5.45)")
+    ap.add_argument("--noise-scale", default="", help="per-robot exploration noise multiplier, e.g. apollo:0.2 (§5.45)")
     ap.add_argument("--ladder", default="", help="robots that start easy (no pushes / bad starts / randomization / imperfect data) and climb with success, e.g. apollo")
     args = ap.parse_args()
 
@@ -163,7 +166,7 @@ def main():
         log_std.data[:] = st["log_std"]
         beta.update({b: v for b, v in st["beta"].items() if b in beta})
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
-        if cfg0.get("task", "recover7") == args.task:
+        if cfg0.get("task", "recover7") == args.task and not args.reset_return_stats:
             ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
             args.critic_warmup = 0
         else:   # new reward: the critic must re-learn values first (actor frozen for --critic-warmup updates)
@@ -193,20 +196,25 @@ def main():
     cur_len, steps, upd, t0 = np.zeros(E), 0, 0, time.time()
     best = -1.0
 
+    nz = {kv.split(':')[0]: float(kv.split(':')[1]) for kv in args.noise_scale.split(',') if kv}
+    env_scale = np.ones(E, np.float32)            # exploration noise multiplier of each env's current robot
     while steps < args.steps:
         B_obs = np.zeros((T, E, obs.shape[1]), np.float32)
         B_priv = np.zeros((T, E, CPRIV_DIM), np.float32)
         B_act = np.zeros((T, E, 13), np.float32)
         B_logp, B_val, B_rew, B_done = (np.zeros((T, E), np.float32) for _ in range(4))
+        B_sc = np.ones((T, E), np.float32)
         raw_rew = []
         for t in range(T):
             with torch.no_grad():
                 on = nrm(obs)
                 mu = actor(on)
-                std = log_std.exp()
+                sc = torch.tensor(env_scale)[:, None]
+                std = log_std.exp() * sc
                 a = mu + std * torch.randn_like(mu)
-                logp = (-0.5 * ((a - mu) / std) ** 2 - log_std - 0.5 * np.log(2 * np.pi)).sum(1)
+                logp = (-0.5 * ((a - mu) / std) ** 2 - torch.log(std) - 0.5 * np.log(2 * np.pi)).sum(1)
                 v = critic(on, pnorm(cpriv))
+            B_sc[t] = env_scale
             B_obs[t], B_priv[t], B_act[t], B_logp[t], B_val[t] = obs, cpriv, a.numpy(), logp.numpy(), v.numpy()
             obs2, r, dones, infos = venv.step(np.clip(a.numpy(), -limit, limit))
             raw_rew.append(r.mean())
@@ -235,6 +243,7 @@ def main():
             B_rew[t], B_done[t] = r, dones
             obs = obs2
             for i, inf in enumerate(infos):
+                env_scale[i] = nz.get(inf.get("base", ""), 1.0) if not dones[i] else 1.0
                 if not dones[i]:
                     cpriv[i, :8] = inf["priv"]      # hidden body params may change mid-episode
             steps += E
@@ -258,6 +267,7 @@ def main():
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
         LP = torch.tensor(B_logp.reshape(-1))
+        SC = torch.tensor(B_sc.reshape(-1, 1))
         ADV = torch.tensor(adv.reshape(-1))
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
         RET = torch.tensor(ret.reshape(-1))
@@ -273,7 +283,8 @@ def main():
                 vls.append(vl.item())
                 if train_actor and not stop:
                     mu = actor(O[idx])
-                    lp = (-0.5 * ((A[idx] - mu) / log_std.exp()) ** 2 - log_std - 0.5 * np.log(2 * np.pi)).sum(1)
+                    sd = log_std.exp() * SC[idx]
+                    lp = (-0.5 * ((A[idx] - mu) / sd) ** 2 - torch.log(sd) - 0.5 * np.log(2 * np.pi)).sum(1)
                     ratio = (lp - LP[idx]).exp()
                     pl = -torch.min(ratio * ADV[idx], ratio.clamp(0.8, 1.2) * ADV[idx]).mean()
                     if args.mirror_w:
