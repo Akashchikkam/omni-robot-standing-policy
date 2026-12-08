@@ -1570,3 +1570,10 @@ From bigpool_v1, Apollo bodies only (pool_f4, 121), recover9, fall penalty 200, 
 with no shoves / bad starts / randomization, climbs on >60% success), Apollo noise x0.1, up to 8M steps.
 `--until-stands` now also needs the ladder at 1. Smoke (noise x0.15): 5/55 episodes stood 40 s at the start.
 Plan: once Apollo stands, distill it into the one policy, with bigpool_v1 as the teacher for the other 4 robots.
+Result (8M, no early stop): failed. The Apollo ladder never left 0 (0.1 -> 0 three times), about 7-10% of episodes
+stood 40 s, and mean survival fell from 15.6 s to ~5.5 s.
+Cause found: policy steps far too big. Mean KL per update 0.21 vs target 0.01 (apollo_stand_v1 0.018, real_v2 0.033).
+The noise scale shrinks Apollo's sigma 10x but the actor learning rate stayed 5e-5, so each step is ~10x too big
+relative to sigma and the KL early stop fires after the first minibatch with KL already 13x over. The same effect
+(scale 0.15, 25% of samples) explains Apollo breaking in real_v2.
+Fix to try: --lr-actor scaled with the noise (1.5e-5 at x0.1, KL ~ step^2 -> ~0.01).
