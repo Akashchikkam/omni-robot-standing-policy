@@ -20,3 +20,6 @@ bodies/
 # Training / eval logs: kept locally, not in git
 logs/
 MUJOCO_LOG.TXT
+
+# Social media post drafts: kept locally, not in git
+docs/post_*.md
