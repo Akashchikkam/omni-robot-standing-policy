@@ -72,9 +72,23 @@ Total training: **318M environment steps** across 57 runs, ≈ **29.8 hours** of
 
 ---
 
-## ▶ Resume here (2026-12-04)
+## ▶ Resume here (2026-12-08)
 
-**State:** 57 runs, ~318M steps, ~29.8 h. §5.32: v4 (standing focus) worse; unseen robots fall sideways (right) —
+**Best policy: `runs/ppo_bigpool_v1_backup`** (§5.38). Every later round was worse (§5.46–5.50). Training robots:
+asimov, g1fast, h1, n1, apollo (Berkeley set aside). Unseen, never trained or benchmarked: R1, H1-2, H2, T1,
+Adam Lite, OP3. Body pool: `bodies/pool_f4` (121 formula bodies per robot, formula checked 2026-12-08: targets within
+3 %, d=0 = real robot, L/R symmetric). Benchmarks: `bench.py` (held-out bodies), `realgap.py` (real-world flaws).
+- **Open 1, Apollo:** stands still with bigpool_v1 (14/15) but never survives shoves; every Apollo round so far made
+  it worse (harness, Apollo-only, smaller steps, wider stance §5.47–5.50). Mostly falls backward; smallest foot base
+  for its height. Next idea: check whether recover9 pays Apollo more for standing than for falling (reward_breakdown).
+- **Open 2, real-world flaws:** delay and estimated body speed hurt most (40 ms delay 2 %, all flaws 3 % of shoves
+  recovered). Training with flaws (`ppo_real_v2`) cost shove recovery everywhere.
+- **Rules learned:** with `--noise-scale x` also scale `--lr-actor` by about x (else KL 20x over target, §5.48);
+  `--stance` is saved in config and applied by bench/realgap/play.
+- **Repo:** `logs/` is local only (in .gitignore, removed from all git history 2026-12-08; old history in
+  `../omni-robot-standing-policy-before-log-removal-2026-12-08.bundle`). Push only when the user asks.
+
+**Earlier state (2026-12-04):** 57 runs, ~318M steps, ~29.8 h. §5.32: v4 (standing focus) worse; unseen robots fall sideways (right) —
 check ankle-roll wiring next. Best: **`ppo_omni_v3`** (§5.31, need-based sampling): H1-2 9/10 and R1
 6/10 stand 20 s. Before that: §5.30 — `ppo_omni_v2` (6 train / 6 unseen robots) did not
 improve any unseen robot. Previous: Round 3 (§5.29) committed locally as 102f613 (not pushed; push only when
