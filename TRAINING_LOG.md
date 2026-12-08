@@ -1610,3 +1610,9 @@ bigpool_v1 on Apollo, 8 x 20 s no shoves, stood (no noise | noise 0.022), real b
   stance 3 roll 0.03                         6|6 / 6|4
 Picked stance 2. Training smoke (Apollo only, noise x0.15): 14/39 stood 40 s (was 5/55), ladder 0 -> 0.1 at once.
 Run: from bigpool_v1, Apollo only, recover9, --lr-actor 1.5e-5, noise x0.15, ladder, --until-stands, 6M steps.
+Result (6M, steps the right size, mean KL 0.013): no gain. Ladder reached 0.3 once, ended at 0. Training stood-40-s
+share fell 36% -> 17%, survival 18 -> 14 s. Check with the stance (8 x 20 s, no shoves, stood no noise | noise 0.022):
+real 6|1, pool 4|3 (bigpool_v1 with the same stance: 5|7, 3|4). The stance helps bigpool_v1 a little; 6M of PPO on
+Apollo does not improve it.
+Motors are not the cause: Apollo in body units (M g L) hip 0.47, knee 0.46, ankle 0.21 torque, ankle kp 0.127, all
+inside the training robots' range (H1 stands with ankle torque 0.09 and kp 0.09).
