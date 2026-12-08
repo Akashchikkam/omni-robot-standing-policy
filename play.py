@@ -8,6 +8,7 @@ Ctrl and right-drag to apply a force. Random pushes also happen every few second
 The episode resets itself when the robot falls or after 20 s.
 """
 import argparse
+import json
 import time
 
 import mujoco
@@ -32,7 +33,7 @@ def main():
                     help="shove every N seconds at full --push-speed, random direction (0 = random small shoves)")
     args = ap.parse_args()
 
-    limit, robot, obs_kw = 1.0, args.robot or "asimov", {}
+    limit, robot, obs_kw, cfg = 1.0, args.robot or "asimov", {}, {}
     if args.pd_only:
         act = lambda o: np.zeros(13)
     else:
@@ -49,6 +50,8 @@ def main():
     env = AsimovStandEnv(push_prob=0.0 if (args.no_pushes or args.push_every) else 0.005,
                          push_speed=args.push_speed, init_noise=0.0, action_limit=limit, robot=robot,
                          **obs_kw)
+    if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
+        env.set_stance(json.loads(cfg["args"]["stance"]))
     env.model.opt.gravity[2] = -9.81 * args.gravity
     if args.no_limit:
         env.max_steps = 10 ** 12

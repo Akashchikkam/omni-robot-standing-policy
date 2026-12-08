@@ -105,6 +105,8 @@ def main():
     ap.add_argument("--reset-return-stats", action="store_true", help="on resume: drop the saved reward scale "
                     "(e.g. after a simulation blow-up) and warm the critic up again (§5.45)")
     ap.add_argument("--noise-scale", default="", help="per-robot exploration noise multiplier, e.g. apollo:0.2 (§5.45)")
+    ap.add_argument("--stance", default="", help='per-robot stand pose change, JSON, e.g. '
+                    '\'{"apollo": {"hip_roll": 0.05, "ankle_roll": 0.05}}\' (§5.50; bench/realgap/play read it from config)')
     ap.add_argument("--ladder", default="", help="robots that start easy (no pushes / bad starts / randomization / imperfect data) and climb with success, e.g. apollo")
     args = ap.parse_args()
 
@@ -146,6 +148,8 @@ def main():
     venv.env_method("set_fall_penalty", args.fall_pen)
     ladder = {b: 0.0 for b in args.ladder.split(",") if b}
     venv.env_method("set_ladder", ladder)
+    if args.stance:
+        venv.env_method("set_stance", json.loads(args.stance))
     real = {b: 0.0 for b in bases}                  # per-robot imperfect data level (success-gated, §5.46)
     venv.env_method("set_reality", real)
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]

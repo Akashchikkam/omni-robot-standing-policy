@@ -1596,3 +1596,17 @@ Result (4M): failed. Steps now the right size (mean KL 0.017), but Apollo stayed
 noise), pool bodies 1-2/8. Falls mostly BACKWARD (real body, no noise: 7 of 8).
 apollo_only_v1 damaged Apollo and 4M at the right step size did not repair it. Next: start again from bigpool_v1 and
 fix the backward tip (wider stance / CoM over the feet in Apollo's start pose).
+
+## 5.50 Apollo stance (wider, weight forward) + ppo_apollo_stance_v1 (2026-12-08)
+New `stand_env.set_stance` / `ppo_direct --stance` (saved in config; bench.py, realgap.py, play.py apply it): per-robot
+radians added to the stand keyframe, both legs (right mirrored), moving start pose, action centre and pose reference.
+Probe (Apollo stand keyframe): hip_roll+ankle_roll 0.05 -> feet centres 23 -> 30 cm apart, soles stay flat;
+hip_pitch +0.05 / ankle_pitch -0.05 -> CoM vs foot centre -3.3 -> +0.2 cm. Full forward shift was too much for
+bigpool_v1 (0/8, falls forward in 1.6 s).
+bigpool_v1 on Apollo, 8 x 20 s no shoves, stood (no noise | noise 0.022), real body / pool bodies:
+  old stance                                 6|5 / 7|2
+  stance 1 roll 0.05                         6|6 / 4|4  (falls back)
+  stance 2 roll 0.05 + pitch 0.02 forward    5|7 / 3|4  (falls split fwd/back)
+  stance 3 roll 0.03                         6|6 / 6|4
+Picked stance 2. Training smoke (Apollo only, noise x0.15): 14/39 stood 40 s (was 5/55), ladder 0 -> 0.1 at once.
+Run: from bigpool_v1, Apollo only, recover9, --lr-actor 1.5e-5, noise x0.15, ladder, --until-stands, 6M steps.

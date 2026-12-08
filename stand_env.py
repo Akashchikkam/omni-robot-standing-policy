@@ -264,6 +264,7 @@ class AsimovStandEnv(gym.Env):
         if self.randomize:
             self._randomize_body(rng)
         self._apply_reality(rng, base_now)
+        self._apply_stance(base_now)
         self._priv = self._privileged()
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
         d.xfrc_applied[:] = 0.0
@@ -522,6 +523,28 @@ class AsimovStandEnv(gym.Env):
         m.geom_solref[self.floor_id, 0] = rp["soft"]
         if rp["phys"] == "pgs":
             m.opt.solver, m.opt.cone = mujoco.mjtSolver.mjSOL_PGS, mujoco.mjtCone.mjCONE_PYRAMIDAL
+
+    def set_stance(self, offsets):
+        """Per-robot stand pose change (§5.50), e.g. {"apollo": {"hip_roll": 0.05, "ankle_roll": -0.05}}: radians
+        added to both legs in the canonical (Asimov) convention, left as given and right mirrored.
+        Moves the start pose, the action centre and the pose reference together. Robots not listed: unchanged."""
+        self.stance = {b: dict(v) for b, v in offsets.items()}
+
+    def _apply_stance(self, base):
+        """Rebuild this body's 'stand' keyframe from its original one plus the stance offsets of its robot."""
+        m = self.model
+        if not hasattr(self, "_key_orig"):
+            self._key_orig = {}
+        ko = self._key_orig.setdefault(id(m), (m.key_qpos[self.key.id].copy(), m.key_ctrl[self.key.id].copy()))
+        q, c = ko[0].copy(), ko[1].copy()
+        for j, dv in getattr(self, "stance", {}).get(base, {}).items():
+            for side, mirror in (("left", 1.0), ("right", -1.0)):    # right axes are mirrored (scene.STAND_POSE)
+                i = scene.POLICY_JOINTS.index(f"{side}_{j}_joint")
+                if self.valid[i]:
+                    q[self.pol_qadr[i]] += self.sign[i] * mirror * dv
+                    c[self.pol_act[i]] += self.sign[i] * mirror * dv
+        m.key_qpos[self.key.id], m.key_ctrl[self.key.id] = q, c
+        self.q_default, self.ctrl_default = q.copy(), c.copy()
 
     def set_fall_penalty(self, p):
         self.fall_pen = float(p)

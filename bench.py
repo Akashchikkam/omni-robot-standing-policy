@@ -44,6 +44,8 @@ def make_env(cfg, pool, base, name):
     env.body_pool = {name: env.body_pool[name]}               # exactly this body
     env.set_beta({base: 1.0})
     env.set_episode_seconds(60.0)
+    if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
+        env.set_stance(json.loads(cfg["args"]["stance"]))
     return env
 
 
