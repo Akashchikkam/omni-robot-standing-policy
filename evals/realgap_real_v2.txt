@@ -1,0 +1,161 @@
+reality gap: 10 bodies x 13 conditions x 1 policies; quiet 2 x 20 s, pushes 8 dirs x [0.4, 0.8, 1.2] m/s
+  ... ppo_real_v2        clean         h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        clean         asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        clean         asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        clean         g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        clean         g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        clean         h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        clean         n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        clean         n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        clean         apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        clean         apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        sensors       asimov_02  quiet 2/2  steps/min  25.5  pushes recovered  17%  fell  42%
+  ... ppo_real_v2        sensors       asimov_00  quiet 2/2  steps/min 121.5  pushes recovered   4%  fell  42%
+  ... ppo_real_v2        sensors       h1_02      quiet 0/2  steps/min 604.6  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        sensors       g1fast_00  quiet 2/2  steps/min 126.0  pushes recovered   0%  fell  33%
+  ... ppo_real_v2        sensors       g1fast_02  quiet 2/2  steps/min 105.0  pushes recovered   4%  fell  42%
+  ... ppo_real_v2        sensors       apollo_00  quiet 0/2  steps/min 548.9  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        sensors       h1_00      quiet 2/2  steps/min   4.5  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        sensors       n1_02      quiet 2/2  steps/min 165.0  pushes recovered  12%  fell  58%
+  ... ppo_real_v2        sensors       n1_00      quiet 2/2  steps/min  67.5  pushes recovered  17%  fell  54%
+  ... ppo_real_v2        linvel        asimov_02  quiet 2/2  steps/min 174.0  pushes recovered   0%  fell  38%
+  ... ppo_real_v2        sensors       apollo_02  quiet 0/2  steps/min 561.6  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        linvel        h1_02      quiet 0/2  steps/min 577.1  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        linvel        asimov_00  quiet 2/2  steps/min 264.0  pushes recovered   0%  fell  29%
+  ... ppo_real_v2        linvel        g1fast_02  quiet 1/2  steps/min 243.2  pushes recovered   0%  fell  58%
+  ... ppo_real_v2        linvel        n1_00      quiet 0/2  steps/min 214.2  pushes recovered  12%  fell  58%
+  ... ppo_real_v2        linvel        h1_00      quiet 2/2  steps/min   6.0  pushes recovered  46%  fell  38%
+  ... ppo_real_v2        linvel        g1fast_00  quiet 2/2  steps/min 243.0  pushes recovered   0%  fell  29%
+  ... ppo_real_v2        linvel        n1_02      quiet 0/2  steps/min 214.5  pushes recovered   4%  fell  62%
+  ... ppo_real_v2        linvel        apollo_00  quiet 0/2  steps/min 593.1  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        height        asimov_00  quiet 2/2  steps/min   9.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        linvel        apollo_02  quiet 0/2  steps/min 602.0  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        height        g1fast_02  quiet 1/2  steps/min  92.8  pushes recovered  29%  fell  54%
+  ... ppo_real_v2        height        asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  67%  fell  33%
+  ... ppo_real_v2        height        g1fast_00  quiet 2/2  steps/min  10.5  pushes recovered  46%  fell  46%
+  ... ppo_real_v2        height        h1_02      quiet 1/2  steps/min 682.2  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        height        n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        height        n1_02      quiet 2/2  steps/min  34.5  pushes recovered  38%  fell  62%
+  ... ppo_real_v2        height        h1_00      quiet 2/2  steps/min   4.5  pushes recovered  67%  fell  33%
+  ... ppo_real_v2        height        apollo_00  quiet 0/2  steps/min 300.8  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        height        apollo_02  quiet 0/2  steps/min 306.5  pushes recovered   4%  fell  96%
+  ... ppo_real_v2        delay20       asimov_00  quiet 2/2  steps/min   9.0  pushes recovered   8%  fell  50%
+  ... ppo_real_v2        delay20       h1_00      quiet 1/2  steps/min  57.8  pushes recovered  33%  fell  67%
+  ... ppo_real_v2        delay20       g1fast_02  quiet 0/2  steps/min 290.4  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay20       g1fast_00  quiet 2/2  steps/min 303.0  pushes recovered   4%  fell  92%
+  ... ppo_real_v2        delay20       asimov_02  quiet 2/2  steps/min   4.5  pushes recovered  50%  fell  50%
+  ... ppo_real_v2        delay20       h1_02      quiet 1/2  steps/min 680.1  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay20       n1_00      quiet 2/2  steps/min  22.5  pushes recovered  17%  fell  83%
+  ... ppo_real_v2        delay20       n1_02      quiet 1/2  steps/min 138.0  pushes recovered   4%  fell  92%
+  ... ppo_real_v2        delay40       g1fast_00  quiet 0/2  steps/min 448.6  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay20       apollo_00  quiet 0/2  steps/min 692.6  pushes recovered   4%  fell  96%
+  ... ppo_real_v2        delay20       apollo_02  quiet 0/2  steps/min 294.8  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay40       asimov_00  quiet 2/2  steps/min 387.0  pushes recovered   0%  fell  75%
+  ... ppo_real_v2        delay40       g1fast_02  quiet 0/2  steps/min 583.2  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay40       asimov_02  quiet 2/2  steps/min   6.0  pushes recovered   4%  fell  75%
+  ... ppo_real_v2        delay40       h1_00      quiet 1/2  steps/min  39.0  pushes recovered   4%  fell  96%
+  ... ppo_real_v2        delay40       h1_02      quiet 0/2  steps/min 553.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        delay40       n1_00      quiet 1/2  steps/min 124.6  pushes recovered   4%  fell  92%
+  ... ppo_real_v2        delay40       apollo_02  quiet 0/2  steps/min 380.1  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay40       n1_02      quiet 0/2  steps/min 308.8  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        delay40       apollo_00  quiet 0/2  steps/min 758.6  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        motors        asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        motors        asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        motors        g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        motors        h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        motors        g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        motors        apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        motors        n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        motors        n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        motors        h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        motors        apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        payload       asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        payload       asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        payload       g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        payload       g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        payload       h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        payload       n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        payload       h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        payload       apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        payload       n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        slippery      asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        payload       apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        slippery      g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        slippery      h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        slippery      asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        slippery      g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        slippery      h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        slippery      n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        slippery      n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        slippery      apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        slippery      apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        softfloor     asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        softfloor     asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        softfloor     g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        softfloor     h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        softfloor     g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        softfloor     h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        softfloor     n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        softfloor     apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        softfloor     n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        physics-pgs   g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        softfloor     apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        physics-pgs   asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        physics-pgs   asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        physics-pgs   g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        physics-pgs   h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        physics-pgs   h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        physics-pgs   n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        physics-pgs   apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        physics-pgs   n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        physics-pgs   apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        physics-euler g1fast_02  quiet 2/2  steps/min   9.0  pushes recovered  42%  fell  54%
+  ... ppo_real_v2        physics-euler asimov_00  quiet 2/2  steps/min   6.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        physics-euler asimov_02  quiet 2/2  steps/min   6.0  pushes recovered  58%  fell  42%
+  ... ppo_real_v2        physics-euler h1_02      quiet 1/2  steps/min 613.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        physics-euler g1fast_00  quiet 2/2  steps/min  12.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        physics-euler h1_00      quiet 2/2  steps/min   3.0  pushes recovered  62%  fell  38%
+  ... ppo_real_v2        physics-euler n1_00      quiet 2/2  steps/min  18.0  pushes recovered  46%  fell  54%
+  ... ppo_real_v2        physics-euler apollo_02  quiet 0/2  steps/min 538.7  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        physics-euler apollo_00  quiet 0/2  steps/min 515.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        physics-euler n1_02      quiet 2/2  steps/min  31.5  pushes recovered  33%  fell  62%
+  ... ppo_real_v2        all-real      asimov_00  quiet 2/2  steps/min 384.0  pushes recovered   0%  fell  38%
+  ... ppo_real_v2        all-real      g1fast_02  quiet 0/2  steps/min 337.0  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        all-real      g1fast_00  quiet 0/2  steps/min 410.9  pushes recovered   0%  fell  96%
+  ... ppo_real_v2        all-real      h1_02      quiet 0/2  steps/min 487.5  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        all-real      h1_00      quiet 1/2  steps/min  63.9  pushes recovered   8%  fell  79%
+  ... ppo_real_v2        all-real      asimov_02  quiet 2/2  steps/min 342.0  pushes recovered   0%  fell  46%
+  ... ppo_real_v2        all-real      n1_00      quiet 0/2  steps/min 208.1  pushes recovered   4%  fell  88%
+  ... ppo_real_v2        all-real      apollo_00  quiet 0/2  steps/min 543.9  pushes recovered   0%  fell 100%
+  ... ppo_real_v2        all-real      n1_02      quiet 0/2  steps/min 358.5  pushes recovered   0%  fell  79%
+  ... ppo_real_v2        all-real      apollo_02  quiet 0/2  steps/min 370.0  pushes recovered   0%  fell 100%
+
+================ REALITY GAP (all 10 bodies; recovered = ended standing still) ================
+
+ppo_real_v2
+  condition     quiet stood steps/min pushes recovered  fell   asimov  g1fast      h1      n1  apollo   (recovered per robot)
+  clean            15/20        175.4       35%          63%      60%     44%     31%     40%      0%
+  sensors          14/20        233.0       11% ( -24)   61%      10%      2%     29%     15%      0%
+  linvel            9/20        313.1        6% ( -29)   61%       0%      0%     23%      8%      0%
+  height           14/20        146.5       36% (  +1)   62%      65%     38%     33%     42%      2%
+  delay20          11/20        249.3       12% ( -23)   83%      29%      2%     17%     10%      2%
+  delay40           6/20        359.0        1% ( -34)   93%       2%      0%      2%      2%      0%
+  motors           15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  payload          15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  slippery         15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  softfloor        15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  physics-pgs      15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  physics-euler    15/20        175.4       35% (  +0)   63%      60%     44%     31%     40%      0%
+  all-real          5/20        350.6        1% ( -34)   82%       0%      0%      4%      2%      0%
+  motion safety (clean, 20 s, one 0.6 m/s push at 5 s):
+    asimov_00  stood  action power >5 Hz 28.0%  time at torque limit 32.9%  max joint speed  15.2 rad/s  mech power  0.62 W/kg
+    asimov_02  stood  action power >5 Hz 31.6%  time at torque limit  1.2%  max joint speed  15.1 rad/s  mech power  0.39 W/kg
+    g1fast_00  stood  action power >5 Hz 37.9%  time at torque limit  0.0%  max joint speed  18.2 rad/s  mech power  0.79 W/kg
+    g1fast_02  stood  action power >5 Hz 35.9%  time at torque limit  0.0%  max joint speed  19.6 rad/s  mech power  1.19 W/kg
+    h1_00      FELL  action power >5 Hz 26.6%  time at torque limit  8.8%  max joint speed  19.4 rad/s  mech power  3.14 W/kg
+    h1_02      FELL  action power >5 Hz 19.7%  time at torque limit  3.5%  max joint speed  22.3 rad/s  mech power  6.72 W/kg
+    n1_00      stood  action power >5 Hz 33.7%  time at torque limit  2.6%  max joint speed  14.8 rad/s  mech power  0.79 W/kg
+    n1_02      stood  action power >5 Hz 20.5%  time at torque limit  4.9%  max joint speed  17.7 rad/s  mech power  1.45 W/kg
+    apollo_00  FELL  action power >5 Hz  5.6%  time at torque limit  5.3%  max joint speed   2.6 rad/s  mech power  2.13 W/kg
+    apollo_02  FELL  action power >5 Hz  5.0%  time at torque limit  7.8%  max joint speed   3.4 rad/s  mech power  0.63 W/kg
+saved evals/realgap_real_v2.json

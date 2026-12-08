@@ -16,7 +16,37 @@ recovers from shoves, `stand_student_v3` holds a proper quiet stance (Asimov ful
 turned); it switches on sensed body speed at once (rotation/tilt spikes must last 3 steps) and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
 Watch it: `.venv/bin/mjpython play.py runs/switch_v6_db3i --robot g1`
 
-## Latest milestone (2026-12-03): one policy on robots it never saw
+## Latest milestone (2026-12-08): 5 training robots, 605 bodies, a fair benchmark and real-world flaws
+
+The robot set grew to **11 humanoids**: 5 to train on (Asimov 1, Unitree G1, Unitree H1, Fourier N1, Apptronik Apollo)
+and 6 kept unseen (Unitree R1, H1-2, H2, Booster T1, PNDbotics Adam Lite, Robotis OP3). The unseen ones are never used
+in training or benchmarks, so they can test the policy later.
+
+![The eleven humanoids: five trained on, six kept unseen](docs/images/robot_lineup_11.png)
+
+* **One body formula, 605 bodies.** Every training robot is reshaped in body units (mass share of each segment, thigh
+  and shin length, foot length, hip width, motor strength and stiffness per M·g·L), 120 variants per robot. Checked:
+  every number lands within 3 % of its target, variant 0 equals the real robot exactly, left and right legs match.
+* **A held-out benchmark** (`bench.py`): each real robot plus 4 formula bodies it never trained on; standing still
+  3 × 30 s; shoves from 8 directions at 0.2–1.6 m/s. A shove only counts as recovered if the robot ends standing still
+  on both feet, not just "didn't fall yet".
+* **A real-world-flaws test** (`realgap.py`): sensor noise, estimated (not exact) body speed and height, 20/40 ms
+  command delay, motor spread, payload, soft floor, all at once.
+* **Best policy so far: `runs/ppo_bigpool_v1`** (one network, no robot ID):
+
+![Best policy so far: benchmark per robot and with real-world flaws](docs/images/milestone_results_2026-12-08.png)
+
+* **What the numbers say.** Standing still is mostly solved (Asimov and N1 15/15, Apollo 14/15). Shove recovery is
+  not (8–53 %). Delay and an estimated body speed hurt the most; with all flaws at once only 3 % of shoves are recovered.
+* **Tried, not better yet:** training with the flaws turned on (`ppo_real_v2`), and four Apollo rounds (support
+  harness, Apollo-only, smaller steps, wider stance with its weight further forward). Apollo stands still but does not
+  survive shoves. Found on the way: lowering one robot's exploration noise without lowering the learning rate made
+  every update ~20× too big (fixed).
+
+> Still simulation only, still not perfect. Details: TRAINING_LOG §5.37–5.50.
+> Watch it: `.venv/bin/mjpython play.py runs/ppo_bigpool_v1_backup --robot apollo`
+
+## Earlier milestone (2026-12-03): one policy on robots it never saw
 
 `runs/one_student_v3` (git tag `run-53-one-policy-v3`) is **one network**: no mode switch, no robot ID. It only feels
 its own joints, motor effort and body tilt. It learned from two teachers (shove recovery + quiet standing) on Asimov 1,

@@ -1,0 +1,54 @@
+bench: 25 bodies (bodies/bench), 1 policies; quiet 3 x 30 s; pushes 8 dirs x sizes 0.2-1.6 m/s
+  ... apollo_03  ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 739.9  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... apollo_01  ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 472.8  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... apollo_00  ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 483.4  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... apollo_02  ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 387.4  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... apollo_04  ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 407.9  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... asimov_01  ppo_apollo_stand_v1 quiet 3/3  sway  0.0 cm  steps/min   2.0  | push AUC  38%  V80 0.4  V50 0.6 m/s
+  ... asimov_00  ppo_apollo_stand_v1 quiet 3/3  sway  0.0 cm  steps/min   2.7  | push AUC  50%  V80 0.4  V50 0.8 m/s
+  ... asimov_02  ppo_apollo_stand_v1 quiet 3/3  sway  0.0 cm  steps/min   2.0  | push AUC  44%  V80 0.4  V50 0.8 m/s
+  ... asimov_03  ppo_apollo_stand_v1 quiet 3/3  sway  0.0 cm  steps/min   2.0  | push AUC  42%  V80 0.6  V50 0.6 m/s
+  ... asimov_04  ppo_apollo_stand_v1 quiet 3/3  sway  0.0 cm  steps/min   1.3  | push AUC  39%  V80 0.4  V50 0.8 m/s
+  ... g1fast_02  ppo_apollo_stand_v1 quiet 3/3  sway 13.8 cm  steps/min  44.0  | push AUC  39%  V80 0.0  V50 1.0 m/s
+  ... g1fast_00  ppo_apollo_stand_v1 quiet 3/3  sway  0.1 cm  steps/min  30.7  | push AUC  38%  V80 0.0  V50 0.4 m/s
+  ... g1fast_01  ppo_apollo_stand_v1 quiet 3/3  sway  9.1 cm  steps/min  25.3  | push AUC  38%  V80 0.0  V50 0.4 m/s
+  ... g1fast_03  ppo_apollo_stand_v1 quiet 3/3  sway  7.3 cm  steps/min  21.3  | push AUC  64%  V80 0.0  V50 1.2 m/s
+  ... g1fast_04  ppo_apollo_stand_v1 quiet 3/3  sway  0.3 cm  steps/min  57.3  | push AUC  33%  V80 0.0  V50 0.0 m/s
+  ... h1_00      ppo_apollo_stand_v1 quiet 3/3  sway 14.9 cm  steps/min  19.3  | push AUC  34%  V80 0.0  V50 0.2 m/s
+  ... h1_01      ppo_apollo_stand_v1 quiet 3/3  sway  0.3 cm  steps/min   3.3  | push AUC  42%  V80 0.2  V50 0.2 m/s
+  ... h1_03      ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 808.1  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_02      ppo_apollo_stand_v1 quiet 0/3  sway 16.1 cm  steps/min 512.7  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... h1_04      ppo_apollo_stand_v1 quiet 0/3  sway  0.0 cm  steps/min 232.9  | push AUC   0%  V80 0.0  V50 0.0 m/s
+  ... n1_00      ppo_apollo_stand_v1 quiet 3/3  sway  6.4 cm  steps/min  57.3  | push AUC  17%  V80 0.0  V50 0.0 m/s
+  ... n1_01      ppo_apollo_stand_v1 quiet 2/3  sway  0.4 cm  steps/min  20.5  | push AUC  31%  V80 0.0  V50 0.2 m/s
+  ... n1_02      ppo_apollo_stand_v1 quiet 2/3  sway  0.4 cm  steps/min  32.1  | push AUC  25%  V80 0.0  V50 0.2 m/s
+  ... n1_04      ppo_apollo_stand_v1 quiet 3/3  sway  0.4 cm  steps/min   4.7  | push AUC  34%  V80 0.4  V50 0.6 m/s
+  ... n1_03      ppo_apollo_stand_v1 quiet 3/3  sway  8.1 cm  steps/min  14.0  | push AUC  52%  V80 0.2  V50 0.8 m/s
+
+================ RESULTS (per robot: real body d=0 | mean over the 4 held-out variants) ================
+robot    policy             body  quiet sway cm sway %L steps/min 1-foot stance cm   AUC  V80  V50 V80/sqrt(gL) rec s steps
+asimov   ppo_apollo_stand_v1 real   3/3      0.0    0.00       2.7     0%      10.3   50%  0.4  0.8         0.17   2.2   8.4
+asimov   ppo_apollo_stand_v1 vars  12/12     0.0    0.01       1.8     0%       9.1   41%  0.4  0.7         0.19   1.7   6.7
+
+g1fast   ppo_apollo_stand_v1 real   3/3      0.1    0.09      30.7     2%      47.0   38%  0.0  0.4         0.00   3.5  14.3
+g1fast   ppo_apollo_stand_v1 vars  12/12     7.7   11.19      37.0     2%      57.0   43%  0.0  0.6         0.00   3.3  12.7
+
+h1       ppo_apollo_stand_v1 real   3/3     14.9   17.13      19.3     1%      29.4   34%  0.0  0.2         0.00   3.9  24.7
+h1       ppo_apollo_stand_v1 vars   3/12     4.1    4.76     389.3    44%      48.7   11%  0.1  0.1         0.02   3.4  20.5
+
+n1       ppo_apollo_stand_v1 real   3/3      6.4    9.91      57.3     7%      28.4   17%  0.0  0.0         0.00   1.9  10.1
+n1       ppo_apollo_stand_v1 vars  10/12     2.3    3.10      17.8     6%      18.4   36%  0.2  0.5         0.06   2.0  12.1
+
+/Users/scoobt/Projects/omni-robot-standing-policy/bench.py:184: RuntimeWarning: Mean of empty slice
+  m = lambda k: np.nanmean([s[k] for s in sel])
+apollo   ppo_apollo_stand_v1 real   0/3      0.0    0.00     483.4    63%      82.9    0%  0.0  0.0         0.00   nan   nan
+apollo   ppo_apollo_stand_v1 vars   0/12     0.0    0.00     502.0    62%      82.1    0%  0.0  0.0         0.00   nan   nan
+
+push success by size (all bodies),  0.2  0.4  0.6  0.8  1.0  1.2  1.4  1.6 m/s
+  ppo_apollo_stand_v1  50%  46%  42%  30%  18%  12%   9%   4%
+push success by direction (all bodies),    fwd  fwd-L   left back-L   back back-R  right  fwd-R
+  ppo_apollo_stand_v1    35%    34%    26%    28%    28%    20%    16%    23%
+
+OVERALL (mean over all bench bodies)
+  ppo_apollo_stand_v1 quiet stood 49/75  steps/min 175.4  push AUC  26%  V80 0.12 m/s  V50 0.35 m/s
+saved evals/bench_apollo_stand_v1.json
