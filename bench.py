@@ -46,6 +46,8 @@ def make_env(cfg, pool, base, name):
     env.set_episode_seconds(60.0)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
         env.set_stance(json.loads(cfg["args"]["stance"]))
+    if cfg.get("args", {}).get("foot_level"):                 # the run's built-in foot levelling (§5.59)
+        env.set_foot_level(cfg["args"]["foot_level"], float(str(cfg.get("args", {}).get("foot_cap") or "0.5").split(":")[-1]))
     return env
 
 

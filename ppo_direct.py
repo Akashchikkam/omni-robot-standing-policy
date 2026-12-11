@@ -57,6 +57,12 @@ class RunningStat:
         self.n = tot
 
 
+# run settings that change state values: resuming with any of them changed needs a critic warm-up (§5.51)
+VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
+                  fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
+                  quiet_w=2.5, foot_level=0.0, foot_cap="0.5")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--init", default="runs/one_student_v3_backup")
@@ -100,11 +106,25 @@ def main():
     ap.add_argument("--cache", type=int, default=4, help="bodies kept in memory per env")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--task", default="recover7", help="reward: recover7 (old) or recover8 (pay for standing properly)")
+    ap.add_argument("--flat-feet", type=float, default=0.0, help="sole tilt scale in degrees for the flat-feet "
+                    "bonus (up to 0.5/step while quietly standing, §5.57); 0 = off")
+    ap.add_argument("--up-w", type=float, default=0.3, help="pay per step for just being up (§5.58)")
+    ap.add_argument("--quiet-w", type=float, default=2.5, help="pay per step for quiet standing (§5.58)")
+    ap.add_argument("--foot-level", type=float, default=0.0, help="built-in foot levelling gain, same on every robot: "
+                    "ankles keep a floor-touching sole flat (§5.59); 0 = off")
+    ap.add_argument("--foot-cap", default="0.5", help="foot-levelling correction limit (rad); 'a:b' ramps it from a to b "
+                    "over --foot-cap-ramp steps, all robots, so policies adapt gradually (§5.59)")
+    ap.add_argument("--foot-cap-ramp", type=int, default=0, help="steps over which --foot-cap goes from a to b")
+    ap.add_argument("--flat-w", type=float, default=0.5, help="flat-feet bonus per step at perfectly flat soles")
+    ap.add_argument("--push-calm", default="", help="per robot 'base:first_s:gap_s', e.g. 'apollo:8:5': no shove "
+                    "in the first first_s seconds, >= gap_s between shoves (§5.55)")
+    ap.add_argument("--knee-bend", type=float, default=0.0, help="min knee bend (rad) for full quiet pay; 0 = off (§5.54)")
     ap.add_argument("--fall-pen", type=float, default=50.0, help="reward lost on a fall")
     ap.add_argument("--reality", type=float, default=0.0, help="max imperfect data level (0..1), see stand_env.set_reality; each robot climbs to it only while it succeeds (§5.46)")
     ap.add_argument("--reset-return-stats", action="store_true", help="on resume: drop the saved reward scale "
                     "(e.g. after a simulation blow-up) and warm the critic up again (§5.45)")
     ap.add_argument("--noise-scale", default="", help="per-robot exploration noise multiplier, e.g. apollo:0.2 (§5.45)")
+    ap.add_argument("--gamma", type=float, default=0.99, help="discount; 0.995 looks ~4 s ahead instead of ~2 s (§5.51)")
     ap.add_argument("--stance", default="", help='per-robot stand pose change, JSON, e.g. '
                     '\'{"apollo": {"hip_roll": 0.05, "ankle_roll": 0.05}}\' (§5.50; bench/realgap/play read it from config)')
     ap.add_argument("--ladder", default="", help="robots that start easy (no pushes / bad starts / randomization / imperfect data) and climb with success, e.g. apollo")
@@ -146,6 +166,16 @@ def main():
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
     venv.env_method("set_com_weight", args.com_w, args.com_sigma2)
     venv.env_method("set_fall_penalty", args.fall_pen)
+    venv.env_method("set_stand_weights", args.up_w, args.quiet_w)
+    lvl_now = None
+    cap0, cap1 = (float(x) for x in (args.foot_cap.split(":") * 2)[:2])
+    if args.flat_feet:
+        venv.env_method("set_flat_feet", args.flat_feet, args.flat_w)
+    if args.push_calm:
+        venv.env_method("set_push_calm", {x.split(":")[0]: tuple(map(float, x.split(":")[1:3]))
+                                          for x in args.push_calm.split(",") if x})
+    if args.knee_bend:
+        venv.env_method("set_knee_bend", args.knee_bend, 0.5)
     ladder = {b: 0.0 for b in args.ladder.split(",") if b}
     venv.env_method("set_ladder", ladder)
     if args.stance:
@@ -172,12 +202,19 @@ def main():
         log_std.data[:] = st["log_std"]
         beta.update({b: v for b, v in st["beta"].items() if b in beta})
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
-        if cfg0.get("task", "recover7") == args.task and not args.reset_return_stats:
+        # Anything that changes what a state is worth (reward, discount, episode length, robots, stance, penalties,
+        # noise, curriculum) makes the old critic wrong; without a warm-up its advantages pushed the first updates to
+        # KL 0.26-0.44 (26-44x the target) in ppo_apollo_wide_v1/v2 and fix_v1, which skipped it (§5.51).
+        a0 = cfg0.get("args", {})
+        changed_v = [k for k, d in VALUE_KEYS.items() if str(a0.get(k, d)) != str(getattr(args, k))]
+        if cfg0.get("task", "recover7") != args.task:
+            changed_v.insert(0, "task")
+        if not changed_v and not args.reset_return_stats:
             ret_stat.mean, ret_stat.var, ret_stat.n = st["ret_stat"]
             args.critic_warmup = 0
-        else:   # new reward: the critic must re-learn values first (actor frozen for --critic-warmup updates)
-            print(f"reward changed {cfg0.get('task', 'recover7')} -> {args.task}: return stats reset, "
-                  f"critic warm-up {args.critic_warmup} updates", flush=True)
+        else:   # the critic must re-learn values first (actor frozen for --critic-warmup updates)
+            print(f"settings changed vs {init.name} ({', '.join(changed_v) or '--reset-return-stats'}): return stats "
+                  f"reset, critic warm-up {args.critic_warmup} updates", flush=True)
         if not args.harness and st.get("harness"):
             harness = dict(st["harness"]); h_max = dict(st.get("harness_max", harness))
         if st.get("real"):
@@ -194,7 +231,7 @@ def main():
     pnorm = lambda p: torch.as_tensor(np.clip((p - priv_stat.mean) / np.sqrt(priv_stat.var + 1e-6), -10, 10),
                                       dtype=torch.float32)
 
-    gamma, lam, T = 0.99, 0.95, args.rollout
+    gamma, lam, T = args.gamma, 0.95, args.rollout
     obs = venv.reset()
     cpriv = np.array([ri["cpriv"] for ri in venv.reset_infos])
     priv_stat.update(cpriv)
@@ -209,6 +246,11 @@ def main():
     nz = {kv.split(':')[0]: float(kv.split(':')[1]) for kv in args.noise_scale.split(',') if kv}
     env_scale = np.ones(E, np.float32)            # exploration noise multiplier of each env's current robot
     while steps < args.steps:
+        if args.foot_level:                                       # §5.59: foot levelling, its cap ramped (all robots)
+            cap = round(cap0 + (cap1 - cap0) * min(1.0, steps / max(args.foot_cap_ramp, 1)), 3)
+            if cap != lvl_now:
+                venv.env_method("set_foot_level", args.foot_level, cap)
+                lvl_now = cap
         B_obs = np.zeros((T, E, obs.shape[1]), np.float32)
         B_priv = np.zeros((T, E, CPRIV_DIM), np.float32)
         B_act = np.zeros((T, E, 13), np.float32)

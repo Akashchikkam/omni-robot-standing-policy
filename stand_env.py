@@ -15,6 +15,7 @@ import scene
 ACTION_SCALE = 0.25   # rad per unit action
 PRIV_DIM = 8          # privileged body-info vector (RMA teacher only)
 FRAME_SKIP = 4        # 0.005 s physics * 4 = 50 Hz control
+DT_CTRL = 0.005 * FRAME_SKIP   # control step, s
 EP_SECONDS = 20.0
 
 
@@ -72,6 +73,12 @@ class AsimovStandEnv(gym.Env):
         self.w_toe = 1.0
         self.w_twist = 1.0
         self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
+        self.push_calm, self._base_now = {}, robot   # set_push_calm (§5.55)
+        self.flat_w = 0.5
+        self.foot_level = 0.0     # set_foot_level (§5.59): gain of the built-in foot-levelling; 0 = off
+        self.w_up, self.w_quiet = 0.3, 2.5   # set_stand_weights (§5.58): plain "being up" pay and quiet-standing pay
+        self.flat_sigma = 0.0     # set_flat_feet (§5.57): sole tilt scale (rad) for the flat-feet factor; 0 = off
+        self.knee_min, self.knee_w = 0.0, 0.0   # --knee-bend (§5.54): quiet pay needs knees bent >= knee_min rad
         self.w_spread = 0.0       # feet fix: penalty per m of stance width/stagger error beyond 3 cm (after the push grace)
         self.w_com, self.com_sigma2 = 0.0, 0.003   # capture point over the feet (set_com_weight)
         self._com_ref = np.zeros(2)
@@ -261,6 +268,8 @@ class AsimovStandEnv(gym.Env):
         m, d = self.model, self.data    # after the body switch (before 2026-12-04 this reset the OLD body)
         base_now = self.body_var.get("base", self.robot) if self.body_var else self.robot
         self._ease = float(getattr(self, "ladder", {}).get(base_now, 1.0))
+        self._base_now = base_now
+        self._lvl_off = None                     # foot-levelling offsets start at 0 each episode (§5.59)
         if self.randomize:
             self._randomize_body(rng)
         self._apply_reality(rng, base_now)
@@ -305,13 +314,17 @@ class AsimovStandEnv(gym.Env):
         target = self.ctrl_default.copy()
         new = np.clip(self.q_default[self.pol_qadr] + self.sign * ACTION_SCALE * action, self.pol_lo, self.pol_hi)
         target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored
+        if self.foot_level:
+            target = self._level_feet(target)
         if getattr(self, "_delay", 0):                    # imperfect data: command arrives 20-40 ms late
             self._dq.append(target)
             target = self._dq.pop(0) if len(self._dq) > self._delay else self.ctrl_default.copy()
         d.ctrl[:] = target
 
         # random push: instantaneous horizontal velocity kick to the pelvis
-        if self.push_prob > 0 and self.np_random.random() < self.push_prob * self._ease and not self.quiet:
+        calm = self.push_calm.get(self._base_now)       # §5.55: (s before the first shove, min s between shoves)
+        calm_ok = calm is None or (self.steps * DT_CTRL >= calm[0] and (self.steps - self.last_push_step) * DT_CTRL >= calm[1])
+        if self.push_prob > 0 and calm_ok and self.np_random.random() < self.push_prob * self._ease and not self.quiet:
             ang = self.np_random.uniform(0, 2 * np.pi)
             dv = self.push_speed * self.np_random.uniform(0.3, 1.0) * np.array([np.cos(ang), np.sin(ang)])
             if self.push_by_height:
@@ -449,9 +462,21 @@ class AsimovStandEnv(gym.Env):
         stance = np.exp(-self._stance_err() / 0.10)                  # feet in place: 1 at 0, 0.37 at 10 cm, 0.14 at 20 cm
         pose = np.exp(-np.sum(pose_err ** 2) / 1.0)                  # wide: today's standers sit at 0.5-1.0 rad^2
         quiet = both * still * stance * (0.5 + 0.5 * pose)
+        flat = 0.0
+        if self.flat_sigma:   # §5.57: bonus up to 0.5/step for quiet standing on FLAT soles (a bonus, not a cut: a cut
+            tilt2 = sum(np.arccos(np.clip((self.data.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)) ** 2   # made Apollo's
+                        for b, n in zip(self.foot_bodies, self._sole_n))                           # standing pay < 0)
+            flat = self.flat_w * up * settled * both * still * np.exp(-tilt2 / (2 * self.flat_sigma ** 2))
+        knee = 0.0
+        if self.knee_w:   # §5.54: bonus up to knee_w per step for quiet standing with knees bent >= knee_min (a bonus,
+            bend = self._knee_dir * self.data.qpos[self._knee_adr]       # not a cut: standing must always pay > 0)
+            knee = self.knee_w * up * settled * both * float(np.mean(np.clip(bend / self.knee_min, 0.0, 1.0)))
         self.last_quiet = float(quiet)
-        return (0.3 * up
-                + 2.5 * up * settled * quiet
+        # --spread-pen (§5.51): once settled, feet out of place (one foot forward, too wide/narrow) cost per m beyond 3 cm,
+        # capped at 0.3 per step so being up always pays more than it costs (uncapped x5 taught Apollo to fall at 3 s)
+        stagger = min(0.3, self.w_spread * settled * max(0.0, self._stance_err() - 0.03))
+        return (self.w_up * up - stagger + knee + flat
+                + self.w_quiet * up * settled * quiet
                 + (1.0 - settled) * (w_rec * up + 3.0 * step_rew)
                 + corrective
                 - 0.5 * np.sum(contact * foot_speed2)                 # no sliding feet
@@ -526,7 +551,10 @@ class AsimovStandEnv(gym.Env):
 
     def set_stance(self, offsets):
         """Per-robot stand pose change (§5.50), e.g. {"apollo": {"hip_roll": 0.05, "ankle_roll": -0.05}}: radians
-        added to both legs in the canonical (Asimov) convention, left as given and right mirrored.
+        added to both legs in the canonical (Asimov) convention, left as given and right mirrored. Any other key is
+        a raw joint name of that robot set to an absolute angle (§5.51 arms, e.g. {"l_elbow_fe": -1.57}).
+        "_motors": "playground" swaps in Google's Playground PD gains and no joint damping (§5.53, Apollo only).
+        The base height is shifted so the lowest foot stays where it was.
         Moves the start pose, the action centre and the pose reference together. Robots not listed: unchanged."""
         self.stance = {b: dict(v) for b, v in offsets.items()}
 
@@ -534,17 +562,49 @@ class AsimovStandEnv(gym.Env):
         """Rebuild this body's 'stand' keyframe from its original one plus the stance offsets of its robot."""
         m = self.model
         if not hasattr(self, "_key_orig"):
-            self._key_orig = {}
-        ko = self._key_orig.setdefault(id(m), (m.key_qpos[self.key.id].copy(), m.key_ctrl[self.key.id].copy()))
+            self._key_orig, self._gain_orig = {}, {}
+        # keyed by body name, not id(m): the pool cache frees models and Python reuses their ids for other bodies
+        ko = self._key_orig.setdefault((self.body_name, m.nq, m.nu),
+                                       (m.key_qpos[self.key.id].copy(), m.key_ctrl[self.key.id].copy()))
         q, c = ko[0].copy(), ko[1].copy()
-        for j, dv in getattr(self, "stance", {}).get(base, {}).items():
+        st = getattr(self, "stance", {}).get(base, {})
+        if st.get("_motors") == "playground":                        # Google's Apollo motor setup (§5.53)
+            from robots import apply_playground_motors
+            go = self._gain_orig.setdefault((self.body_name, m.nq, m.nu),
+                                            (m.actuator_gainprm.copy(), m.actuator_biasprm.copy()))
+            apply_playground_motors(m, base, go)
+        for j, dv in st.items():
+            if j.startswith("_"):
+                continue
+            if f"left_{j}_joint" not in scene.POLICY_JOINTS:          # a non-leg joint of this robot (e.g. arms):
+                jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, j)   # absolute angle, held by its own motor
+                if jid >= 0:
+                    q[m.jnt_qposadr[jid]] = dv
+                    c[[a for a in range(m.nu) if m.actuator_trnid[a, 0] == jid]] = dv
+                continue
             for side, mirror in (("left", 1.0), ("right", -1.0)):    # right axes are mirrored (scene.STAND_POSE)
                 i = scene.POLICY_JOINTS.index(f"{side}_{j}_joint")
                 if self.valid[i]:
                     q[self.pol_qadr[i]] += self.sign[i] * mirror * dv
                     c[self.pol_act[i]] += self.sign[i] * mirror * dv
+        if st:   # keep the lowest foot where it was (bent knees lower the pelvis), so the soles start on the floor
+            d = mujoco.MjData(m)
+            d.qpos[:] = ko[0]
+            mujoco.mj_kinematics(m, d)
+            z0 = min(d.xpos[b][2] for b in self.foot_bodies)
+            d.qpos[:] = q
+            mujoco.mj_kinematics(m, d)
+            q[2] -= min(d.xpos[b][2] for b in self.foot_bodies) - z0
         m.key_qpos[self.key.id], m.key_ctrl[self.key.id] = q, c
         self.q_default, self.ctrl_default = q.copy(), c.copy()
+        d0 = mujoco.MjData(m)              # §5.57: each sole's normal in its foot frame, at the stand pose (soles flat)
+        d0.qpos[:] = q
+        mujoco.mj_kinematics(m, d0)
+        self._sole_n = [d0.xmat[b].reshape(3, 3).T @ np.array([0.0, 0.0, 1.0]) for b in self.foot_bodies]
+        ki = [scene.POLICY_JOINTS.index(f"{s}_knee_joint") for s in ("left", "right")]
+        self._knee_adr = self.pol_qadr[ki]
+        self._knee_dir = np.sign(q[self._knee_adr])          # stand poses have bent knees: this sign = bending
+        self.pelvis_z0 = float(q[2])
 
     def set_fall_penalty(self, p):
         self.fall_pen = float(p)
@@ -741,6 +801,65 @@ class AsimovStandEnv(gym.Env):
         omega = np.sqrt(9.81 / max(d.subtree_com[1][2], 0.1))
         xi = (self._com_offset() - self._com_ref + v_hf / omega) / self.pelvis_z0
         return float(np.exp(-np.sum(xi ** 2) / self.com_sigma2))
+
+    def set_foot_level(self, gain=0.5, cap=0.5):
+        """§5.59: built-in foot levelling, the same rule on every robot (like a real humanoid's ankle controller): while a
+        foot touches the floor, its ankle joints (pitch, and roll where the robot has it) are turned so the sole lies flat
+        on the ground. Each control step it measures the sole's tilt (vs the sole at the stand pose), maps it to ankle
+        angles through the foot's rotational Jacobian and adds gain x that correction to an offset on the ankle targets
+        (limit +-cap rad; the trainer can ramp the cap up so policies adapt gradually). Anti-wind-up: while an ankle is more than ~3 deg from its target (its motor can't turn the
+        loaded foot) its offset is not allowed to grow - without this G1 tipped over; a small cap instead (+-0.15 rad)
+        left N1 and G1 tilted. A lifted foot's offset fades out. Runs under the policy; foot shape does not matter."""
+        self.foot_level, self.foot_cap = float(gain), float(cap)
+
+    def _level_feet(self, target):
+        m, d = self.model, self.data
+        if getattr(self, "_lvl_off", None) is None:            # cleared at every reset
+            self._lvl_off = np.zeros(m.nu)
+        on = self._foot_contacts()
+        jr = np.zeros((3, m.nv))
+        for i, (b, n) in enumerate(zip(self.foot_bodies, self._sole_n)):
+            side = ("left", "right")[i]
+            idx = [scene.POLICY_JOINTS.index(f"{side}_{j}_joint") for j in ("ankle_pitch", "ankle_roll")]
+            idx = [k for k in idx if self.valid[k]]
+            acts, dofs = self.pol_act[idx], self.pol_vadr[idx]
+            if not on[i]:
+                self._lvl_off[acts] *= 0.9
+                continue
+            nw = d.xmat[b].reshape(3, 3) @ n                       # sole normal in the world
+            err = np.cross(nw, [0.0, 0.0, 1.0])                    # rotation (axis * sin tilt) that makes it flat
+            mujoco.mj_jacBody(m, d, None, jr, b)
+            dq = np.linalg.lstsq(jr[:, dofs], err, rcond=None)[0]
+            old = self._lvl_off[acts]
+            new = old + self.foot_level * dq
+            behind = np.abs(target[acts] + old - d.qpos[self.pol_qadr[idx]]) > 0.05   # ankle not keeping up (> ~3 deg)
+            new = np.where(behind & (np.abs(new) > np.abs(old)), old, new)              # anti-wind-up: don't grow then
+            self._lvl_off[acts] = np.clip(new, -self.foot_cap, self.foot_cap)
+        lo, hi = m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1]
+        lim = m.actuator_ctrllimited.astype(bool)
+        out = target + self._lvl_off
+        out[lim] = np.clip(out[lim], lo[lim], hi[lim])
+        return out
+
+    def set_stand_weights(self, up=0.3, quiet=2.5):
+        """§5.58: pay for just being up (default 0.3/step) and for quiet standing (default 2.5/step), so the flat-feet
+        bonus (set_flat_feet) can be made the bigger part of standing pay."""
+        self.w_up, self.w_quiet = float(up), float(quiet)
+
+    def set_flat_feet(self, sigma_deg=5.0, weight=0.5):
+        """§5.57: once settled, both feet down and still, pay weight * exp(-(tiltL^2 + tiltR^2) / 2 sigma^2) per step, tilt =
+        each sole's angle from flat (vs its own stand pose). Standing on the feet's edges (Apollo, N1, G1) earns ~0."""
+        self.flat_sigma, self.flat_w = np.radians(float(sigma_deg)), float(weight)
+
+    def set_push_calm(self, calm):
+        """§5.55: per robot {base: (first_s, gap_s)}: no shove in the first `first_s` seconds of an episode and at
+        least `gap_s` seconds between shoves, so the robot first learns to stand and settles before the next one."""
+        self.push_calm = {b: (float(a), float(g)) for b, (a, g) in calm.items()}
+
+    def set_knee_bend(self, min_bend=0.3, weight=0.5):
+        """§5.54: once settled, both feet down and upright, pay up to `weight` per step for knees bent >= `min_bend`
+        rad (both knees averaged, linear below). A bonus, so standing with straight knees still pays > 0."""
+        self.knee_min, self.knee_w = float(min_bend), float(weight)
 
     def set_feet_fix(self, slide=0.0, spread=0.0):
         self.w_slide, self.w_spread = float(slide), float(spread)

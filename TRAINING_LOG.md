@@ -1630,3 +1630,48 @@ real 6|1, pool 4|3 (bigpool_v1 with the same stance: 5|7, 3|4). The stance helps
 Apollo does not improve it.
 Motors are not the cause: Apollo in body units (M g L) hip 0.47, knee 0.46, ankle 0.21 torque, ankle kp 0.127, all
 inside the training robots' range (H1 stands with ankle torque 0.09 and kp 0.09).
+
+## 5.51–5.59 Apollo, Google's Apollo setup, and flat feet (2026-12-09 – 2026-12-12)
+All runs: shared policy, 5 robots (asimov, g1fast, h1, n1, apollo), recover9, lr-actor 1.5e-5, gamma 0.995, Apollo
+noise x0.15, `preflight.py` before every run. Checks are on held-out bodies / the plain models; bench.py alone is not
+trusted (it disagreed with the player for Apollo).
+
+**Fixes kept:** stance cache keyed by body name (id reuse gave bodies the wrong keyframe); critic warm-up whenever a
+reward/setting in `ppo_direct.VALUE_KEYS` changes (skipping it gave first-update KL 0.26–0.44); `preflight.py`
+(start pose on the floor, standing pays, standers > fallers, no stepping pay; prints each robot's sole tilt).
+
+**What did not work (code left in, off by default):**
+- Google DeepMind MuJoCo Playground Apollo setup (`"_motors": "playground"`: their PD gains, no passive joint damping,
+  bent knees): Apollo fell in 1.2 s all 1M steps; knees sag 0.3 rad under kp 200. Their own policy (apollo_policy.onnx,
+  run in numpy) stands 30 s still and takes 1–2 shoves of 0.6 m/s. Their trick is bent, springy knees, not CoM placement
+  (both keep the CoM ~5 cm behind the sole centre). All our robots lock their knees straight.
+- `--knee-bend` bonus (0.5/step): knees stayed straight. A pay cut made G1's standing pay < 0.
+- `--push-calm apollo:8:5` (no shove in Apollo's first 8 s, >= 5 s apart): no Apollo gain; stage 2 after
+  standing-only made Apollo worse (stood 2/16 vs 8/16 in training conditions).
+- Standing-only for Apollo (`ppo_shared_standfirst_v1`, 2.83M of 3M; laptop slept): foot taps 190 -> 62/min,
+  Apollo 8/16 stood — the best Apollo base so far.
+- Grippier floor (friction 1.5, viewer only) made Apollo stand 2/2 — its falls involve slipping on rolled feet.
+
+**Flat feet (the current focus).** Robots stood on the outer edges of their feet (sole tilt from flat: N1 27°,
+Apollo 16/8°, G1 12–14°; only ~2 of 4 sole points down). Flat-feet bonus alone (`--flat-feet 5 --flat-w`, up to
+3.0/step, with `--up-w 0.2 --quiet-w 1.5`) changed nothing. Per-robot ankle limits / soft ankles were removed (not one
+general rule). Kept: built-in **foot levelling**, the same on every robot (`--foot-level 0.1 --foot-cap a:b
+--foot-cap-ramp N`): while a foot touches the floor, its ankle joints are turned (through the foot's rotational
+Jacobian) so the sole lies flat; offset capped, anti-wind-up when an ankle lags its target > 3°.
+Results (plain models, levelling 0.1, 3 x 10 s, sole tilt L/R):
+
+    run              asimov    h1        n1         g1fast            apollo
+    standfirst (off) 0.4/3.7   3.3/5.4   29/29      13/17             20/13
+    level_v1 cap .5  0.1/0.0   2.7/3.1   0.5/0.4    falls             9/9, 0/3
+    level_v2 cap .15 0.3/0.4   2.7/3.5   13.5/8.3   23/26, 2/3 stood  5.1/2.6, 2/3
+    level_v3 +antiwu 0.2/0.5   2.1/4.1   0.7/2.3    falls             9/10, 1/3
+    level_v4 ramp    0.1/0.1   1.0/0.8   0.7/3.4    falls             29/36, 0/3
+
+G1's policy balances by pushing ankle roll to its ±0.26 rad limit; once the levelling cancels it, G1 falls in ~2 s
+and gets no standing practice (collapsed early in v1, v3, v4). Apollo the same.
+
+**Resume here (2026-12-12):** flat feet done for asimov, h1, n1 (`ppo_shared_level_v4`). Open: G1 and Apollo on
+flat feet. Next step proposed: 1-min physics test — hold G1/Apollo in the stand pose with motors only, levelling off
+vs on — to see whether their models can stand on flat feet at all (G1's sole points are only 6 cm apart sideways);
+else harness while the levelling grows. After feet: every robot stands with one foot forward (from the start of
+training). Also open: delete the code of the failed ideas above.

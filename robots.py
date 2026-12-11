@@ -638,3 +638,32 @@ def make_extreme_variant(base, d, rng, ref_model=None, strip_visual=False):
     r, _ = _finish(f"{base}~", spec, ref_model if base != "asimov" else None, jmap, feet)
     r.variant = dict(base=base, d=d, scale=s, mass=f, upper=u, kp=kp_all, torque=tq_all, foot=ff)
     return r
+
+
+# ---- Google DeepMind MuJoCo Playground motor setup for Apollo (§5.53) ---------------------------------------
+# From mujoco_playground/_src/locomotion/apollo/xmls/apollo_mjx_feetonly.xml (Apache-2.0; values only): PD gains
+# (kp, kv) by joint keyword, and NO passive joint damping (Menagerie's file has 92-200 N m s/rad on hips/torso,
+# which caps e.g. hip_ie at ~0.7 rad/s with its 120 N m motor). Armature and friction loss are the same in both.
+PLAYGROUND_GAINS = {"apollo": (("torso", 200, 20), ("neck", 20, 5), ("shoulder", 50, 5), ("elbow", 20, 2),
+                               ("wrist", 20, 2), ("hip", 200, 20), ("knee", 200, 20), ("ankle", 50, 5))}
+_NOMINAL = {}
+
+
+def apply_playground_motors(model, base, orig):
+    """Set this body's PD gains to Playground's, keeping its own random variation (body gain / nominal gain), and
+    zero its passive joint damping. `orig` = (gainprm, biasprm) of the body as loaded, so this is idempotent."""
+    if base not in _NOMINAL:
+        _NOMINAL[base] = build_extra_spec(base).compile()
+    nom = _NOMINAL[base]
+    for a in range(model.nu):
+        name = model.actuator(a).name
+        kp, kv = next(((p, v) for k, p, v in PLAYGROUND_GAINS[base] if k in name), (None, None))
+        if kp is None:
+            continue
+        n = nom.actuator(name).id
+        r_kp = orig[0][a, 0] / nom.actuator_gainprm[n, 0]
+        r_kv = orig[1][a, 2] / nom.actuator_biasprm[n, 2]
+        model.actuator_gainprm[a, 0] = kp * r_kp
+        model.actuator_biasprm[a, 1] = -kp * r_kp
+        model.actuator_biasprm[a, 2] = -kv * r_kv
+    model.dof_damping[6:] = 0.0

@@ -28,6 +28,7 @@ def main():
     ap.add_argument("--slope", type=float, default=0.0, help="tilt the floor by this many degrees (robot faces uphill)")
     ap.add_argument("--ramp", type=float, default=0.0, help="stand on a raised ramp prop tilted this many degrees")
     ap.add_argument("--no-limit", action="store_true", help="no 20 s episode limit: run until it falls")
+    ap.add_argument("--foot-level", type=float, default=0.0, help="built-in foot levelling gain (§5.59), e.g. 0.1")
     ap.add_argument("--gravity", type=float, default=1.0, help="gravity as a multiple of Earth's (e.g. 0.5, 1.5)")
     ap.add_argument("--push-every", type=float, default=0.0,
                     help="shove every N seconds at full --push-speed, random direction (0 = random small shoves)")
@@ -52,6 +53,8 @@ def main():
                          **obs_kw)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
         env.set_stance(json.loads(cfg["args"]["stance"]))
+    if args.foot_level or cfg.get("args", {}).get("foot_level"):   # built-in foot levelling (§5.59)
+        env.set_foot_level(args.foot_level or cfg["args"]["foot_level"], float(str(cfg.get("args", {}).get("foot_cap") or "0.5").split(":")[-1]))
     env.model.opt.gravity[2] = -9.81 * args.gravity
     if args.no_limit:
         env.max_steps = 10 ** 12
