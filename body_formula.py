@@ -28,15 +28,16 @@ KEYS = ["thigh", "shin", "foot", "arms", "thigh_L", "shin_L", "foot_len_L", "hip
         "hip_tau", "knee_tau", "ankle_tau", "ankle_roll_tau", "hip_kp", "knee_kp", "ankle_kp"]
 
 
-def train_ranges(widen=0.0):
-    """min-max of each number over the 6 training robots, widened by `widen` x (max - min) on each side."""
+def train_ranges(widen=0.0, floor=0.0):
+    """min-max of each number over the 6 training robots, widened by `widen` x (max - min) on each side; the low end
+    never below `floor` x the training minimum (so widening can't give e.g. zero-stiffness ankles)."""
     rows = [r for r in json.load(open("logs/measure_segments.json")) if r["robot"] in TRAIN]
     out = {}
     for k in KEYS + ["mass_kg", "leg_len_m"]:
         v = np.array([r[k] for r in rows], float)
         lo, hi = np.nanmin(v), np.nanmax(v)
         w = widen * (hi - lo)
-        out[k] = (max(lo - w, 0.0), hi + w)
+        out[k] = (max(lo - w, floor * lo, 0.0), hi + w)
     return out
 
 
@@ -168,12 +169,13 @@ def main():
     ap.add_argument("--bases", default=",".join(TRAIN))
     ap.add_argument("--n", type=int, default=3)
     ap.add_argument("--widen", type=float, default=0.0, help="0 = exactly the training robots' range")
+    ap.add_argument("--floor", type=float, default=0.0, help="low end never below this x the training minimum")
     ap.add_argument("--pool", default=None, help="save bodies to bodies/<pool> (default: only test)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--start", type=int, default=0, help="continue a stopped build: skip bodies before this index "
                     "(their random draws are still taken, so later bodies are identical)")
     args = ap.parse_args()
-    rr = train_ranges(args.widen)
+    rr = train_ranges(args.widen, args.floor)
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
     show = ["mass_kg", "leg_len_m", "thigh", "shin", "foot", "arms", "thigh_L", "shin_L", "foot_len_L", "hip_w_L",
             "knee_tau", "ankle_tau", "ankle_roll_tau", "knee_kp", "ankle_kp"]
