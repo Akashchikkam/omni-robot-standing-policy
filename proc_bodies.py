@@ -1,11 +1,12 @@
-"""Procedural humanoids (§5.61): random bodies NOT derived from any existing robot.
+"""Procedural humanoids (§5.61): bodies NOT derived from any existing robot, spread evenly
+over every range (Latin hypercube: each range cut into n slices, every slice used by exactly one body).
 
 Every number comes from the common body formula (body_formula.train_ranges, widened 35 %, floor 0.5 x minimum):
 total mass, leg length, segment masses (% of total), segment lengths (fraction of leg length), hip width, foot length,
 arm mass, and motor stiffness / torque in body units (x M g L). Each body has the 13 joints the policy controls
 (per leg hip pitch/roll/yaw, knee, ankle pitch/roll; waist yaw), simple box/capsule links, 4 sole contact spheres per
 foot, and its ideal stand pose baked into the "stand" keyframe (knee 17 deg, pelvis level, soles flat, CoM over the
-middle of the soles). Difficulty d: 0 = the middle of every range, 1 = anywhere in the full range.
+middle of the soles). Difficulty d: a body's rank by distance from the middle of all ranges (0 average, 1 extreme).
 Unseen test robots are never used here.
     .venv/bin/python -u proc_bodies.py --n 600 --pool pool_proc
 """
@@ -26,14 +27,23 @@ G = 9.81
 KNEE_IDEAL = np.radians(17.2)
 
 
-def sample_params(rng, d, rr):
-    def pick(k):
-        lo, hi = rr[k]
-        mid = (lo + hi) / 2
-        return float(rng.uniform(mid - d * (mid - lo), mid + d * (hi - mid)))
-    p = {k: pick(k) for k in ("mass_kg", "leg_len_m", "thigh", "shin", "foot", "arms", "thigh_L", "shin_L",
-                              "foot_len_L", "hip_w_L", "hip_tau", "knee_tau", "ankle_tau", "ankle_roll_tau",
-                              "hip_kp", "knee_kp", "ankle_kp")}
+PARAMS = ("mass_kg", "leg_len_m", "thigh", "shin", "foot", "arms", "thigh_L", "shin_L", "foot_len_L", "hip_w_L",
+          "hip_tau", "knee_tau", "ankle_tau", "ankle_roll_tau", "hip_kp", "knee_kp", "ankle_kp")
+
+
+def spread_samples(n, rng):
+    """Evenly spread (Latin hypercube) points in [0, 1] for every parameter: each range is cut into n equal slices and
+    every slice is used by exactly one body. Returns (n, len(PARAMS)) and each body's difficulty d in [0, 1]: its rank
+    by distance from the middle of all ranges (d = 0 the most average body, 1 the most extreme)."""
+    u = np.stack([(rng.permutation(n) + rng.random(n)) / n for _ in PARAMS], axis=1)
+    dist = np.abs(2 * u - 1).mean(1)
+    d = np.empty(n)
+    d[np.argsort(dist)] = np.arange(n) / max(n - 1, 1)
+    return u, d
+
+
+def sample_params(u, d, rr):
+    p = {k: float(rr[k][0] + u[i] * (rr[k][1] - rr[k][0])) for i, k in enumerate(PARAMS)}
     s = p["thigh_L"] + p["shin_L"]
     if s > 0.94:                                     # keep room for the ankle-to-sole height
         p["thigh_L"], p["shin_L"] = p["thigh_L"] * 0.94 / s, p["shin_L"] * 0.94 / s
@@ -42,7 +52,7 @@ def sample_params(rng, d, rr):
         k = 85.0 / (legs + p["arms"])
         for key in ("thigh", "shin", "foot", "arms"):
             p[key] *= k
-    p["torso_fwd_L"] = float(rng.uniform(-0.04, 0.04) * d)      # torso mass a little forward/back
+    p["torso_fwd_L"] = float((2 * u[0] - 1) * 0.04 * d)          # torso mass a little forward/back
     p["d"] = float(d)
     return p
 
@@ -183,10 +193,11 @@ def main():
     rr = train_ranges(args.widen, args.floor)
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
     rng = np.random.default_rng(args.seed)
+    U, D = spread_samples(args.n, rng)
     t0, sign0, kept = time.time(), None, 0
     for k in range(args.n):
-        d = 0.0 if k == 0 else (k + 0.5) / args.n
-        p = sample_params(rng, d, rr)
+        d = float(D[k])
+        p = sample_params(U[k], d, rr)
         try:
             spec = build_spec(p)
             r, spec = robots._finish("proc", spec, ref, None, ("left_ankle_roll_link", "right_ankle_roll_link"))
