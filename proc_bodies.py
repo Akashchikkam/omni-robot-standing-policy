@@ -42,8 +42,33 @@ def spread_samples(n, rng):
     return u, d
 
 
-def sample_params(u, d, rr):
-    p = {k: float(rr[k][0] + u[i] * (rr[k][1] - rr[k][0])) for i, k in enumerate(PARAMS)}
+def ranges_from_robots(path, widen, floor):
+    """Ranges covering every measured robot in `path` (min-max over them), widened by `widen` x (max - min) on each
+    side, the low end never below `floor` x the minimum. A robot without a joint (NaN) is skipped for that number."""
+    rows = json.load(open(path))
+    out = {}
+    for k in PARAMS:
+        v = np.array([r[k] for r in rows if r.get(k) is not None], float)
+        v = v[np.isfinite(v)]
+        lo, hi = v.min(), v.max()
+        w = widen * (hi - lo)
+        out[k] = (max(lo - w, floor * lo, 0.0), hi + w)
+    return out
+
+
+def near_params(robot, n, spread, rng, rr):
+    """n parameter sets near one measured robot: each number x (1 +- spread), evenly spread inside that band,
+    clipped to the ranges. Returns (n, len(PARAMS)) values and each one's difficulty (0 = closest)."""
+    u, d = spread_samples(n, rng)
+    base = np.array([robot[k] if np.isfinite(robot.get(k, np.nan)) else robot["ankle_tau"] for k in PARAMS], float)
+    lo, hi = np.array([rr[k][0] for k in PARAMS]), np.array([rr[k][1] for k in PARAMS])
+    v = np.clip(base * (1 + spread * (2 * u - 1)), lo, hi)
+    return v, d
+
+
+def sample_params(u, d, rr, values=None):
+    p = ({k: float(values[i]) for i, k in enumerate(PARAMS)} if values is not None
+         else {k: float(rr[k][0] + u[i] * (rr[k][1] - rr[k][0])) for i, k in enumerate(PARAMS)})
     s = p["thigh_L"] + p["shin_L"]
     if s > 0.94:                                     # keep room for the ankle-to-sole height
         p["thigh_L"], p["shin_L"] = p["thigh_L"] * 0.94 / s, p["shin_L"] * 0.94 / s
@@ -187,27 +212,36 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--widen", type=float, default=0.35)
     ap.add_argument("--floor", type=float, default=0.5)
+    ap.add_argument("--robots-json", default="", help="ranges from these measured robots (e.g. measure_all_robots.json) "
+                    "instead of the training robots")
+    ap.add_argument("--near", type=int, default=0, help="also this many bodies near EACH robot in --robots-json")
+    ap.add_argument("--near-spread", type=float, default=0.15, help="near bodies: each number x (1 +- this)")
     args = ap.parse_args()
     out = HERE / "bodies" / args.pool
     out.mkdir(parents=True, exist_ok=True)
-    rr = train_ranges(args.widen, args.floor)
+    rr = (ranges_from_robots(args.robots_json, args.widen, args.floor) if args.robots_json
+          else train_ranges(args.widen, args.floor))
+    print("ranges: " + "  ".join(f"{k} {rr[k][0]:.3g}-{rr[k][1]:.3g}" for k in PARAMS), flush=True)
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
     rng = np.random.default_rng(args.seed)
     U, D = spread_samples(args.n, rng)
+    jobs = [(f"proc_{k:03d}", U[k], 0.3 + 0.7 * float(D[k]), None) for k in range(args.n)]   # spread: d 0.3-1
+    if args.near:
+        for robot in json.load(open(args.robots_json)):
+            V, Dn = near_params(robot, args.near, args.near_spread, rng, rr)
+            jobs += [(f"near_{robot['robot']}_{k:02d}", None, 0.4 * float(Dn[k]), V[k]) for k in range(args.near)]
     t0, sign0, kept = time.time(), None, 0
-    for k in range(args.n):
-        d = float(D[k])
-        p = sample_params(U[k], d, rr)
+    for k, (name, u, d, values) in enumerate(jobs):
+        p = sample_params(u if u is not None else np.full(len(PARAMS), 0.5), d, rr, values)
         try:
             spec = build_spec(p)
             r, spec = robots._finish("proc", spec, ref, None, ("left_ankle_roll_link", "right_ankle_roll_link"))
             model, z, ank, off = bake_ideal_pose(r, spec)
         except Exception as ex:                      # a body MuJoCo can't simulate: skip it
-            print(f"proc_{k:03d} d {d:.2f} SKIPPED ({str(ex)[:60]})", flush=True)
+            print(f"{name} d {d:.2f} SKIPPED ({str(ex)[:60]})", flush=True)
             continue
         if sign0 is None:
             sign0 = r.sign.copy()
-        name = f"proc_{k:03d}"
         mujoco.mj_saveModel(model, str(out / f"{name}.mjb"), None)
         meta = dict(base="proc", sign=r.sign.tolist(), joint_map=r.joint_map, foot_bodies=list(r.foot_bodies),
                     stand_z=z, variant=dict(base="proc", d=float(d), formula=p))
@@ -217,7 +251,7 @@ def main():
             print(f"{name}  d {d:.2f}  mass {model.body_subtreemass[1]:5.1f} kg  leg {p['leg_len_m']:.2f} m  pelvis {z:.2f} m"
                   f"  hip kp {p['hip_kp']:.2f} knee kp {p['knee_kp']:.2f} ankle kp {p['ankle_kp']:.3f} ankle tau {p['ankle_tau']:.3f}"
                   f"  ideal ankle {ank:+.1f} deg (CoM {off * 100:+.1f} cm)", flush=True)
-    print(f"done: {kept}/{args.n} bodies in {time.time() - t0:.0f} s -> {out}", flush=True)
+    print(f"done: {kept}/{len(jobs)} bodies in {time.time() - t0:.0f} s -> {out}", flush=True)
 
 
 if __name__ == "__main__":
