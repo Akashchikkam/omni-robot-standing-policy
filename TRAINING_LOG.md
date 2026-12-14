@@ -1675,3 +1675,31 @@ flat feet. Next step proposed: 1-min physics test — hold G1/Apollo in the stan
 vs on — to see whether their models can stand on flat feet at all (G1's sole points are only 6 cm apart sideways);
 else harness while the levelling grows. After feet: every robot stands with one foot forward (from the start of
 training). Also open: delete the code of the failed ideas above.
+
+## 5.60–5.61 New method (branch `new-method-angle-language`) (2026-12-14)
+Kept separate from the old method: all on branch `new-method-angle-language`, every new piece an opt-in flag (off by
+default), `main` unchanged.
+**Method:** a NEW policy from random weights (`ppo_direct --fresh`). Common angle language (`--angle-language`): the
+policy sees every joint as an absolute angle, 180 deg = straight, same on every robot. Every robot's stand pose = its
+ideal pose (`stand_env.ideal_stance()`: knee 17 deg, pelvis level, soles flat, ankle so the CoM is over the middle of the
+soles; computed from the model only, so it works for unseen robots). Roll-only foot levelling (`--foot-level-roll`),
+flat-feet pay 3.0, up 0.2, quiet 1.5, no shove in each robot's first 8 s.
+Results (3 starts x 10 s, no shoves; `check_robots.py runs/X`):
+
+    run                                   asimov g1  h1  n1  apollo | r1  t1  op3 h1_2 h2  adam | total
+    level_v4 (old method)                  3     0   3   3   0      | 0   2   0   0    0   0    | 2/9 unseen
+    ppo_newmethod_v1 (4M, from scratch)    3     1   3   3   3      | 3   3   3   0    0   0    |
+    ppo_newmethod_v2 (+6M)                 3     3   3   3   3      | 3   3   3   0    0   0    | 8/11  BEST
+    ppo_proc_v1 (+5M, random bodies only)  3     0   0   3   0      | 3   3   3   0    0   0    | 5/11
+
+newmethod_v2: flat feet on every robot (< 2 deg), knees bent 21–28 deg, left/right legs matching (no one-foot-forward).
+**Why H1-2, H2, Adam Lite fall:** H1-2/H2 hip/knee/ankle stiffness (body units) is below every training body (they
+drift forward-right ~2 cm/s, motors only 20–50 % loaded); Adam Lite's ankle torque 0.078 is below the pool minimum 0.091.
+`pool_f4` was built from exactly the training robots' range (widen 0).
+**Procedural bodies (§5.61):** `proc_bodies.py` builds humanoids from the body formula, not copies of any robot
+(17 numbers, training range widened 35 %, floor 0.5 x min, evenly spread / Latin hypercube: 60 bodies per tenth of
+every range; ideal pose baked in). `bodies/pool_proc`: 600 bodies, 8–104 kg, leg 0.32–1.08 m. Training ONLY on them
+(ppo_proc_v1, from newmethod_v2, stopped at 5.0M of 6M when the Mac switched off) was worse on real robots (5/11):
+bodies too simple (boxes, fixed arms, one joint layout), forgets the real robots, left/right knees drift apart.
+**Resume here (2026-12-14):** best = `runs/ppo_newmethod_v2`. Next proposed: train on the 5 real robots AND pool_proc
+together. Scratch scripts are lost on every restart - keep tools in the repo (check_robots.py).
