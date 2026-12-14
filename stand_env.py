@@ -75,6 +75,7 @@ class AsimovStandEnv(gym.Env):
         self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
         self.push_calm, self._base_now = {}, robot   # set_push_calm (§5.55)
         self.flat_w = 0.5
+        self.angle_language = False   # set_angle_language (§5.60): joint angles seen as absolute, straight = 180 deg
         self.foot_level = 0.0     # set_foot_level (§5.59): gain of the built-in foot-levelling; 0 = off
         self.w_up, self.w_quiet = 0.3, 2.5   # set_stand_weights (§5.58): plain "being up" pay and quiet-standing pay
         self.flat_sigma = 0.0     # set_flat_feet (§5.57): sole tilt scale (rad) for the flat-feet factor; 0 = off
@@ -223,7 +224,8 @@ class AsimovStandEnv(gym.Env):
             ang_vel * 0.25,
             lin_vel,
             [d.qpos[2] - self.pelvis_z0],
-            self.valid * self.sign * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr]),
+            (self.valid * (self.sign * d.qpos[self.pol_qadr] / np.pi + 1.0) if self.angle_language   # 1.0 = 180 deg
+             else self.valid * self.sign * (d.qpos[self.pol_qadr] - self.q_default[self.pol_qadr])),
             self.valid * self.sign * d.qvel[self.pol_vadr] * 0.05,
             self.last_action,
             self.descriptor,
@@ -802,7 +804,13 @@ class AsimovStandEnv(gym.Env):
         xi = (self._com_offset() - self._com_ref + v_hf / omega) / self.pelvis_z0
         return float(np.exp(-np.sum(xi ** 2) / self.com_sigma2))
 
-    def set_foot_level(self, gain=0.5, cap=0.5):
+    def set_angle_language(self, on=True):
+        """§5.60: common angle language. The policy sees every joint as an ABSOLUTE angle on one shared scale,
+        180 deg = straight (value 1.0 = angle/180 deg + 1), same sign convention on every robot, instead of the
+        offset from that robot's own stand pose. Actions stay offsets from the stand pose (the middle)."""
+        self.angle_language = bool(on)
+
+    def set_foot_level(self, gain=0.5, cap=0.5, roll_only=False):
         """§5.59: built-in foot levelling, the same rule on every robot (like a real humanoid's ankle controller): while a
         foot touches the floor, its ankle joints (pitch, and roll where the robot has it) are turned so the sole lies flat
         on the ground. Each control step it measures the sole's tilt (vs the sole at the stand pose), maps it to ankle
@@ -810,7 +818,7 @@ class AsimovStandEnv(gym.Env):
         (limit +-cap rad; the trainer can ramp the cap up so policies adapt gradually). Anti-wind-up: while an ankle is more than ~3 deg from its target (its motor can't turn the
         loaded foot) its offset is not allowed to grow - without this G1 tipped over; a small cap instead (+-0.15 rad)
         left N1 and G1 tilted. A lifted foot's offset fades out. Runs under the policy; foot shape does not matter."""
-        self.foot_level, self.foot_cap = float(gain), float(cap)
+        self.foot_level, self.foot_cap, self.level_roll_only = float(gain), float(cap), bool(roll_only)
 
     def _level_feet(self, target):
         m, d = self.model, self.data
@@ -820,7 +828,8 @@ class AsimovStandEnv(gym.Env):
         jr = np.zeros((3, m.nv))
         for i, (b, n) in enumerate(zip(self.foot_bodies, self._sole_n)):
             side = ("left", "right")[i]
-            idx = [scene.POLICY_JOINTS.index(f"{side}_{j}_joint") for j in ("ankle_pitch", "ankle_roll")]
+            idx = [scene.POLICY_JOINTS.index(f"{side}_{j}_joint")
+                   for j in (("ankle_roll",) if getattr(self, "level_roll_only", False) else ("ankle_pitch", "ankle_roll"))]
             idx = [k for k in idx if self.valid[k]]
             acts, dofs = self.pol_act[idx], self.pol_vadr[idx]
             if not on[i]:

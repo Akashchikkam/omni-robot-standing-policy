@@ -60,12 +60,19 @@ class RunningStat:
 # run settings that change state values: resuming with any of them changed needs a critic warm-up (§5.51)
 VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
-                  quiet_w=2.5, foot_level=0.0, foot_cap="0.5")
+                  quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
+                  angle_language=False, foot_level_roll=False)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--init", default="runs/one_student_v3_backup")
+    ap.add_argument("--fresh", action="store_true", help="NEW policy: random weights (only the network shape and the "
+                    "sensor normalisation come from --init) (§5.60)")
+    ap.add_argument("--angle-language", action="store_true", help="joints seen as absolute angles, 180 deg = straight, "
+                    "same on every robot (§5.60); needs --fresh")
+    ap.add_argument("--foot-level-roll", action="store_true", help="foot levelling on ankle ROLL only (toe push left to "
+                    "the policy)")
     ap.add_argument("--resume", default=None, help="continue a ppo_direct run (policy, critic, noise, curriculum)")
     ap.add_argument("--name", default="ppo_omni_v1")
     ap.add_argument("--pool", default="bodies/pool_v1")
@@ -147,6 +154,12 @@ def main():
                "history": HISTORY, "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
                "episode_s": args.episode_s, "args": vars(args)}, open(out / "config.json", "w"), indent=1)
 
+    if args.angle_language:                         # joint-angle slots (10..22 of each 75-wide frame): 1.0 = straight
+        nz = dict(np.load(out / "hist_norm.npz"))
+        for f in range(len(nz["mean"]) // 75):
+            nz["mean"][f * 75 + 10:f * 75 + 23], nz["std"][f * 75 + 10:f * 75 + 23] = 1.0, 0.15
+        (out / "hist_norm.npz").unlink()
+        np.savez(out / "hist_norm.npz", **nz)
     norm = np.load(out / "hist_norm.npz")
     h_mean, h_std = torch.tensor(norm["mean"]), torch.tensor(norm["std"])
     nrm = lambda o: torch.clamp((torch.as_tensor(o, dtype=torch.float32) - h_mean) / h_std, -10, 10)
@@ -167,6 +180,8 @@ def main():
     venv.env_method("set_com_weight", args.com_w, args.com_sigma2)
     venv.env_method("set_fall_penalty", args.fall_pen)
     venv.env_method("set_stand_weights", args.up_w, args.quiet_w)
+    if args.angle_language:
+        venv.env_method("set_angle_language", True)
     lvl_now = None
     cap0, cap1 = (float(x) for x in (args.foot_cap.split(":") * 2)[:2])
     if args.flat_feet:
@@ -186,7 +201,8 @@ def main():
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
     actor = OnePolicy()
-    actor.load_state_dict(torch.load(init / "policy.pt", map_location="cpu"))
+    if not args.fresh:
+        actor.load_state_dict(torch.load(init / "policy.pt", map_location="cpu"))
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * 75)
     MIR = Mirror(HISTORY * 75)
@@ -249,7 +265,7 @@ def main():
         if args.foot_level:                                       # §5.59: foot levelling, its cap ramped (all robots)
             cap = round(cap0 + (cap1 - cap0) * min(1.0, steps / max(args.foot_cap_ramp, 1)), 3)
             if cap != lvl_now:
-                venv.env_method("set_foot_level", args.foot_level, cap)
+                venv.env_method("set_foot_level", args.foot_level, cap, args.foot_level_roll)
                 lvl_now = cap
         B_obs = np.zeros((T, E, obs.shape[1]), np.float32)
         B_priv = np.zeros((T, E, CPRIV_DIM), np.float32)

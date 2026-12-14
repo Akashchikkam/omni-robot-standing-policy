@@ -42,6 +42,8 @@ def job(a):
     e.set_fall_penalty(o["fall_pen"])
     e.set_feet_fix(o["slide_pen"], o["spread_pen"])
     e.set_stand_weights(o["up_w"], o["quiet_w"])
+    if cfg.get("args", {}).get("angle_language"):
+        e.set_angle_language(True)
     if o["foot_level"]:
         e.set_foot_level(o["foot_level"])
     if o["flat_feet"]:

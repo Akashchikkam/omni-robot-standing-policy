@@ -53,8 +53,11 @@ def main():
                          **obs_kw)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
         env.set_stance(json.loads(cfg["args"]["stance"]))
+    if cfg.get("args", {}).get("angle_language"):            # the run's common angle language (§5.60)
+        env.set_angle_language(True)
     if args.foot_level or cfg.get("args", {}).get("foot_level"):   # built-in foot levelling (§5.59)
-        env.set_foot_level(args.foot_level or cfg["args"]["foot_level"], float(str(cfg.get("args", {}).get("foot_cap") or "0.5").split(":")[-1]))
+        env.set_foot_level(args.foot_level or cfg["args"]["foot_level"], float(str(cfg.get("args", {}).get("foot_cap") or "0.5").split(":")[-1]),
+                           bool(cfg.get("args", {}).get("foot_level_roll")))
     env.model.opt.gravity[2] = -9.81 * args.gravity
     if args.no_limit:
         env.max_steps = 10 ** 12
