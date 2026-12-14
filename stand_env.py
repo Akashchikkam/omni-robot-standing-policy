@@ -804,6 +804,47 @@ class AsimovStandEnv(gym.Env):
         xi = (self._com_offset() - self._com_ref + v_hf / omega) / self.pelvis_z0
         return float(np.exp(-np.sum(xi ** 2) / self.com_sigma2))
 
+    def ideal_stance(self, knee_deg=17.2):
+        """§5.60: this robot's ideal stand pose as set_stance offsets: knee bent knee_deg, pelvis level and soles flat
+        (hip + knee + ankle = 0), ankle pitch chosen so the CoM is over the middle of the soles. Computed from the
+        model only (works for robots never trained on)."""
+        m = self.model
+        J = {j: [scene.POLICY_JOINTS.index(f"{s}_{j}_joint") for s in ("left", "right")] for j in ("hip_pitch", "knee", "ankle_pitch")}
+        key = m.key_qpos[self.key.id].copy()
+        kc = {j: self.sign[J[j][0]] * key[self.pol_qadr[J[j][0]]] for j in J}
+        knee = np.radians(knee_deg)
+        base = self._base_now
+        old = getattr(self, "stance", {}).get(base)
+
+        def com_ahead(ank):
+            self.set_stance({**getattr(self, "stance", {}), base: {"hip_pitch": -(knee + ank) - kc["hip_pitch"],
+                                                                     "knee": knee - kc["knee"], "ankle_pitch": ank - kc["ankle_pitch"]}})
+            self._apply_stance(base)
+            d = mujoco.MjData(m)
+            d.qpos[:] = m.key_qpos[self.key.id]
+            mujoco.mj_kinematics(m, d)
+            mujoco.mj_comPos(m, d)
+            soles = [g for g in range(m.ngeom) if "_foot" in (m.geom(g).name or "") and "collision" in m.geom(g).name]
+            return d.subtree_com[1][0] - np.mean([d.geom_xpos[g][0] for g in soles])
+        lo, hi = -0.6, 0.4
+        s_hi = com_ahead(hi) > 0
+        for _ in range(25):
+            mid = (lo + hi) / 2
+            if (com_ahead(mid) > 0) == s_hi:
+                hi = mid
+            else:
+                lo = mid
+        ank = (lo + hi) / 2
+        out = {"hip_pitch": -(knee + ank) - kc["hip_pitch"], "knee": knee - kc["knee"], "ankle_pitch": ank - kc["ankle_pitch"]}
+        st = dict(getattr(self, "stance", {}))
+        if old is None:
+            st.pop(base, None)
+        else:
+            st[base] = old
+        self.set_stance(st)
+        self._apply_stance(base)
+        return out
+
     def set_angle_language(self, on=True):
         """§5.60: common angle language. The policy sees every joint as an ABSOLUTE angle on one shared scale,
         180 deg = straight (value 1.0 = angle/180 deg + 1), same sign convention on every robot, instead of the
