@@ -1703,3 +1703,21 @@ every range; ideal pose baked in). `bodies/pool_proc`: 600 bodies, 8–104 kg, l
 bodies too simple (boxes, fixed arms, one joint layout), forgets the real robots, left/right knees drift apart.
 **Resume here (2026-12-14):** best = `runs/ppo_newmethod_v2`. Next proposed: train on the 5 real robots AND pool_proc
 together. Scratch scripts are lost on every restart - keep tools in the repo (check_robots.py).
+
+## 5.62–5.63 Mixed bodies, and why H1-2/H2 fall (2026-12-14 – 2026-12-15)
+**ppo_mix_v1** (`scripts/train_mix_v1.sh`): continues ppo_newmethod_v2 on `bodies/pool_mix` = 605 real-robot copies
+(pool_f4) + 840 generated bodies (`bodies/pool_all`: ranges from ALL 11 measured robots, `measure_all_robots.json`,
+widened 25 %, 40 bodies near each robot at +-15 % + 400 spread evenly). By the user's choice H1-2, H2 and Adam Lite's
+measurements are used, so no robot is strictly unseen any more. 6M steps.
+Result (`check_robots.py`, 3 x 10 s, no shoves): asimov, g1fast, h1, n1, apollo, r1, t1, op3 all 3/3; adam_lite 2/3
+(first time); h1_2 0/3, h2 0/3. Knees ~16-20 deg (= the ideal pose), feet flat, left/right legs matching. BEST so far.
+**Why H1-2 and H2 fall** (`scripts/diag/fall_trace.py`): the body tips slowly forward; the policy pushes the ankle
+harder until its action saturates (+2.0 = +0.5 rad from the stand pose, cmd +20 deg) by ~1.8 s, while the ankle
+motor is only at 40-50 % of its torque limit. Their ankle stiffness is very low (H2 0.057, H1-2 0.070 x MgL per rad;
+Apollo 0.127), so the +-0.5 rad command range caps their ankle torque far below the motor limit (max ~kp x 0.5 rad).
+After ~3 cm of forward tip the knees give way (45-55 deg) and they fall forward.
+Test (`scripts/diag/ankle_reach.py`, same policy, ankle command range x k): h1_2 0/3 -> 3/3 at x2 and x3; h2 0/3 ->
+1/3 at x2; but adam_lite 2/3 -> 1/3 (x2) -> 0/3 (x3) and apollo 3/3 -> 0/3 at x3. A fixed multiplier is wrong.
+**Next (proposed, not done):** one general rule for every robot - scale each joint's command range by
+(reference stiffness / its own stiffness) in body units, so every robot can reach its full motor torque (H2 ankle ~x3,
+H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
