@@ -66,9 +66,18 @@ def near_params(robot, n, spread, rng, rr):
     return v, d
 
 
+LOG_SCALE = False      # --log-scale: spread values evenly in multiples (same number of bodies per power of ten)
+
+
+def _spread(lo, hi, u):
+    if LOG_SCALE and lo > 0:
+        return float(np.exp(np.log(lo) + u * (np.log(hi) - np.log(lo))))
+    return float(lo + u * (hi - lo))
+
+
 def sample_params(u, d, rr, values=None):
     p = ({k: float(values[i]) for i, k in enumerate(PARAMS)} if values is not None
-         else {k: float(rr[k][0] + u[i] * (rr[k][1] - rr[k][0])) for i, k in enumerate(PARAMS)})
+         else {k: _spread(rr[k][0], rr[k][1], u[i]) for i, k in enumerate(PARAMS)})
     s = p["thigh_L"] + p["shin_L"]
     if s > 0.94:                                     # keep room for the ankle-to-sole height
         p["thigh_L"], p["shin_L"] = p["thigh_L"] * 0.94 / s, p["shin_L"] * 0.94 / s
@@ -214,9 +223,13 @@ def main():
     ap.add_argument("--floor", type=float, default=0.5)
     ap.add_argument("--robots-json", default="", help="ranges from these measured robots (e.g. measure_all_robots.json) "
                     "instead of the training robots")
+    ap.add_argument("--log-scale", action="store_true", help="spread each range in multiples (log scale): as many "
+                    "bodies between 0.1 and 1 as between 1 and 10 (ranges starting at 0 stay linear)")
     ap.add_argument("--near", type=int, default=0, help="also this many bodies near EACH robot in --robots-json")
     ap.add_argument("--near-spread", type=float, default=0.15, help="near bodies: each number x (1 +- this)")
     args = ap.parse_args()
+    global LOG_SCALE
+    LOG_SCALE = args.log_scale
     out = HERE / "bodies" / args.pool
     out.mkdir(parents=True, exist_ok=True)
     rr = (ranges_from_robots(args.robots_json, args.widen, args.floor) if args.robots_json
