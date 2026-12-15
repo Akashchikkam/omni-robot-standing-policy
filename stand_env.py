@@ -308,7 +308,7 @@ class AsimovStandEnv(gym.Env):
         # behaviour tracking (observation only; no effect on reward or physics)
         self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy(), one_foot=0, lifts=0,
                         jit=0.0, prev_a=None, c=self._foot_contacts(), first_lift=None)
-        return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv()}
+        return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv(), "props": self.body_props()}
 
     def step(self, action):
         m, d = self.model, self.data
@@ -386,7 +386,7 @@ class AsimovStandEnv(gym.Env):
         return obs, float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
                                                                        "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
-                                                                       "d": self.body_d}
+                                                                       "d": self.body_d, "props": self.body_props()}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
         """Stand still when calm; when pushed hard, take real steps to stay up, then settle."""
@@ -744,6 +744,23 @@ class AsimovStandEnv(gym.Env):
         self.sign = b["sign"]
         meta = self.body_pool[name]
         self.body_name, self.body_d, self.body_var = name, meta["variant"]["d"], meta["variant"]
+
+    BODY_PROPS = ("mass", "height", "hip_kp", "knee_kp", "ankle_kp", "hip_tau", "knee_tau", "ankle_tau", "ankle_roll_tau")
+
+    def body_props(self):
+        """§5.65: what the body IS, as numbers any robot has (used only as a training target, never seen by the policy):
+        log of total mass (kg), stand height (m), and hip/knee/ankle motor stiffness and torque limits in body units
+        (/ (M g L)), from the CURRENT model (after the hidden per-episode variation). NaN where a joint is missing."""
+        m = self.model
+        M = float(m.body_mass[1:].sum())
+        MgL = M * 9.81 * max(self.pelvis_z0, 0.05)
+        idx = {j: scene.POLICY_JOINTS.index(f"left_{j}_joint") for j in ("hip_pitch", "knee", "ankle_pitch", "ankle_roll")}
+        kp = lambda j: m.actuator_gainprm[self.pol_act[idx[j]], 0] / MgL if self.valid[idx[j]] else np.nan
+        tau = lambda j: m.actuator_forcerange[self.pol_act[idx[j]], 1] / MgL if self.valid[idx[j]] else np.nan
+        v = [M, self.pelvis_z0, kp("hip_pitch"), kp("knee"), kp("ankle_pitch"), tau("hip_pitch"), tau("knee"),
+             tau("ankle_pitch"), tau("ankle_roll")]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.log(np.array(v, dtype=np.float64)).astype(np.float32)
 
     def _critic_priv(self):
         """Privileged facts for the CRITIC only (never the policy): body facts + this body's variant numbers."""

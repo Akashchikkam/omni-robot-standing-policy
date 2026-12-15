@@ -61,7 +61,7 @@ class RunningStat:
 VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
-                  angle_language=False, foot_level_roll=False, cmd_scale=False)
+                  angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0)
 
 
 def main():
@@ -71,6 +71,9 @@ def main():
                     "sensor normalisation come from --init) (§5.60)")
     ap.add_argument("--angle-language", action="store_true", help="joints seen as absolute angles, 180 deg = straight, "
                     "same on every robot (§5.60); needs --fresh")
+    ap.add_argument("--body-est", type=float, default=0.0, help="weight of the body-recognition loss (§5.65): a head on "
+                    "the policy's history encoder must predict the body's mass, height and motor stiffness/strength "
+                    "from the last 0.5 s of sensing, on every body in the pool; 0 = off")
     ap.add_argument("--cmd-scale", action="store_true", help="command range per joint scaled by motor softness in body "
                     "units, same rule on every robot (§5.64)")
     ap.add_argument("--foot-level-roll", action="store_true", help="foot levelling on ankle ROLL only (toe push left to "
@@ -210,7 +213,16 @@ def main():
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * 75)
     MIR = Mirror(HISTORY * 75)
-    opt_a = torch.optim.Adam(list(actor.parameters()) + [log_std], lr=args.lr_actor)
+    NPROP = 9                                           # stand_env.BODY_PROPS
+    body_head = nn.Linear(128, NPROP)                   # §5.65 body recognition: history encoder -> body properties
+    if args.body_est and (init / "body_head.pt").exists():
+        body_head.load_state_dict(torch.load(init / "body_head.pt", map_location="cpu"))
+    opt_a = torch.optim.Adam(list(actor.parameters()) + [log_std] + list(body_head.parameters()), lr=args.lr_actor)
+    prop_mu, prop_sd = None, None
+
+    def encode(o):                                      # the policy's own history encoder (its "body memory")
+        x = o.reshape(o.shape[0], actor.history, actor.frame_dim)
+        return actor.enc(actor.conv(x.transpose(1, 2)))
     opt_c = torch.optim.Adam(critic.parameters(), lr=args.lr_critic)
     priv_stat, ret_stat = RunningStat((CPRIV_DIM,)), RunningStat(())
     beta = {b: args.beta0 for b in bases}
@@ -254,6 +266,7 @@ def main():
     gamma, lam, T = args.gamma, 0.95, args.rollout
     obs = venv.reset()
     cpriv = np.array([ri["cpriv"] for ri in venv.reset_infos])
+    props = np.array([ri["props"] for ri in venv.reset_infos], np.float32)
     priv_stat.update(cpriv)
     ret_run = np.zeros(E)
     outcomes = {b: collections.deque(maxlen=30) for b in bases}
@@ -276,6 +289,7 @@ def main():
         B_act = np.zeros((T, E, 13), np.float32)
         B_logp, B_val, B_rew, B_done = (np.zeros((T, E), np.float32) for _ in range(4))
         B_sc = np.ones((T, E), np.float32)
+        B_prop = np.zeros((T, E, NPROP), np.float32)
         raw_rew = []
         for t in range(T):
             with torch.no_grad():
@@ -287,6 +301,7 @@ def main():
                 logp = (-0.5 * ((a - mu) / std) ** 2 - torch.log(std) - 0.5 * np.log(2 * np.pi)).sum(1)
                 v = critic(on, pnorm(cpriv))
             B_sc[t] = env_scale
+            B_prop[t] = props
             B_obs[t], B_priv[t], B_act[t], B_logp[t], B_val[t] = obs, cpriv, a.numpy(), logp.numpy(), v.numpy()
             obs2, r, dones, infos = venv.step(np.clip(a.numpy(), -limit, limit))
             raw_rew.append(r.mean())
@@ -314,12 +329,14 @@ def main():
                     behaviour[base].append(inf["behaviour"])
                 cur_len[i], ret_run[i] = 0, 0.0
                 cpriv[i] = venv.reset_infos[i]["cpriv"]
+                props[i] = venv.reset_infos[i]["props"]
             B_rew[t], B_done[t] = r, dones
             obs = obs2
             for i, inf in enumerate(infos):
                 env_scale[i] = nz.get(inf.get("base", ""), 1.0) if not dones[i] else 1.0
                 if not dones[i]:
                     cpriv[i, :8] = inf["priv"]      # hidden body params may change mid-episode
+                    props[i] = inf["props"]
             steps += E
         priv_stat.update(B_priv.reshape(-1, CPRIV_DIM))
 
@@ -345,7 +362,13 @@ def main():
         ADV = torch.tensor(adv.reshape(-1))
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
         RET = torch.tensor(ret.reshape(-1))
+        PR = B_prop.reshape(T * E, NPROP)
+        if args.body_est and prop_mu is None:           # targets are logs: centre from the first rollout, fixed scale
+            prop_mu, prop_sd = np.nanmean(PR, 0), np.full(NPROP, 0.7, np.float32)   # 0.7 in log = a factor of 2
+        PRn = torch.tensor(np.nan_to_num((PR - prop_mu) / prop_sd, nan=0.0)) if args.body_est else None
+        PRm = torch.tensor(np.isfinite(PR).astype(np.float32)) if args.body_est else None
         train_actor = upd >= args.critic_warmup
+        bes = []
         kls, vls, syms = [], [], []
         stop = False
         for _ in range(args.epochs):
@@ -361,6 +384,10 @@ def main():
                     lp = (-0.5 * ((A[idx] - mu) / sd) ** 2 - torch.log(sd) - 0.5 * np.log(2 * np.pi)).sum(1)
                     ratio = (lp - LP[idx]).exp()
                     pl = -torch.min(ratio * ADV[idx], ratio.clamp(0.8, 1.2) * ADV[idx]).mean()
+                    if args.body_est:               # §5.65 body recognition loss (missing joints masked out)
+                        be = (((body_head(encode(O[idx])) - PRn[idx]) ** 2) * PRm[idx]).sum() / PRm[idx].sum()
+                        pl = pl + args.body_est * be
+                        bes.append(be.item())
                     if args.mirror_w:
                         sym = ((actor(OM[idx]) - MIR.act(mu)) ** 2).mean()
                         pl = pl + args.mirror_w * sym
@@ -449,6 +476,7 @@ def main():
               f"full {surv:4.0%}  reward/step {np.mean(raw_rew):5.2f}  std {log_std.exp().mean():.3f}  "
               f"vloss {np.mean(vls):.3f}  kl {np.mean(kls) if kls else 0:.4f}  "
               + (f"sym {np.mean(syms):.4f}  " if syms else "")
+              + (f"body-est {np.mean(bes):.3f}  " if bes else "")
               + f"{'policy+critic' if train_actor else 'critic warm-up'}"
               f"{'  curriculum ' + ' '.join(changed) if changed else ''}", flush=True)
         if upd % 10 == 0:
@@ -485,6 +513,7 @@ def main():
                           f"one foot {avg(xs, 'one_foot'):4.0%}, steps {avg(xs, 'steps_10s'):4.1f}/10s, jitter {avg(xs, 'jitter'):.3f}, "
                           f"d {avg(xs, 'd'):.2f}, bad start {sum(x.get('bad_start', False) for x in xs)}{extra}", flush=True)
             torch.save(actor.state_dict(), out / "policy.pt")
+            torch.save(body_head.state_dict(), out / "body_head.pt")
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),
@@ -494,6 +523,7 @@ def main():
                       f"stood 40 s - stopping", flush=True)
                 break
     torch.save(actor.state_dict(), out / "policy.pt")
+    torch.save(body_head.state_dict(), out / "body_head.pt")
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)
 
