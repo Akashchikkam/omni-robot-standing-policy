@@ -694,12 +694,19 @@ class AsimovStandEnv(gym.Env):
         from robots import UNSEEN
         assert not set(bases) & set(UNSEEN), "unseen test robots must never be used in training"
         self.body_pool = {}
+        shared = {}                    # identical joint maps / signs / feet stored once (big pools, 8 processes)
         for f in sorted(Path(pool_dir).glob("*.json")):
             meta = json.loads(f.read_text())
             if meta["base"] in bases and meta["base"] not in UNSEEN:
                 meta["file"] = str(f.with_suffix(".mjb"))
+                for k in ("joint_map", "sign", "foot_bodies"):
+                    meta[k] = shared.setdefault((k, tuple(meta[k])), meta[k])
                 self.body_pool[f.stem] = meta
         self.pool_bases = sorted({m["base"] for m in self.body_pool.values()})
+        self._pool_sorted = {}         # base -> (difficulties ascending, names): pick by difficulty without a scan
+        for b in self.pool_bases:
+            items = sorted((m["variant"]["d"], n) for n, m in self.body_pool.items() if m["base"] == b)
+            self._pool_sorted[b] = (np.array([d for d, _ in items]), [n for _, n in items])
         self._cache, self._cache_max = {}, int(cache)
         self.beta = {b: self.beta.get(b, 0.2) for b in self.pool_bases}
 
@@ -727,9 +734,9 @@ class AsimovStandEnv(gym.Env):
             base = self.pool_bases[rng.choice(len(p), p=p / p.sum())]
         else:
             base = self.pool_bases[rng.integers(len(self.pool_bases))]
-        names = [n for n, mt in self.body_pool.items()
-                 if mt["base"] == base and mt["variant"]["d"] <= self.beta.get(base, 0.2) + 1e-9]
-        name = names[rng.integers(len(names))]
+        ds, names = self._pool_sorted[base]
+        k = max(int(np.searchsorted(ds, self.beta.get(base, 0.2) + 1e-9, side="right")), 1)
+        name = names[rng.integers(k)]
         if name not in self._cache:
             if len(self._cache) >= self._cache_max:
                 self._cache.pop(list(self._cache)[rng.integers(len(self._cache))])

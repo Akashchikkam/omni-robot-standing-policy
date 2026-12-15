@@ -126,6 +126,9 @@ def build_spec(p):
                        mass=max(p["arm_mass"] * frac, 0.001), rgba=grey, **vis)
         torso.add_geom(type=CAP, size=[0.018 * L, max(fa / 2, 0.005), 0], pos=[x0[0], x0[1], tl - ua - fa / 2],
                        mass=max(p["arm_mass"] * (1 - frac), 0.001), rgba=grey, **vis)
+    if p.get("payload_kg", 0) > 0:    # carried box: held in both hands, in front at waist height
+        torso.add_geom(type=BOX, size=[0.03 * L, 0.06 * L, 0.04 * L], pos=[p["payload_fwd_cm"] / 100, 0, p["payload_up_cm"] / 100],
+                       mass=p["payload_kg"], rgba=[0.85, 0.55, 0.2, 1], **vis)
     rad = lambda k: np.radians(p[k])
     for s, y in (("left", 1), ("right", -1)):
         def rng_of(j):                 # canonical range (left); right side mirrored for roll and yaw
@@ -188,7 +191,7 @@ def main():
     print(f"{len(rr)} factors; most steps: {kmax} ({steps[kmax]}) -> {n} bodies", flush=True)
     out = HERE / "bodies" / args.pool
     out.mkdir(parents=True, exist_ok=True)
-    (out / "_ranges.json").write_text(json.dumps(dict(ranges=rr, steps=STEP, n=n), indent=1))
+    (out / "_ranges.txt").write_text(json.dumps(dict(ranges=rr, steps=STEP, n=n), indent=1))
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
     rng = np.random.default_rng(args.seed)
     U = lhs(n, len(MASS + LEN + ANG + MOTOR), rng)
