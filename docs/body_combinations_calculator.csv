@@ -1,0 +1,41 @@
+"BODY COMBINATIONS CALCULATOR - edit columns B-E (Min, Max, Step, Include 1/0); everything else calculates",,,,,,
+Factor,Min,Max,Step,Include (1=yes 0=no),Unit,Values counted
+Body mass,1,150,5,1,kg,"=IF(E3=1,FLOOR(ROUND((C3-B3)/D3,6),1)+1,1)"
+Payload,0,50,5,1,kg,"=IF(E4=1,FLOOR(ROUND((C4-B4)/D4,6),1)+1,1)"
+Height,30,200,10,1,cm,"=IF(E5=1,FLOOR(ROUND((C5-B5)/D5,6),1)+1,1)"
+Body shape variants (leg/torso proportion),1,5,1,1,count,"=IF(E6=1,FLOOR(ROUND((C6-B6)/D6,6),1)+1,1)"
+Thigh length,5,60,0.5,0,cm,"=IF(E7=1,FLOOR(ROUND((C7-B7)/D7,6),1)+1,1)"
+Shin length,5,60,0.5,0,cm,"=IF(E8=1,FLOOR(ROUND((C8-B8)/D8,6),1)+1,1)"
+Ankle height,2,12,0.5,0,cm,"=IF(E9=1,FLOOR(ROUND((C9-B9)/D9,6),1)+1,1)"
+Foot length,5,40,0.5,0,cm,"=IF(E10=1,FLOOR(ROUND((C10-B10)/D10,6),1)+1,1)"
+Foot width,2,20,0.5,0,cm,"=IF(E11=1,FLOOR(ROUND((C11-B11)/D11,6),1)+1,1)"
+Hip width,5,50,0.5,0,cm,"=IF(E12=1,FLOOR(ROUND((C12-B12)/D12,6),1)+1,1)"
+Torso (hip to shoulder),10,80,0.5,0,cm,"=IF(E13=1,FLOOR(ROUND((C13-B13)/D13,6),1)+1,1)"
+Shoulder width,10,60,0.5,0,cm,"=IF(E14=1,FLOOR(ROUND((C14-B14)/D14,6),1)+1,1)"
+Upper arm,5,45,0.5,0,cm,"=IF(E15=1,FLOOR(ROUND((C15-B15)/D15,6),1)+1,1)"
+Forearm + hand,5,40,0.5,0,cm,"=IF(E16=1,FLOOR(ROUND((C16-B16)/D16,6),1)+1,1)"
+Neck + head,5,40,0.5,0,cm,"=IF(E17=1,FLOOR(ROUND((C17-B17)/D17,6),1)+1,1)"
+Torso centre of mass forward/back,-6,6,0.5,0,cm,"=IF(E18=1,FLOOR(ROUND((C18-B18)/D18,6),1)+1,1)"
+Torso centre of mass height,5,60,0.5,0,cm,"=IF(E19=1,FLOOR(ROUND((C19-B19)/D19,6),1)+1,1)"
+,,,,,,
+Total combinations (bodies needed),=PRODUCT(G3:G19),,,,,
+Combinations as a power of ten,=LOG10(B21),,,,,
+Bodies seen in one training run (6M steps) - edit,15000,,,,,
+Training runs to see every combination once,=B21/B23,,,,,
+Disk per body (KB) - edit,40,,,,,
+Total disk (GB),=B21*B25/1000000,,,,,
+Build time per body (seconds) - edit,0.02,,,,,
+Total build time (hours),=B21*B27/3600,,,,,
+Joint limits: fixed typical humanoid limits for every body (not a factor),,,,,,
+,,,,,,
+"MOTOR CALCULATOR - motors follow from mass, payload and leg length; edit B (mass, payload, leg length) and the ratios",,,,,,
+Body mass (kg),60,,,,,
+Payload (kg),10,,,,,
+Leg length (cm),90,,,,,
+Load M g L (Nm) = (body mass + payload) x 9.81 x leg length,=(B32+B33)*9.81*B34/100,,,,,
+Joint,Torque ratio (x MgL),Torque limit (Nm),Stiffness ratio (x MgL per rad),Stiffness (Nm/rad),,
+Hip,0.446,=B37*$B$35,0.427,=D37*$B$35,,
+Knee,0.51,=B38*$B$35,0.64,=D38*$B$35,,
+Ankle pitch,0.119,=B39*$B$35,0.171,=D39*$B$35,,
+Ankle roll,0.103,=B40*$B$35,0.171,=D40*$B$35,,
+"Ratios = median of the 11 measured robots (measure_factors.json, 2026-12-15); ankle roll stiffness = ankle pitch ratio",,,,,,
