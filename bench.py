@@ -46,6 +46,8 @@ def make_env(cfg, pool, base, name):
     env.set_episode_seconds(60.0)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
         env.set_stance(json.loads(cfg["args"]["stance"]))
+    if cfg.get("args", {}).get("cmd_scale"):                 # the run's stiffness-scaled command range (§5.64)
+        env.set_cmd_scale(True)
     if cfg.get("args", {}).get("angle_language"):            # the run's common angle language (§5.60)
         env.set_angle_language(True)
     if cfg.get("args", {}).get("foot_level"):                 # the run's built-in foot levelling (§5.59)

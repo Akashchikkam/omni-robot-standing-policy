@@ -61,7 +61,7 @@ class RunningStat:
 VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
-                  angle_language=False, foot_level_roll=False)
+                  angle_language=False, foot_level_roll=False, cmd_scale=False)
 
 
 def main():
@@ -71,6 +71,8 @@ def main():
                     "sensor normalisation come from --init) (§5.60)")
     ap.add_argument("--angle-language", action="store_true", help="joints seen as absolute angles, 180 deg = straight, "
                     "same on every robot (§5.60); needs --fresh")
+    ap.add_argument("--cmd-scale", action="store_true", help="command range per joint scaled by motor softness in body "
+                    "units, same rule on every robot (§5.64)")
     ap.add_argument("--foot-level-roll", action="store_true", help="foot levelling on ankle ROLL only (toe push left to "
                     "the policy)")
     ap.add_argument("--resume", default=None, help="continue a ppo_direct run (policy, critic, noise, curriculum)")
@@ -182,6 +184,8 @@ def main():
     venv.env_method("set_stand_weights", args.up_w, args.quiet_w)
     if args.angle_language:
         venv.env_method("set_angle_language", True)
+    if args.cmd_scale:
+        venv.env_method("set_cmd_scale", True)
     lvl_now = None
     cap0, cap1 = (float(x) for x in (args.foot_cap.split(":") * 2)[:2])
     if args.flat_feet:

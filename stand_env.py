@@ -75,6 +75,7 @@ class AsimovStandEnv(gym.Env):
         self.w_slide = 0.0        # feet fix (round 3): linear penalty per m/s of a foot sliding on the floor (always on)
         self.push_calm, self._base_now = {}, robot   # set_push_calm (§5.55)
         self.flat_w = 0.5
+        self.cmd_scale_on = False     # set_cmd_scale (§5.64): command range scaled by motor softness
         self.angle_language = False   # set_angle_language (§5.60): joint angles seen as absolute, straight = 180 deg
         self.foot_level = 0.0     # set_foot_level (§5.59): gain of the built-in foot-levelling; 0 = off
         self.w_up, self.w_quiet = 0.3, 2.5   # set_stand_weights (§5.58): plain "being up" pay and quiet-standing pay
@@ -314,7 +315,8 @@ class AsimovStandEnv(gym.Env):
         clip = np.minimum(self.limit_vec, self.action_limit)
         action = np.clip(action, -clip, clip).astype(np.float32)
         target = self.ctrl_default.copy()
-        new = np.clip(self.q_default[self.pol_qadr] + self.sign * ACTION_SCALE * action, self.pol_lo, self.pol_hi)
+        span = ACTION_SCALE * action * (self._cmd_scale() if self.cmd_scale_on else 1.0)
+        new = np.clip(self.q_default[self.pol_qadr] + self.sign * span, self.pol_lo, self.pol_hi)
         target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored
         if self.foot_level:
             target = self._level_feet(target)
@@ -844,6 +846,24 @@ class AsimovStandEnv(gym.Env):
         self.set_stance(st)
         self._apply_stance(base)
         return out
+
+    # §5.64 reference stiffness per joint group, kp / (M g L) per radian, L = stand pelvis height: the median of the
+    # 11 measured robots. A joint softer than this gets a wider command range (ref / kp, at most x4), so the same
+    # action asks for about the same torque in body units on every robot; stiffer joints keep x1.
+    CMD_REF = {"hip": 0.38, "knee": 0.57, "ankle": 0.15, "waist": 0.38}
+
+    def set_cmd_scale(self, on=True):
+        """§5.64: one rule for every robot - each joint's command range x clip(reference stiffness / its stiffness, 1, 4),
+        stiffness in body units (kp / (M g L)). Soft motors (H2, H1-2 ankles) can then reach their full torque."""
+        self.cmd_scale_on = bool(on)
+
+    def _cmd_scale(self):
+        m = self.model
+        MgL = m.body_subtreemass[1] * 9.81 * max(self.pelvis_z0, 0.05)
+        kp = m.actuator_gainprm[self.pol_act, 0] / MgL
+        ref = np.array([self.CMD_REF["knee" if "knee" in j else "ankle" if "ankle" in j else "waist" if "waist" in j
+                                     else "hip"] for j in scene.POLICY_JOINTS])
+        return np.clip(ref / np.maximum(kp, 1e-6), 1.0, 4.0) * (self.valid > 0) + (self.valid == 0)
 
     def set_angle_language(self, on=True):
         """§5.60: common angle language. The policy sees every joint as an ABSOLUTE angle on one shared scale,

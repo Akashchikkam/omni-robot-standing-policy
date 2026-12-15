@@ -25,6 +25,8 @@ def check(job):
     e.set_stance({robot: e.ideal_stance()})
     if a.get("angle_language"):
         e.set_angle_language(True)
+    if a.get("cmd_scale") or "--cmd-scale" in sys.argv:
+        e.set_cmd_scale(True)
     if a.get("foot_level"):
         e.set_foot_level(a["foot_level"], float(str(a.get("foot_cap") or "0.5").split(":")[-1]), bool(a.get("foot_level_roll")))
     J = {j: [scene.POLICY_JOINTS.index(f"{s}_{j}_joint") for s in ("left", "right")] for j in ("hip_pitch", "knee")}
@@ -49,7 +51,8 @@ def check(job):
 
 if __name__ == "__main__":
     run = sys.argv[1]
-    robots = sys.argv[2].split(",") if len(sys.argv) > 2 else ROBOTS
+    pos = [x for x in sys.argv[2:] if not x.startswith("--")]
+    robots = pos[0].split(",") if pos else ROBOTS
     with mp.get_context("spawn").Pool(min(6, len(robots))) as pool:
         for line in pool.imap(check, [(run, r, 3) for r in robots]):
             print(line, flush=True)

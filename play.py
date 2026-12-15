@@ -56,6 +56,8 @@ def main():
     if cfg.get("args", {}).get("angle_language") and robot not in json.loads(cfg["args"].get("stance") or "{}"):
         env.set_stance({**env.stance, robot: env.ideal_stance()})   # new method on a robot it never saw: its ideal pose
         print(f"{robot}: ideal stand pose computed from the model (knee 17 deg, CoM over the soles)")
+    if cfg.get("args", {}).get("cmd_scale"):                 # the run's stiffness-scaled command range (§5.64)
+        env.set_cmd_scale(True)
     if cfg.get("args", {}).get("angle_language"):            # the run's common angle language (§5.60)
         env.set_angle_language(True)
     if args.foot_level or cfg.get("args", {}).get("foot_level"):   # built-in foot levelling (§5.59)
