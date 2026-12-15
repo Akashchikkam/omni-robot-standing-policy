@@ -1,8 +1,8 @@
 "BODY COMBINATIONS CALCULATOR - edit columns B-E (Min, Max, Step, Include 1/0); everything else calculates",,,,,,
 Factor,Min,Max,Step,Include (1=yes 0=no),Unit,Values counted
-Body mass,1,150,5,1,kg,"=IF(E3=1,FLOOR(ROUND((C3-B3)/D3,6),1)+1,1)"
-Payload,0,50,5,1,kg,"=IF(E4=1,FLOOR(ROUND((C4-B4)/D4,6),1)+1,1)"
-Height,30,200,10,1,cm,"=IF(E5=1,FLOOR(ROUND((C5-B5)/D5,6),1)+1,1)"
+Body mass,15,80,5,1,kg,"=IF(E3=1,FLOOR(ROUND((C3-B3)/D3,6),1)+1,1)"
+Payload,0,25,5,1,kg,"=IF(E4=1,FLOOR(ROUND((C4-B4)/D4,6),1)+1,1)"
+Height,20,220,10,1,cm,"=IF(E5=1,FLOOR(ROUND((C5-B5)/D5,6),1)+1,1)"
 Body shape variants (leg/torso proportion),1,5,1,1,count,"=IF(E6=1,FLOOR(ROUND((C6-B6)/D6,6),1)+1,1)"
 Thigh length,5,60,0.5,0,cm,"=IF(E7=1,FLOOR(ROUND((C7-B7)/D7,6),1)+1,1)"
 Shin length,5,60,0.5,0,cm,"=IF(E8=1,FLOOR(ROUND((C8-B8)/D8,6),1)+1,1)"
