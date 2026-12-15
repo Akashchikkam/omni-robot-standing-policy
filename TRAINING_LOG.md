@@ -1721,3 +1721,22 @@ Test (`scripts/diag/ankle_reach.py`, same policy, ankle command range x k): h1_2
 **Next (proposed, not done):** one general rule for every robot - scale each joint's command range by
 (reference stiffness / its own stiffness) in body units, so every robot can reach its full motor torque (H2 ankle ~x3,
 H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
+
+## 5.64–5.68 Command range, body recognition, fine bodies, proof run (2026-12-15 – 2026-12-16)
+- **mix_v2** (`--cmd-scale`: each joint's command range x clip(ref stiffness / own stiffness, 1, 4), body units):
+  H1-2 0/3 -> 3/3, but Adam Lite 2/3 -> 0/3, Apollo 3/3 -> 2/3; H2 still falls (weak ankle ROLL: 0.027 MgL).
+- **Body recognition** (`scripts/diag/body_probe.py`: linear read-out of the history encoder): mix_v1 reads the 8
+  standing robots within ~10 %, but H2/H1-2/Adam as ~half their mass and 2-3x stiffer. **mix_v3** (`--body-est 0.1`,
+  a head predicting log mass, height, stiffness, strength): recognition on new generated bodies R2 0.6-0.7 ->
+  0.86-0.89, real H2 still read as 41 kg; standing 7/11. Likely: generated bodies don't move like real robots.
+- **Body factors** (`measure_factors.py` -> measure_factors.json: 11 robots in kg / cm / Nm). With the user: all
+  combinations of ~51 factors = ~10^126 bodies; narrowed to body mass + payload + height, motors derived from
+  (mass + payload) x g x leg length, joint limits fixed, one human body shape (legs 53 % of height; robots 48-59 %).
+  Write-up (simple words): Claude Doc "Universal standing policy: what we tried and how we got here".
+- **Proof run** (`scripts/train_grid_v1.sh`, `proc_bodies_grid.py`): EVERY combination over the 11 robots' range -
+  312 masses (3.15-80.9 kg, 0.25) x 111 heights (51-183 cm, 1.2) x 5 payloads (0-2 kg box held in front) = 173,160
+  human-proportioned bodies (bodies/pool_grid, 55 min, 0 skipped) + 605 real-robot copies; ppo_grid_v1 = 30M steps
+  from mix_v1. Generated bodies survive ~15-18 s of 20 in training at full range. 11 robots: asimov, g1fast, h1, n1,
+  r1, t1, op3 3/3; apollo 2/3; adam_lite, h1_2, h2 0/3 (mix_v1: 8 + adam 2/3). Proof map over the range:
+  `scripts/diag/grid_map.py` (27 masses x 12 heights x payload 0/2 kg) -> logs/grid_map_<run>.json.
+- 8 GB RAM: big pools now load with shared fields and pick by difficulty without a scan (stand_env.set_body_pool).

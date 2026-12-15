@@ -737,6 +737,8 @@ class AsimovStandEnv(gym.Env):
         ds, names = self._pool_sorted[base]
         k = max(int(np.searchsorted(ds, self.beta.get(base, 0.2) + 1e-9, side="right")), 1)
         name = names[rng.integers(k)]
+        if getattr(self, "force_body", None):        # tests: a chosen body instead of a random one
+            name = self.force_body
         if name not in self._cache:
             if len(self._cache) >= self._cache_max:
                 self._cache.pop(list(self._cache)[rng.integers(len(self._cache))])
