@@ -63,7 +63,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
-                  push_speed_ramp="", push_ramp_steps=0)
+                  push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0)
 
 
 def main():
@@ -133,6 +133,9 @@ def main():
     ap.add_argument("--push-speed-ramp", default="", help="shove ladder (§5.74): 'a:b' raises the top shove speed from "
                     "a to b m/s (x sqrt(height / 0.75 m), same rule for all) over --push-ramp-steps")
     ap.add_argument("--push-ramp-steps", type=int, default=0)
+    ap.add_argument("--step-recovery", action="store_true", help="teach recovery steps after shoves: longer free "
+                    "window, capture-point reward, flat landing (§5.75)")
+    ap.add_argument("--shove-explore", type=float, default=1.0, help="exploration noise x this for 1.5 s after a shove (§5.75)")
     ap.add_argument("--exact-share", type=float, default=0.0, help="share of a real robot's episodes on its exact real "
                     "model instead of a variant (§5.73)")
     ap.add_argument("--share-floor", type=float, default=0.0, help="every robot except the generated bodies gets at "
@@ -210,6 +213,8 @@ def main():
         venv.env_method("set_even_weight", args.even_w)
     if args.exact_share:
         venv.env_method("set_exact_share", args.exact_share)
+    if args.step_recovery:
+        venv.env_method("set_step_recovery")
     if args.push_calm:
         venv.env_method("set_push_calm", {x.split(":")[0]: tuple(map(float, x.split(":")[1:3]))
                                           for x in args.push_calm.split(",") if x})
@@ -358,6 +363,8 @@ def main():
             obs = obs2
             for i, inf in enumerate(infos):
                 env_scale[i] = nz.get(inf.get("base", ""), 1.0) if not dones[i] else 1.0
+                if not dones[i] and args.shove_explore != 1.0 and inf.get("since_push", 1e9) * 0.02 < 1.5:
+                    env_scale[i] *= args.shove_explore      # §5.75: try bigger moves (steps) right after a shove
                 if not dones[i]:
                     cpriv[i, :8] = inf["priv"]      # hidden body params may change mid-episode
                     props[i] = inf["props"]

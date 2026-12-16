@@ -459,6 +459,8 @@ class AsimovStandEnv(gym.Env):
         # recover9 (§5.44): recovery pays more and for longer: free for 1.5 s after a push, quiet standing ramps in
         # over the next 1.5 s, and being up while recovering pays 1.5 (recover8: 1 s + 1 s, 0.5)
         g0, g1, w_rec = (75, 75, 1.5) if self.task == "recover9" else (50, 50, 0.5)
+        if getattr(self, "step_rec", None):            # §5.75: longer free recovery window after a shove
+            g0, g1 = self.step_rec["free"], self.step_rec["ramp"]
         settled = np.clip((self.steps - self.last_push_step - g0) / g1, 0.0, 1.0)
         up = np.exp(-tilt2 / 0.02) * np.exp(-dz ** 2 / 0.002)
         both = float(contact.all())
@@ -482,7 +484,10 @@ class AsimovStandEnv(gym.Env):
         # --spread-pen (§5.51): once settled, feet out of place (one foot forward, too wide/narrow) cost per m beyond 3 cm,
         # capped at 0.3 per step so being up always pays more than it costs (uncapped x5 taught Apollo to fall at 3 s)
         stagger = min(0.3, self.w_spread * settled * max(0.0, self._stance_err() - 0.03))
-        return (self.w_up * up - stagger + knee + flat + even
+        rec = 0.0
+        if getattr(self, "step_rec", None) and settled < 1.0:
+            rec = (1.0 - settled) * up * self._recovery_terms(contact)
+        return (self.w_up * up - stagger + knee + flat + even + rec
                 + self.w_quiet * up * settled * quiet
                 + (1.0 - settled) * (w_rec * up + 3.0 * step_rew)
                 + corrective
@@ -950,6 +955,34 @@ class AsimovStandEnv(gym.Env):
         """§5.58: pay for just being up (default 0.3/step) and for quiet standing (default 2.5/step), so the flat-feet
         bonus (set_flat_feet) can be made the bigger part of standing pay."""
         self.w_up, self.w_quiet = float(up), float(quiet)
+
+    def set_step_recovery(self, free_s=2.0, ramp_s=1.0, cp_w=2.0, tilt_w=1.0):
+        """§5.75: teach recovery STEPS after a shove, the same rule for every robot.
+        - the recovery window after a real shove is longer: free_s with no quiet-standing rules (feet in place, still,
+          flat-sole, even-weight), then quiet standing ramps back in over ramp_s
+        - capture-point reward (cp_w per step, in the window): the body's capture point (where it must step to stop:
+          CoM + CoM velocity x sqrt(CoM height / g)) close to a foot that is on the ground, scale 0.15 x leg length;
+          a step that lands under the falling body pays
+        - flat landing (tilt_w): a foot on the ground tilted more than 5 deg from flat costs up to tilt_w per step,
+          so a recovery step never lands on the edge of the foot (inward roll)"""
+        self.step_rec = dict(free=int(free_s / DT_CTRL), ramp=int(ramp_s / DT_CTRL), cp_w=float(cp_w), tilt_w=float(tilt_w))
+
+    def _recovery_terms(self, contact):
+        d = self.data
+        com, vel = d.subtree_com[1], d.qvel[0:3]          # pelvis velocity (world frame) ~ the body's velocity
+        L = max(self.pelvis_z0, 0.05)
+        cp = com[:2] + vel[:2] * np.sqrt(max(com[2], 0.05) / 9.81)
+        feet = [d.xpos[b][:2] for b, c in zip(self.foot_bodies, contact) if c]
+        cp_term = 0.0
+        if feet:
+            dist = min(np.linalg.norm(cp - f) for f in feet)
+            cp_term = self.step_rec["cp_w"] * float(np.exp(-(dist / (0.15 * L)) ** 2))
+        tilt_cost = 0.0
+        for b, n, c in zip(self.foot_bodies, self._sole_n, contact):
+            if c:
+                tilt = np.degrees(np.arccos(np.clip((d.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)))
+                tilt_cost += min(1.0, max(0.0, tilt - 5.0) / 10.0)
+        return cp_term - self.step_rec["tilt_w"] * tilt_cost / 2.0
 
     def set_even_weight(self, weight=1.5, share_sigma=0.5, side_sigma=0.1):
         """§5.70: one rule for every robot - while standing quietly, pay up to `weight` per step for (a) the same weight

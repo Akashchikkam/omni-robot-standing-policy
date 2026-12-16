@@ -31,11 +31,12 @@ def shove(job):
     if a.get("foot_level"):
         e.set_foot_level(a["foot_level"], float(str(a.get("foot_cap") or "0.5").split(":")[-1]), bool(a.get("foot_level_roll")))
     ok = {s: 0 for s in SPEEDS}
+    tilts = []                                     # worst sole tilt of a foot on the ground after each shove
     for s in SPEEDS:
         for _, deg in DIRS:
             obs = e.reset(seed=0)[0]
             d = e.data
-            fell = False
+            fell, worst = False, 0.0
             for t in range(350):
                 if t == 150:
                     q = d.qpos[3:7]
@@ -43,12 +44,19 @@ def shove(job):
                     ang = yaw + np.radians(deg)
                     d.qvel[0:2] += s * np.array([np.cos(ang), np.sin(ang)])
                 obs, _, term, _, _ = e.step(act(obs))
+                if t > 150:
+                    c = e._foot_contacts()
+                    for b, n, on in zip(e.foot_bodies, e._sole_n, c):
+                        if on:
+                            worst = max(worst, np.degrees(np.arccos(np.clip((d.xmat[b].reshape(3, 3) @ n)[2], -1, 1))))
                 if term:
                     fell = True
                     break
             ok[s] += not fell
+            tilts.append(worst)
     tot = sum(ok.values())
-    return f"{robot:9s} shoves survived {tot:2d}/{4 * len(SPEEDS)} | " + "  ".join(f"{s} m/s {ok[s]}/4" for s in SPEEDS)
+    return (f"{robot:9s} shoves survived {tot:2d}/{4 * len(SPEEDS)} | " + "  ".join(f"{s} m/s {ok[s]}/4" for s in SPEEDS)
+            + f" | foot tilt on the ground after a shove: median {np.median(tilts):4.1f} deg")
 
 
 if __name__ == "__main__":
