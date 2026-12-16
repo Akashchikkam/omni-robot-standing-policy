@@ -358,7 +358,7 @@ def main():
         ret = adv + B_val
 
         O = nrm(B_obs.reshape(T * E, -1))
-        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1))) if args.mirror_w else None
+        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language)) if args.mirror_w else None
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
         LP = torch.tensor(B_logp.reshape(-1))

@@ -35,9 +35,23 @@ def obs_map(obs_dim):
 ACT_PERM, ACT_SIGN = np.array(JOINT_PERM), -np.ones(13, np.float32)
 
 
-def mirror_obs_np(o):
+def _q_mask(obs_dim):
+    """True on the joint-angle slots (q block of every frame)."""
+    m = np.zeros(obs_dim, bool)
+    for k in range(obs_dim // FRAME):
+        m[k * FRAME + 10:k * FRAME + 23] = True
+    return m
+
+
+def mirror_obs_np(o, angle_language=False):
+    """angle_language (§5.71): joint angles are absolute there, v = canonical angle / pi + 1 (1.0 = straight, 0 = joint
+    missing), so a mirrored angle is 2 - v, not -v; a missing joint (0) stays 0."""
     perm, sign = obs_map(o.shape[-1])
-    return o[..., perm] * sign
+    out = o[..., perm] * sign
+    if angle_language:
+        q, src = _q_mask(o.shape[-1]), o[..., perm]
+        out[..., q] = np.where(src[..., q] != 0, 2.0 - src[..., q], 0.0)
+    return out
 
 
 def mirror_act_np(a):
