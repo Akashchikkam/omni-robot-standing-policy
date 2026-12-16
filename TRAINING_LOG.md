@@ -1740,3 +1740,8 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   r1, t1, op3 3/3; apollo 2/3; adam_lite, h1_2, h2 0/3 (mix_v1: 8 + adam 2/3). Proof map over the range:
   `scripts/diag/grid_map.py` (27 masses x 12 heights x payload 0/2 kg) -> logs/grid_map_<run>.json.
 - 8 GB RAM: big pools now load with shared fields and pick by difficulty without a scan (stand_env.set_body_pool).
+- **ppo_grid_v2** (§5.69, `scripts/train_grid_v2.sh`): 2M steps from grid_v1 + 5,772 top-heavy bodies (upper body
+  x1.3 / x1.6, bodies/pool_grid_top) + `--body-est 0.1`. 11 robots: 9 stand 3/3 (Adam Lite and Apollo included, both
+  first time with grid), h1_2 1/3 (5.2 s), h2 0/3 (4.0 s, was 2.2 s). BEST so far. Recognition (probe) on new generated
+  bodies: height R2 0.97, knee stiffness 0.91, mass 0.74; ankle-roll force not read (-0.02). Real H1-2 / H2 still read
+  as ~40 kg (67 / 71 real), ~0.8 m (1.02 / 1.04) and ~2x too stiff - standing improved without the reading improving.
