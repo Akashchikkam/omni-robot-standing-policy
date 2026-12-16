@@ -19,11 +19,11 @@ run = Path("runs") / name
 ROW = re.compile(r"^(\S+)\s+stood (\d+)/(\d+)")
 
 
-def check(path):
+def check(path, dest=None):
     out = subprocess.run(["nice", "-n", "10", ".venv/bin/python", "-u", "check_robots.py", str(path), f"--starts={starts}"],
                          capture_output=True, text=True).stdout
     lines = [l for l in out.splitlines() if ROW.match(l)]
-    (Path(path) / "check.txt").write_text("\n".join(lines) + "\n")
+    (Path(dest) if dest else Path(path) / "check.txt").write_text("\n".join(lines) + "\n")   # backups are read-only
     return {m.group(1): int(m.group(2)) for m in map(ROW.match, lines)}
 
 
@@ -36,8 +36,7 @@ ref_file = run / "start_check.txt"
 while not run.exists():
     time.sleep(10)
 if not ref_file.exists():
-    ref = check(base)
-    shutil.move(str(Path(base) / "check.txt"), ref_file) if (Path(base) / "check.txt").exists() else None
+    ref = check(base, ref_file)
 else:
     ref = {m.group(1): int(m.group(2)) for m in map(ROW.match, ref_file.read_text().splitlines()) if m}
 print("start: " + "  ".join(f"{r} {v}/{starts}" for r, v in ref.items()), f"| total {sum(ref.values())}", flush=True)
