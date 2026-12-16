@@ -1,0 +1,11 @@
+asimov    shoves survived  5/16 | 0.3 m/s 3/4  0.5 m/s 2/4  0.7 m/s 0/4  1.0 m/s 0/4
+g1fast    shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+h1        shoves survived  5/16 | 0.3 m/s 2/4  0.5 m/s 2/4  0.7 m/s 1/4  1.0 m/s 0/4
+n1        shoves survived  6/16 | 0.3 m/s 4/4  0.5 m/s 2/4  0.7 m/s 0/4  1.0 m/s 0/4
+apollo    shoves survived  1/16 | 0.3 m/s 1/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+r1        shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+t1        shoves survived  5/16 | 0.3 m/s 4/4  0.5 m/s 1/4  0.7 m/s 0/4  1.0 m/s 0/4
+op3       shoves survived  4/16 | 0.3 m/s 4/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+adam_lite shoves survived  2/16 | 0.3 m/s 2/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+h1_2      shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4
+h2        shoves survived  2/16 | 0.3 m/s 2/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4

@@ -1770,3 +1770,14 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   checkpoint tested on the 11 robots, 5 starts; best kept, no robot lost). **ppo_grid_v6**, 5M from grid_v5:
   checkpoint totals (of 55) 51, 47, 50, 52, 50, 50, 52, 50, 50, 51 - H1 swung 5/0/4/5/4/5/5/5/5/3.
   **Best = ckpt_03500000 -> runs/ppo_grid_v6_best: 52/55** (start 47): all 5/5 except apollo 4, h1_2 4, h2 4. BEST so far.
+
+## 5.74 Phase 1 - shoves (2026-12-16)
+- `scripts/diag/shove_check.py`: stand 3 s, one shove (0.3 / 0.5 / 0.7 / 1.0 m/s from front, back, left, right), stay up
+  4 s = 16 shoves per robot. ppo_grid_v6_best: 42/176 survived (most at 0.3 m/s, none at 1.0).
+- **ppo_shove_v1** (`scripts/train_shove_v1.sh`, 5M from grid_v6_best via runs/ppo_grid_v6_best_resume): shove ladder
+  0.6 -> 1.2 m/s top speed (x sqrt(h/0.75)) over 4M, push prob 0.008, shoves from 3 s, >= 3 s apart; checkpoints
+  scored on standing (5 starts) + shoves. Shoves per checkpoint (of 176): 42, 43, 39, 39, 42, 38, 39, 33, 37, 31;
+  standing 50-54 of 55 (3M: 54, best standing so far). **Shove recovery did NOT improve** (it fell as shoves got
+  stronger). Best by standing + shoves = ckpt_02500000 -> runs/ppo_shove_v1_best (52 + 42).
+- Lessons: a resume folder needs trainer_state.pt (checkpoints now keep it); never test while training loads the
+  179k-body pool (8 GB RAM runs out).
