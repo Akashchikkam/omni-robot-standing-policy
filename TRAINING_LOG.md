@@ -1745,3 +1745,8 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   first time with grid), h1_2 1/3 (5.2 s), h2 0/3 (4.0 s, was 2.2 s). BEST so far. Recognition (probe) on new generated
   bodies: height R2 0.97, knee stiffness 0.91, mass 0.74; ankle-roll force not read (-0.02). Real H1-2 / H2 still read
   as ~40 kg (67 / 71 real), ~0.8 m (1.02 / 1.04) and ~2x too stiff - standing improved without the reading improving.
+- **Right-side lean** (`scripts/diag/lean_check.py`, grid_v2): pelvis tilts right on 8/11 robots (~0.6-1.2 deg); light
+  robots keep 41-55 % per foot, but H1-2 puts 70 % on the right foot (CoM 6.9 cm right), Adam 64 % (3.5 cm), H2 CoM
+  4.4 cm right. **ppo_grid_v3** (§5.70, `--even-w 1.5`, 2M from grid_v2): the 8 standing robots now 49-53 % per foot,
+  CoM within 1 cm; but Adam Lite 3/3 -> 0/3, Apollo 3/3 -> 2/3, H2 2.5 s (was 4.0), H1-2 1/3 unchanged. The three
+  heavy robots tip sideways (85-88 % on one foot before falling). grid_v2 stays the best (9/11).
