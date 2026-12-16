@@ -61,7 +61,7 @@ class RunningStat:
 VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
-                  angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0)
+                  angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0)
 
 
 def main():
@@ -128,6 +128,8 @@ def main():
                     "over --foot-cap-ramp steps, all robots, so policies adapt gradually (§5.59)")
     ap.add_argument("--foot-cap-ramp", type=int, default=0, help="steps over which --foot-cap goes from a to b")
     ap.add_argument("--flat-w", type=float, default=0.5, help="flat-feet bonus per step at perfectly flat soles")
+    ap.add_argument("--even-w", type=float, default=0.0, help="bonus per step for equal weight on both feet and the CoM "
+                    "centred between them while standing quietly, all robots (§5.70); 0 = off")
     ap.add_argument("--push-calm", default="", help="per robot 'base:first_s:gap_s', e.g. 'apollo:8:5': no shove "
                     "in the first first_s seconds, >= gap_s between shoves (§5.55)")
     ap.add_argument("--knee-bend", type=float, default=0.0, help="min knee bend (rad) for full quiet pay; 0 = off (§5.54)")
@@ -193,6 +195,8 @@ def main():
     cap0, cap1 = (float(x) for x in (args.foot_cap.split(":") * 2)[:2])
     if args.flat_feet:
         venv.env_method("set_flat_feet", args.flat_feet, args.flat_w)
+    if args.even_w:
+        venv.env_method("set_even_weight", args.even_w)
     if args.push_calm:
         venv.env_method("set_push_calm", {x.split(":")[0]: tuple(map(float, x.split(":")[1:3]))
                                           for x in args.push_calm.split(",") if x})

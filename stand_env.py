@@ -471,6 +471,9 @@ class AsimovStandEnv(gym.Env):
             tilt2 = sum(np.arccos(np.clip((self.data.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)) ** 2   # made Apollo's
                         for b, n in zip(self.foot_bodies, self._sole_n))                           # standing pay < 0)
             flat = self.flat_w * up * settled * both * still * np.exp(-tilt2 / (2 * self.flat_sigma ** 2))
+        even = 0.0
+        if getattr(self, "even_w", 0.0):   # §5.70: bonus for quiet standing with the weight split evenly on both feet
+            even = self.even_w * up * settled * both * still * self._evenness()
         knee = 0.0
         if self.knee_w:   # §5.54: bonus up to knee_w per step for quiet standing with knees bent >= knee_min (a bonus,
             bend = self._knee_dir * self.data.qpos[self._knee_adr]       # not a cut: standing must always pay > 0)
@@ -479,7 +482,7 @@ class AsimovStandEnv(gym.Env):
         # --spread-pen (§5.51): once settled, feet out of place (one foot forward, too wide/narrow) cost per m beyond 3 cm,
         # capped at 0.3 per step so being up always pays more than it costs (uncapped x5 taught Apollo to fall at 3 s)
         stagger = min(0.3, self.w_spread * settled * max(0.0, self._stance_err() - 0.03))
-        return (self.w_up * up - stagger + knee + flat
+        return (self.w_up * up - stagger + knee + flat + even
                 + self.w_quiet * up * settled * quiet
                 + (1.0 - settled) * (w_rec * up + 3.0 * step_rew)
                 + corrective
@@ -941,6 +944,34 @@ class AsimovStandEnv(gym.Env):
         """§5.58: pay for just being up (default 0.3/step) and for quiet standing (default 2.5/step), so the flat-feet
         bonus (set_flat_feet) can be made the bigger part of standing pay."""
         self.w_up, self.w_quiet = float(up), float(quiet)
+
+    def set_even_weight(self, weight=1.5, share_sigma=0.5, side_sigma=0.1):
+        """§5.70: one rule for every robot - while standing quietly, pay up to `weight` per step for (a) the same weight
+        on both feet (right-foot share 50 %; a 70/30 split keeps 60 %, all on one foot 0) times (b) the centre of mass in the
+        middle between the feet (falls to 0 at 0.1 x leg length off). Straight lines, so even a robot far off-centre
+        is paid a little more for every step toward even. Fixes the policy's habit of leaning right."""
+        self.even_w, self.even_share_s, self.even_side_s = float(weight), float(share_sigma), float(side_sigma)
+
+    def _evenness(self):
+        m, d = self.model, self.data
+        load, f6 = [0.0, 0.0], np.zeros(6)
+        for i in range(d.ncon):
+            c = d.contact[i]
+            g = c.geom2 if c.geom1 == self.floor_id else c.geom1 if c.geom2 == self.floor_id else None
+            if g is None:
+                continue
+            for s in (0, 1):
+                if g in self.foot_geoms[s]:
+                    mujoco.mj_contactForce(m, d, i, f6)
+                    load[s] += abs(f6[0])
+        if sum(load) <= 0:
+            return 0.0
+        share = load[1] / sum(load)
+        fl, fr = d.xpos[self.foot_bodies[0]], d.xpos[self.foot_bodies[1]]
+        across = fl - fr
+        side = (d.subtree_com[1] - (fl + fr) / 2) @ across / max(np.linalg.norm(across), 1e-6)
+        L = max(self.pelvis_z0, 0.05)
+        return float(max(0.0, 1.0 - abs(share - 0.5) / self.even_share_s) * max(0.0, 1.0 - abs(side) / (self.even_side_s * L)))
 
     def set_flat_feet(self, sigma_deg=5.0, weight=0.5):
         """§5.57: once settled, both feet down and still, pay weight * exp(-(tiltL^2 + tiltR^2) / 2 sigma^2) per step, tilt =
