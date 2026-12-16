@@ -1755,3 +1755,18 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   per foot, pelvis roll <= 0.5 deg) and Apollo is 3/3 - the right-side habit is gone. But H1-2 and H2 0/3 at 2.2 s
   (knees sink to 31-34 deg) and Adam Lite 0/3 (2.8 s): the lean was not what drops them. grid_v2 still stands the
   most robots (9/11); grid_v4 is the cleanest (symmetric) base for walking.
+
+## 5.72–5.73 Real H1-2/H2/Adam in training, and a fairer training process (2026-12-16)
+- **ppo_grid_v5** (§5.72, `scripts/train_grid_v5.sh`, `OMNI_TRAIN_ON=h1_2,h2,adam_lite` - by the user's decision these
+  three are trained on; R1, T1, OP3 stay unseen): their real models (bodies/pool_real3) + ideal_stance_8.json, 2M from
+  grid_v4. 11 starts each: asimov, g1fast, n1, apollo, r1, t1, op3, adam_lite 11/11; h1_2 9/11; h2 8/11; **h1 0/11**
+  (105/121; grid_v2 on the same test: 98/121 with h1 11/11). The exact H1 copy used in training failed too - the
+  policy really lost H1.
+- **Why one robot keeps breaking** (the pattern the user saw): training reports an AVERAGE over ~121 variants per robot
+  (the exact real robot is 1 of them, so its failure is invisible), and need-based sampling starves robots that stand
+  (asimov/n1 2 %, h1 19 % -> 11 %), so they slowly forget; only the LAST checkpoint was kept and only tested at the end.
+- **Fix (§5.73, `scripts/train_grid_v6.sh`)**: `--exact-share 0.3` (30 % of a real robot's episodes on its exact model),
+  `--share-floor 0.08` (every real robot >= 8 % of steps), `--ckpt-every 500000` + `scripts/diag/eval_ckpts.py` (each
+  checkpoint tested on the 11 robots, 5 starts; best kept, no robot lost). **ppo_grid_v6**, 5M from grid_v5:
+  checkpoint totals (of 55) 51, 47, 50, 52, 50, 50, 52, 50, 50, 51 - H1 swung 5/0/4/5/4/5/5/5/5/3.
+  **Best = ckpt_03500000 -> runs/ppo_grid_v6_best: 52/55** (start 47): all 5/5 except apollo 4, h1_2 4, h2 4. BEST so far.
