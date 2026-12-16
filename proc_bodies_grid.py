@@ -49,13 +49,18 @@ def fixed_from_robots():
     return out
 
 
-def params(mass, height, payload, fixed):
+UPPER = ("torso_mass", "head_mass", "arm_mass")     # upper body; the rest (pelvis + legs) is rescaled to keep the total
+
+
+def params(mass, height, payload, fixed, upper=1.0):
     p = dict(fixed)
     for k, f in LEN_H.items():
         p[k] = snap(f * height, 1.2)
     p["upper_com_fwd"], p["upper_com_h"] = 0.0, 0.5 * p["torso_len"]
+    up = MASS_F["torso_mass"] + MASS_F["head_mass"] + 2 * MASS_F["arm_mass"]          # 0.491 of the body (human)
+    rest = 1.0 - up * upper                                                              # top-heavy: legs lighter
     for k, f in MASS_F.items():
-        p[k] = round(f * mass, 2)
+        p[k] = round(f * mass * (upper if k in UPPER else rest / (1.0 - up)), 2)
     link = round(LINK_F * mass, 3)
     p["thigh_mass"] = round(p["thigh_mass"] - 2 * link, 2)
     p["foot_mass"] = round(p["foot_mass"] - link, 2)
@@ -69,6 +74,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pool", default="pool_grid")
     ap.add_argument("--limit", type=int, default=0, help="build only this many (a test)")
+    ap.add_argument("--upper", default="1.0", help="upper-body mass factor(s), e.g. '1.3,1.6' (top-heavy bodies, §5.69)")
+    ap.add_argument("--every", default="1,1,1", help="take every n-th mass, height, payload (a lighter grid)")
+    ap.add_argument("--payloads", default="", help="override payloads, e.g. '0'")
     args = ap.parse_args()
     out = HERE / "bodies" / args.pool
     out.mkdir(parents=True, exist_ok=True)
@@ -77,19 +85,21 @@ def main():
                                                     payloads=PAYLOADS, lengths_x_height=LEN_H, mass_fractions=MASS_F,
                                                     fixed=fixed), indent=1))
     ref = robots._finish("asimov", robots.scene.build_model()[0], None)[0].model
-    jobs = [(m, h, pl) for m in MASSES for h in HEIGHTS for pl in PAYLOADS]
+    em, eh, ep = (int(x) for x in args.every.split(","))
+    pls = [float(x) for x in args.payloads.split(",")] if args.payloads else list(PAYLOADS)
+    jobs = [(m, h, pl, float(u)) for u in args.upper.split(",") for m in MASSES[::em] for h in HEIGHTS[::eh] for pl in pls[::ep]]
     if args.limit:
         jobs = jobs[:: max(len(jobs) // args.limit, 1)][: args.limit]
     mn, hn = (MASSES - MASSES.mean()) / np.ptp(MASSES) * 2, (HEIGHTS - HEIGHTS.mean()) / np.ptp(HEIGHTS) * 2
     t0, kept, bad = time.time(), 0, 0
-    for i, (m, h, pl) in enumerate(jobs):
-        name = f"g_m{m:05.2f}_h{h:05.1f}_p{pl:.1f}"
+    for i, (m, h, pl, u) in enumerate(jobs):
+        name = f"g_m{m:05.2f}_h{h:05.1f}_p{pl:.1f}" + (f"_u{u:.1f}" if u != 1.0 else "")
         if (out / f"{name}.json").exists():
             kept += 1
             continue
         d = float(max(abs(mn[np.argmin(abs(MASSES - m))]), abs(hn[np.argmin(abs(HEIGHTS - h))])))
         try:
-            spec = build_spec(params(m, h, pl, fixed))
+            spec = build_spec(params(m, h, pl, fixed, u))
             r, spec = robots._finish("proc", spec, ref, None, ("left_ankle_roll_link", "right_ankle_roll_link"))
             model, z, ank, off = bake_ideal_pose(r, spec)
         except Exception as ex:
@@ -98,7 +108,7 @@ def main():
             continue
         mujoco.mj_saveModel(model, str(out / f"{name}.mjb"), None)
         meta = dict(base="proc", sign=r.sign.tolist(), joint_map=r.joint_map, foot_bodies=list(r.foot_bodies),
-                    stand_z=z, variant=dict(base="proc", d=d, mass=float(m), height=float(h), payload=float(pl)))
+                    stand_z=z, variant=dict(base="proc", d=d, mass=float(m), height=float(h), payload=float(pl), upper=u))
         (out / f"{name}.json").write_text(json.dumps(meta))
         kept += 1
         if i % 5000 == 0:
