@@ -27,6 +27,25 @@ def check(path, dest=None):
     return {m.group(1): int(m.group(2)) for m in map(ROW.match, lines)}
 
 
+SHOVE = re.compile(r"^(\S+)\s+shoves survived\s+(\d+)/(\d+)")
+WITH_SHOVES = "--shoves" in sys.argv
+
+
+def check_shoves(path):
+    """§5.74: shove survivals per robot (scripts/diag/shove_check.py, 16 shoves each), scored with standing."""
+    if (Path(path) / "shoves.txt").exists():
+        txt = (Path(path) / "shoves.txt").read_text()
+    else:
+        txt = subprocess.run(["nice", "-n", "10", ".venv/bin/python", "-u", "scripts/diag/shove_check.py", str(path)],
+                             capture_output=True, text=True).stdout
+        txt = "\n".join(l for l in txt.splitlines() if SHOVE.match(l)) + "\n"
+        try:
+            (Path(path) / "shoves.txt").write_text(txt)
+        except OSError:
+            pass
+    return {m.group(1): int(m.group(2)) for m in map(SHOVE.match, txt.splitlines()) if m}
+
+
 def read(path):
     return {m.group(1): int(m.group(2)) for m in map(ROW.match, (Path(path) / "check.txt").read_text().splitlines()) if m}
 
@@ -40,7 +59,7 @@ if not ref_file.exists():
 else:
     ref = {m.group(1): int(m.group(2)) for m in map(ROW.match, ref_file.read_text().splitlines()) if m}
 print("start: " + "  ".join(f"{r} {v}/{starts}" for r, v in ref.items()), f"| total {sum(ref.values())}", flush=True)
-results = {}
+results, shoves = {}, {}
 while True:
     for ck in sorted(run.glob("ckpt_*")):
         if ck.name in results:
@@ -49,8 +68,11 @@ while True:
             continue
         results[ck.name] = read(ck) if (ck / "check.txt").exists() else check(ck)
         r = results[ck.name]
+        shoves[ck.name] = check_shoves(ck) if WITH_SHOVES else {}
         lost = [b for b, v in ref.items() if v == starts and r.get(b, 0) < starts - 1]
-        print(f"{ck.name}: " + "  ".join(f"{b} {v}" for b, v in r.items()) + f" | total {sum(r.values())}"
+        print(f"{ck.name}: " + "  ".join(f"{b} {v}" for b, v in r.items()) + f" | standing {sum(r.values())}"
+              + (f" | shoves {sum(shoves[ck.name].values())}/{16 * len(shoves[ck.name])} ("
+                 + " ".join(f"{b} {v}" for b, v in shoves[ck.name].items()) + ")" if WITH_SHOVES else "")
               + (f" | LOST: {', '.join(lost)}" if lost else ""), flush=True)
     if (run / "DONE").exists() and all(ck.name in results for ck in run.glob("ckpt_*") if (ck / "policy.pt").exists()):
         break
@@ -59,11 +81,12 @@ if not results:
     sys.exit("no checkpoints")
 ok = {k: v for k, v in results.items() if not [b for b, x in ref.items() if x == starts and v.get(b, 0) < starts - 1]}
 pool = ok or results
-best = max(pool, key=lambda k: (sum(pool[k].values()), k))
+best = max(pool, key=lambda k: (sum(pool[k].values()) + sum(shoves.get(k, {}).values()), k))   # standing + shoves
 dst = Path("runs") / f"{name}_best"
 if dst.exists():
     shutil.rmtree(dst)
 shutil.copytree(run / best, dst)
 subprocess.run(["chmod", "-R", "a-w", str(dst)])
-print(f"\nBEST: {best} - total {sum(results[best].values())} / {starts * len(results[best])} "
+print(f"\nBEST: {best} - standing {sum(results[best].values())} / {starts * len(results[best])}, "
+      f"shoves {sum(shoves.get(best, {}).values())} "
       f"(start {sum(ref.values())}){'' if ok else ' - every checkpoint lost a robot; best total kept'} -> {dst}", flush=True)

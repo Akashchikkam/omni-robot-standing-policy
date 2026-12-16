@@ -62,7 +62,8 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
-                  exact_share=0.0, share_floor=0.0, ckpt_every=0)
+                  exact_share=0.0, share_floor=0.0, ckpt_every=0,
+                  push_speed_ramp="", push_ramp_steps=0)
 
 
 def main():
@@ -129,6 +130,9 @@ def main():
                     "over --foot-cap-ramp steps, all robots, so policies adapt gradually (§5.59)")
     ap.add_argument("--foot-cap-ramp", type=int, default=0, help="steps over which --foot-cap goes from a to b")
     ap.add_argument("--flat-w", type=float, default=0.5, help="flat-feet bonus per step at perfectly flat soles")
+    ap.add_argument("--push-speed-ramp", default="", help="shove ladder (§5.74): 'a:b' raises the top shove speed from "
+                    "a to b m/s (x sqrt(height / 0.75 m), same rule for all) over --push-ramp-steps")
+    ap.add_argument("--push-ramp-steps", type=int, default=0)
     ap.add_argument("--exact-share", type=float, default=0.0, help="share of a real robot's episodes on its exact real "
                     "model instead of a variant (§5.73)")
     ap.add_argument("--share-floor", type=float, default=0.0, help="every robot except the generated bodies gets at "
@@ -291,7 +295,14 @@ def main():
 
     nz = {kv.split(':')[0]: float(kv.split(':')[1]) for kv in args.noise_scale.split(',') if kv}
     env_scale = np.ones(E, np.float32)            # exploration noise multiplier of each env's current robot
+    push_now = None
     while steps < args.steps:
+        if args.push_speed_ramp:                                  # §5.74: shoves get stronger as training goes
+            p0, p1 = (float(x) for x in args.push_speed_ramp.split(":"))
+            ps = round(p0 + (p1 - p0) * min(1.0, steps / max(args.push_ramp_steps, 1)), 2)
+            if ps != push_now:
+                venv.env_method("set_push", args.push_prob, ps)
+                push_now = ps
         if args.foot_level:                                       # §5.59: foot levelling, its cap ramped (all robots)
             cap = round(cap0 + (cap1 - cap0) * min(1.0, steps / max(args.foot_cap_ramp, 1)), 3)
             if cap != lvl_now:
@@ -550,6 +561,11 @@ def main():
                 break
     torch.save(actor.state_dict(), out / "policy.pt")
     torch.save(body_head.state_dict(), out / "body_head.pt")
+    if args.ckpt_every:                                     # the final policy is a checkpoint too (tested like the others)
+        ck = out / f"ckpt_{args.steps:08d}"
+        ck.mkdir(exist_ok=True)
+        for fn in ("policy.pt", "config.json", "hist_norm.npz"):
+            shutil.copyfile(out / fn, ck / fn)
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)
 
