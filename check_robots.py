@@ -53,6 +53,7 @@ if __name__ == "__main__":
     run = sys.argv[1]
     pos = [x for x in sys.argv[2:] if not x.startswith("--")]
     robots = pos[0].split(",") if pos else ROBOTS
+    starts = int(next((x.split("=")[1] for x in sys.argv if x.startswith("--starts=")), 3))
     with mp.get_context("spawn").Pool(min(6, len(robots))) as pool:
-        for line in pool.imap(check, [(run, r, 3) for r in robots]):
+        for line in pool.imap(check, [(run, r, starts) for r in robots]):
             print(line, flush=True)

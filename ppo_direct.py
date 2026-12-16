@@ -61,7 +61,8 @@ class RunningStat:
 VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", spread_pen=0.0, slide_pen=0.0,
                   fall_pen=50.0, noise_scale="", ladder="", reality=0.0, knee_bend=0.0, push_calm="", flat_feet=0.0, flat_w=0.5, up_w=0.3,
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
-                  angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0)
+                  angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
+                  exact_share=0.0, share_floor=0.0, ckpt_every=0)
 
 
 def main():
@@ -128,6 +129,12 @@ def main():
                     "over --foot-cap-ramp steps, all robots, so policies adapt gradually (§5.59)")
     ap.add_argument("--foot-cap-ramp", type=int, default=0, help="steps over which --foot-cap goes from a to b")
     ap.add_argument("--flat-w", type=float, default=0.5, help="flat-feet bonus per step at perfectly flat soles")
+    ap.add_argument("--exact-share", type=float, default=0.0, help="share of a real robot's episodes on its exact real "
+                    "model instead of a variant (§5.73)")
+    ap.add_argument("--share-floor", type=float, default=0.0, help="every robot except the generated bodies gets at "
+                    "least this share of the training steps, however well it does (§5.73)")
+    ap.add_argument("--ckpt-every", type=int, default=0, help="also keep a copy of the policy every N steps "
+                    "(runs/<name>/ckpt_<steps>/), for testing checkpoints (§5.73)")
     ap.add_argument("--even-w", type=float, default=0.0, help="bonus per step for equal weight on both feet and the CoM "
                     "centred between them while standing quietly, all robots (§5.70); 0 = off")
     ap.add_argument("--push-calm", default="", help="per robot 'base:first_s:gap_s', e.g. 'apollo:8:5': no shove "
@@ -197,6 +204,8 @@ def main():
         venv.env_method("set_flat_feet", args.flat_feet, args.flat_w)
     if args.even_w:
         venv.env_method("set_even_weight", args.even_w)
+    if args.exact_share:
+        venv.env_method("set_exact_share", args.exact_share)
     if args.push_calm:
         venv.env_method("set_push_calm", {x.split(":")[0]: tuple(map(float, x.split(":")[1:3]))
                                           for x in args.push_calm.split(",") if x})
@@ -469,6 +478,13 @@ def main():
                 under = [b for b in bases if b not in over]
                 ut = sum(share[b] for b in under)
                 share = {b: cap[b] if b in over else share[b] + extra * share[b] / ut for b in bases}
+            if args.share_floor:                     # §5.73: no robot is starved because it already stands
+                low = {b for b in bases if b != "proc" and share[b] < args.share_floor}
+                if low:
+                    rest = [b for b in bases if b not in low]
+                    left = 1.0 - args.share_floor * len(low)
+                    rt = sum(share[b] for b in rest)
+                    share = {b: args.share_floor if b in low else share[b] * left / rt for b in bases}
             ep_w = {b: share[b] / max(np.mean(lens[b]) if lens[b] else args.episode_s, 0.5) for b in bases}
             venv.env_method("set_base_weights", ep_w)
 
@@ -518,6 +534,12 @@ def main():
                           f"d {avg(xs, 'd'):.2f}, bad start {sum(x.get('bad_start', False) for x in xs)}{extra}", flush=True)
             torch.save(actor.state_dict(), out / "policy.pt")
             torch.save(body_head.state_dict(), out / "body_head.pt")
+            if args.ckpt_every and steps // args.ckpt_every > getattr(main, "_last_ckpt", 0):
+                main._last_ckpt = steps // args.ckpt_every             # §5.73: a copy to test while training runs
+                ck = out / f"ckpt_{main._last_ckpt * args.ckpt_every:08d}"
+                ck.mkdir(exist_ok=True)
+                for fn in ("policy.pt", "config.json", "hist_norm.npz"):
+                    shutil.copyfile(out / fn, ck / fn)
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
                         "ret_stat": (ret_stat.mean, ret_stat.var, ret_stat.n),

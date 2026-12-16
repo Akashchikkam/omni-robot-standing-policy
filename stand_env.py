@@ -713,6 +713,10 @@ class AsimovStandEnv(gym.Env):
         self._cache, self._cache_max = {}, int(cache)
         self.beta = {b: self.beta.get(b, 0.2) for b in self.pool_bases}
 
+    def set_exact_share(self, p):
+        """§5.73: chance that a real robot's episode uses its exact real model instead of a variant."""
+        self.exact_share = float(p)
+
     def set_base_weights(self, w):
         """Chance of each training robot being picked at reset (need-based sampling, ppo_direct.py)."""
         self.base_weights = dict(w)
@@ -740,6 +744,8 @@ class AsimovStandEnv(gym.Env):
         ds, names = self._pool_sorted[base]
         k = max(int(np.searchsorted(ds, self.beta.get(base, 0.2) + 1e-9, side="right")), 1)
         name = names[rng.integers(k)]
+        if base != "proc" and ds[0] == 0.0 and rng.random() < getattr(self, "exact_share", 0.0):
+            name = names[0]                          # §5.73: the robot's EXACT real model (difficulty 0), not a variant
         if getattr(self, "force_body", None):        # tests: a chosen body instead of a random one
             name = self.force_body
         if name not in self._cache:
