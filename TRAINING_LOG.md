@@ -1750,3 +1750,8 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   4.4 cm right. **ppo_grid_v3** (§5.70, `--even-w 1.5`, 2M from grid_v2): the 8 standing robots now 49-53 % per foot,
   CoM within 1 cm; but Adam Lite 3/3 -> 0/3, Apollo 3/3 -> 2/3, H2 2.5 s (was 4.0), H1-2 1/3 unchanged. The three
   heavy robots tip sideways (85-88 % on one foot before falling). grid_v2 stays the best (9/11).
+- **ppo_grid_v4** (§5.71, `--mirror-w 1.0`, 2M from grid_v2; mirror.py now mirrors absolute angles as 2 - v): symmetry
+  error 0.60 -> 0.007. The 8 standing robots now stand left/right even (hips within 1 deg, knees within 2 deg, 51-54 %
+  per foot, pelvis roll <= 0.5 deg) and Apollo is 3/3 - the right-side habit is gone. But H1-2 and H2 0/3 at 2.2 s
+  (knees sink to 31-34 deg) and Adam Lite 0/3 (2.8 s): the lean was not what drops them. grid_v2 still stands the
+  most robots (9/11); grid_v4 is the cleanest (symmetric) base for walking.
