@@ -8,7 +8,7 @@
 #    standing + shoves, with no standing robot lost, is kept as runs/ppo_shove_v1_best
 cd "$(dirname "$0")/.."
 [ "$(git branch --show-current)" = "new-method-angle-language" ] || { echo "switch to branch new-method-angle-language first"; exit 1; }
-[ -e runs/ppo_shove_v1 ] && { echo "runs/ppo_shove_v1 exists, not overwriting"; exit 1; }
+[ -e runs/ppo_shove_v1/config.json ] && { echo "runs/ppo_shove_v1 exists, not overwriting"; exit 1; }
 export OMNI_TRAIN_ON=h1_2,h2,adam_lite
 .venv/bin/python -u scripts/diag/eval_ckpts.py ppo_shove_v1 runs/ppo_grid_v6_best 5 --shoves 2>&1 | grep --line-buffered -v Warn > logs/eval_shove_v1.log &
 EVAL=$!
@@ -23,7 +23,7 @@ CALM=asimov:3:3,g1fast:3:3,h1:3:3,n1:3:3,apollo:3:3,h1_2:3:3,h2:3:3,adam_lite:3:
   --lr-actor 3e-4 --std 0.4 --episode-s 20 --need-sampling --max-share 0.25 --focus proc --focus-share 0.3 \
   --push-calm $CALM --flat-feet 5 --flat-w 3.0 --up-w 0.2 --quiet-w 1.5 --foot-level 0.1 --foot-level-roll \
   --task recover9 --fall-pen 200 --ladder $B --spread-pen 1 --stance "$ST" --cache 16 \
-  2>&1 | grep --line-buffered -v Warn | tee logs/ppo_shove_v1.log | grep --line-buffered -E "^\[upd .*00 \||done|Error|Trace"
+  2>&1 | grep --line-buffered -v Warn | tee logs/ppo_shove_v1.log | grep --line-buffered -E "^\[upd .*0 \||done|Error|Trace"
 grep -q "^done" logs/ppo_shove_v1.log || { echo "training did not finish"; kill $EVAL; exit 1; }
 cp -R runs/ppo_shove_v1 runs/ppo_shove_v1_backup && chmod -R a-w runs/ppo_shove_v1_backup
 echo "\n===== TRAINING DONE. Finishing the checkpoint tests ====="
