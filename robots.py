@@ -309,6 +309,10 @@ EXTRA = {   # name: (scene file, joint map, foot bodies (left, right))
 # Split of the Menagerie robots (2026-12-04): these three are UNSEEN test robots, like H1-2 / H2 / R1 -- never trained on.
 UNSEEN_EXTRA = ("t1", "adam_lite", "op3")
 UNSEEN = tuple(HOLDOUT) + UNSEEN_EXTRA
+# §5.72: by the user's decision (2026-12-16) some unseen robots may be trained on; name them in the environment
+# variable OMNI_TRAIN_ON (comma-separated), e.g. OMNI_TRAIN_ON=h1_2,h2,adam_lite. Everything else stays unseen.
+import os as _os
+UNSEEN = tuple(r for r in UNSEEN if r not in _os.environ.get("OMNI_TRAIN_ON", "").split(","))
 TRAIN_EXTRA = tuple(n for n in EXTRA if n not in UNSEEN_EXTRA)      # n1, apollo, berkeley
 G1_MASS = 35.0     # PD gains of the extras = G1's gains x (robot mass / G1 mass)
 
