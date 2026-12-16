@@ -549,7 +549,7 @@ def main():
                 main._last_ckpt = steps // args.ckpt_every             # §5.73: a copy to test while training runs
                 ck = out / f"ckpt_{main._last_ckpt * args.ckpt_every:08d}"
                 ck.mkdir(exist_ok=True)
-                for fn in ("policy.pt", "config.json", "hist_norm.npz"):
+                for fn in ("policy.pt", "config.json", "hist_norm.npz", "trainer_state.pt", "body_head.pt"):
                     shutil.copyfile(out / fn, ck / fn)
             torch.save({"critic": critic.state_dict(), "log_std": log_std.data, "beta": beta, "steps": steps,
                         "priv_stat": (priv_stat.mean, priv_stat.var, priv_stat.n),
@@ -564,7 +564,7 @@ def main():
     if args.ckpt_every:                                     # the final policy is a checkpoint too (tested like the others)
         ck = out / f"ckpt_{args.steps:08d}"
         ck.mkdir(exist_ok=True)
-        for fn in ("policy.pt", "config.json", "hist_norm.npz"):
+        for fn in ("policy.pt", "config.json", "hist_norm.npz", "trainer_state.pt", "body_head.pt"):
             shutil.copyfile(out / fn, ck / fn)
     (out / "DONE").write_text("done\n")      # tells watch_training.py to stop
     print("done", flush=True)

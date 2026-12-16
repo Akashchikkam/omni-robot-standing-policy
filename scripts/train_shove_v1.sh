@@ -16,7 +16,7 @@ echo "===== TRAINING 5M steps (~1 h 30 min). Checkpoint tests: logs/eval_shove_v
 ST=$(cat ideal_stance_8.json)
 B=asimov,g1fast,h1,n1,apollo,h1_2,h2,adam_lite,proc
 CALM=asimov:3:3,g1fast:3:3,h1:3:3,n1:3:3,apollo:3:3,h1_2:3:3,h2:3:3,adam_lite:3:3,proc:3:3
-.venv/bin/python -u ppo_direct.py --angle-language --body-est 0.1 --mirror-w 1.0 --resume runs/ppo_grid_v6_best \
+.venv/bin/python -u ppo_direct.py --angle-language --body-est 0.1 --mirror-w 1.0 --resume runs/ppo_grid_v6_best_resume \
   --init runs/one_student_v3_backup --name ppo_shove_v1 --exact-share 0.3 --share-floor 0.08 --ckpt-every 500000 \
   --push-prob 0.008 --push-speed-ramp 0.6:1.2 --push-ramp-steps 4000000 \
   --pool bodies/pool_proof_real --bases $B --envs 8 --steps 5000000 --gamma 0.995 \
