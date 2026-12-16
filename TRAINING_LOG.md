@@ -1781,3 +1781,9 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   stronger). Best by standing + shoves = ckpt_02500000 -> runs/ppo_shove_v1_best (52 + 42).
 - Lessons: a resume folder needs trainer_state.pt (checkpoints now keep it); never test while training loads the
   179k-body pool (8 GB RAM runs out).
+- **ppo_shove_v2** (§5.75, `scripts/train_shove_v2.sh`, 5M from shove_v1_best): `--step-recovery` (2 s free window
+  after a shove, capture-point reward, cost for a grounded foot tilted > 5 deg) + `--shove-explore 1.5`, shove ladder
+  0.5 -> 1.0. Shoves per checkpoint (of 176): 40, 41, 36, 36, 36, 34, 32, 40, 37, 39; standing 45-51 of 55 (apollo lost
+  at 0.5M, h1 at 4.5M). **No improvement** (start 42/176, 52/55). Best = ckpt_01000000 -> runs/ppo_shove_v2_best
+  (50 + 41). Foot tilt on the ground after a shove (median per robot, falls included) grew: 7-31 deg at 1M ->
+  14-38 deg at 5M. Two shove runs now show the same: training shoves do not turn into recovery.

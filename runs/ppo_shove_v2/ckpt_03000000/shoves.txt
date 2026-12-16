@@ -1,0 +1,11 @@
+asimov    shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 33.3 deg
+g1fast    shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 44.6 deg
+h1        shoves survived  5/16 | 0.3 m/s 3/4  0.5 m/s 2/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median  8.8 deg
+n1        shoves survived  4/16 | 0.3 m/s 4/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 21.3 deg
+apollo    shoves survived  2/16 | 0.3 m/s 2/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 32.7 deg
+r1        shoves survived  3/16 | 0.3 m/s 3/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 17.7 deg
+t1        shoves survived  5/16 | 0.3 m/s 4/4  0.5 m/s 1/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 12.2 deg
+op3       shoves survived  4/16 | 0.3 m/s 4/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 24.6 deg
+adam_lite shoves survived  2/16 | 0.3 m/s 2/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 27.4 deg
+h1_2      shoves survived  3/16 | 0.3 m/s 2/4  0.5 m/s 1/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 29.2 deg
+h2        shoves survived  0/16 | 0.3 m/s 0/4  0.5 m/s 0/4  0.7 m/s 0/4  1.0 m/s 0/4 | foot tilt on the ground after a shove: median 30.5 deg
