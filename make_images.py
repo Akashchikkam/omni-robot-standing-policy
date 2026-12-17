@@ -192,6 +192,13 @@ def charts():
                f"policy {RUN.split('/')[-1]}, each robot in its own ideal stand pose", rows, 100, lambda v: f"{v:.0f} %",
                legend=[("trained on", BLUE), ("never seen in training", ORANGE)],
                color_of=lambda r: BLUE if r in TRAINED else ORANGE)
+    sp = {}
+    for m in re.finditer(r"([\d.]+) m/s (\d+)/4", Path("runs/ppo_shove_v1_best/shoves.txt").read_text()):
+        sp[m[1]] = sp.get(m[1], 0) + int(m[2])
+    n = 4 * len(shoves)
+    rows = [(f"shove {v} m/s", 100 * k / n, f"{k}/{n}", 0) for v, k in sp.items()]
+    hbar_chart(OUT / "shoves_by_speed.png", "Shove recovery by push speed (11 robots x 4 directions)",
+               "policy ppo_shove_v1_best: stand 3 s, one shove, must stay up 4 s", rows, 100, lambda v: f"{v:.0f} %")
 
 
 def method():

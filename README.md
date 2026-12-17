@@ -3,6 +3,8 @@
 > **⚠️ Work in progress, simulation only (MuJoCo).** Nothing here has been tested on a real robot. Results change from
 > run to run; numbers below are from the runs named next to them.
 
+**Project page:** https://akashchikkam.github.io/omni-robot-standing-policy/ · **Paper (PDF):** [docs/paper/paper_preview.pdf](docs/paper/paper_preview.pdf)
+
 **Goal:** ONE neural-network policy, with no robot ID, that makes *any* two-legged humanoid stand, recover from shoves
 and later walk. Every robot is treated by the same rules; there are no per-robot fixes.
 
@@ -44,7 +46,7 @@ kept if it is at least as good as the best so far (no-regression rule). Plus a l
 ![Best result per phase](docs/images/results_by_phase.png)
 
 * **Standing still: solved on all 11 robots** (`runs/ppo_grid_v6_best`, 52/55 starts), including the 3 robots it never
-  saw, from 50 cm (OP3) to 1.8 m (H1).
+  saw, from 50 cm (OP3) to 1.8 m (H2).
 * **Shoves: not solved** (`runs/ppo_shove_v1_best`, 42/176). Small shoves (0.3 m/s) are mostly recovered; bigger ones
   are not, because the policy leans and pushes with its ankles but never takes a recovery step. Three runs with
   stepping rewards (shove_v1–v3) did not teach it to step.

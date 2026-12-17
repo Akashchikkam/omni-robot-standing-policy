@@ -1,0 +1,380 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+
+\title{One Angle Language for Many Humanoids:\\
+A Single Standing Policy Across 11 Robots and 179{,}540 Generated Bodies\\
+\large (Work in progress: standing works; shove recovery and walking do not yet)}
+\author{Akash Chikkam\\ Independent researcher\\ \texttt{akashchikkam@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We report ongoing work towards one neural-network policy, with no robot identifier, that keeps any two-legged
+humanoid standing, and later recovers from shoves and walks, using the same rules for every robot. Our method has four
+parts: (1) a shared \emph{angle language}, in which every joint is observed as an absolute angle on one scale
+(180$^\circ$ = straight, the same sign convention on every robot); (2) a single rule that computes each robot's stand
+pose from its own model (knee bent 17$^\circ$, pelvis level, soles flat, centre of mass over the feet); (3) 179{,}540
+training bodies generated from one body formula whose ranges come from 11 measured real humanoids
+(51--183\,cm, 3--81\,kg, 0--2\,kg payload); and (4) a fair training procedure in which every real robot keeps a minimum
+share of training and a checkpoint is kept only if no robot gets worse. Trained with PPO on a laptop CPU in MuJoCo
+simulation, the policy stands 52 of 55 trials (11 robots $\times$ 5 starts $\times$ 10\,s), including 15/15 on three
+robots whose models were never used in training (Unitree R1, Booster T1, Robotis OP3), across a 50\,cm to 1.8\,m size
+range. We also report what does \emph{not} work yet: only 42 of 176 test shoves are recovered (none above 0.5\,m/s),
+because the policy never takes a recovery step, and three walking and stepping runs produced no steps at all. A reward
+breakdown shows why: under a walk command, standing still earned more reward than attempting to walk. All results are
+in simulation only. Code, trained policies and logs are public.
+\end{abstract}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/new_method_overview.png}
+\caption{The method in one picture: four rules that are the same for every robot, one policy with no robot ID,
+and the standing result on 11 humanoids (simulation).}
+\label{fig:overview}
+\end{figure}
+
+\section{Introduction}
+Most humanoid controllers are trained for one robot. Each new robot needs a new policy, a new reward tuning and new
+debugging. A single policy that works on many humanoids, including ones it was never trained on, would remove much of
+that work and would tell us which parts of balance are shared across bodies.
+
+Recent work has shown that one policy can control several legged robots
+\cite{bohlinger2024onepolicy,ai2025embodiment,xue2026xhugwbc,lin2025hzero}. This report describes a small-scale,
+CPU-only attempt with a deliberately simple design: every robot is described in the same units and the same angle
+convention, so the policy needs no robot identifier, no per-robot encoder and no per-robot reward. Our contributions are:
+\begin{itemize}
+  \item a shared absolute \textbf{angle language} for joint observations (Section~\ref{sec:angle});
+  \item a \textbf{stand-pose rule} that computes each robot's target posture from its model alone, so it also applies to
+        unseen robots (Section~\ref{sec:stance});
+  \item a \textbf{body formula} measured on 11 real humanoids and used to generate a dense grid of 179{,}540 training
+        bodies (Section~\ref{sec:bodies});
+  \item a \textbf{fair training procedure} that stopped the pattern ``fixing one robot breaks another''
+        (Section~\ref{sec:fair});
+  \item an honest account of \textbf{negative results} on shove recovery and walking, with a reward breakdown that
+        explains the walking failure (Section~\ref{sec:walk}).
+\end{itemize}
+
+\section{Related work}
+\textbf{Multi-embodiment locomotion.} URMA \cite{bohlinger2024onepolicy} trains one locomotion policy on 16 robots
+(quadrupeds, hexapods, bipeds, humanoids) with an attention-based joint encoding that handles different numbers of
+joints. Ai et al.\ \cite{ai2025embodiment} generate about 1{,}000 robots (GenBot-1K) by varying topology, geometry and
+kinematics, and find that training on more embodiments improves generalisation to unseen ones, including zero-shot
+transfer to real hardware. XHugWBC \cite{xue2026xhugwbc} uses physics-consistent morphology randomisation and a
+unified state--action representation for humanoids, and reports zero-shot whole-body control on seven real humanoids.
+H-Zero \cite{lin2025hzero} maps each humanoid's joints to shared kinematic roles with input/output transformation
+layers and pretrains a base locomotion policy that transfers to new humanoids with little fine-tuning. A unified
+get-up policy \cite{getup2025} trains one policy on seven humanoid models using the five pitch joints they share,
+with actions as joint-angle changes.
+
+\textbf{How this work differs.} The idea of one policy for many humanoids is not new. The differences here are in the
+details: (i) joints are observed as \emph{absolute} angles on one shared scale rather than as offsets, deltas or
+learned per-joint tokens; (ii) the stand-pose target is computed from each model by one rule; (iii) the generated
+bodies are not random variations of existing robots but a full grid over mass, height and payload, with human body
+proportions \cite{drillis1966,winter2009,deleva1996} and motor strengths set from the median ratios measured on 11 real
+robots; (iv) the whole study runs on one laptop CPU. Our results are also much weaker than the papers above: they
+report walking and real-robot transfer, while we only solve standing in simulation.
+
+\textbf{Building blocks.} We use PPO \cite{schulman2017ppo} with a critic that sees privileged simulator state
+\cite{pinto2017asymmetric}, a history encoder of proprioception in the spirit of RMA \cite{kumar2021rma}, and the MuJoCo
+simulator \cite{todorov2012mujoco}.
+
+\section{Method}
+
+\subsection{Robots and control}
+We use publicly available MuJoCo models of 11 humanoids. Eight are used in training: Asimov~1, Unitree G1, Unitree H1,
+Fourier N1, Apptronik Apollo, Unitree H1-2, Unitree H2 and PNDbotics Adam Lite. Three are held out and never used in
+training: Unitree R1, Booster T1 and Robotis OP3 (H1-2, H2 and Adam Lite were held out in earlier stages and added to
+training later). The policy controls 13 joints: per leg, hip pitch, roll and yaw, knee, ankle pitch and roll, plus waist
+yaw. A joint a robot does not have is masked out; all other joints (arms, neck) are held at their default angle by PD
+control. Actions are offsets from the robot's stand pose (0.25\,rad per unit, clipped to $\pm$0.5\,rad) and become PD
+position targets. The policy runs at 50\,Hz; physics runs at 200\,Hz.
+
+\subsection{One angle language}\label{sec:angle}
+Each control step the policy receives one 75-number frame: gravity direction in the pelvis frame (3), pelvis angular
+velocity (3), pelvis linear velocity (3), pelvis height relative to stand height (1), the 13 joint angles, the 13 joint
+velocities, the previous action (13), and a ``feel'' vector of motor torques (13) and position-tracking errors (13).
+The joint angles use one shared absolute scale,
+\begin{equation}
+  v = \frac{s_j\,q_j}{\pi} + 1,
+\end{equation}
+where $q_j$ is the joint angle in radians and $s_j \in \{+1,-1\}$ fixes the same sign convention on every robot. A
+straight joint reads $v=1$ (180$^\circ$). The same number therefore means the same pose on a 50\,cm robot and on a
+1.8\,m robot, whereas offsets from each robot's own default pose mean different poses on different robots.
+The policy sees the newest 13 frames, taken every second step (about 0.5\,s of history).
+
+\subsection{One stand-pose rule}\label{sec:stance}
+Every robot's target stand pose is computed from its model by the same rule: knee bent 17.2$^\circ$, pelvis level
+and soles flat (hip pitch + knee + ankle pitch = 0 in the shared convention), and ankle pitch chosen so the
+whole-body centre of mass lies over the middle of the soles. Because it uses only the model, the same rule gives a
+stand pose for robots never seen in training. A built-in ankle levelling (gain 0.1, roll axis) runs under the policy,
+as an ankle controller on a real robot would, and turns a loaded foot's ankle so the sole lies flat.
+
+\subsection{Bodies from one formula}\label{sec:bodies}
+We measured the 11 robots: total mass, height, segment lengths and masses, foot size, hip width, joint stiffness and
+motor torque in body units (relative to body mass $\times$ $g$ $\times$ leg length). We then generated every
+combination of 312 body masses (3.15--80.9\,kg, 0.25\,kg steps), 111 heights (51--183\,cm, 1.2\,cm steps) and 5
+payloads (0, 0.5, 1, 1.5, 2\,kg, a box held in front at waist height): 173{,}160 bodies. All share one human-like
+shape: segment lengths follow human proportions of height \cite{drillis1966,winter2009} (legs 53\,\% of height;
+the robots measure 48--59\,\%), segment masses follow human mass fractions \cite{deleva1996}, and motor strengths
+follow from (mass + payload) $\times$ $g$ $\times$ leg length at the median ratios of the 11 robots. We add 5{,}772
+top-heavy bodies (upper body $\times$1.3 and $\times$1.6), 605 copies of the five original training robots with their
+own parameters varied, and the exact models of H1-2, H2 and Adam Lite: 179{,}540 bodies in total
+(Figure~\ref{fig:bodies}). Note that the mass and height \emph{ranges} come from all 11 robots, including the three
+held-out ones; their models, however, are never trained on.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/generated_bodies.png}
+\caption{Eight of the 179{,}540 generated bodies (51--183\,cm), each after 3\,s under the same policy, true scale.}
+\label{fig:bodies}
+\end{figure}
+
+\subsection{Policy and training}
+The policy (about 0.18\,M parameters) encodes the 13-frame history with a 1-D convolution (75$\rightarrow$64 channels,
+then two stride-2 layers) and a 128-unit layer, concatenates the newest frame and maps it through a 256--256 MLP to the
+13 actions. It is trained with PPO \cite{schulman2017ppo} (8 parallel environments, 512-step rollouts, minibatch 1024,
+5 epochs, $\gamma=0.995$, learning rate $3\times10^{-4}$, target KL 0.01, 20\,s episodes); the critic additionally sees
+privileged simulator state \cite{pinto2017asymmetric}. Two auxiliary losses are added: a left/right symmetry loss
+(weight 1.0; mirroring an absolute angle $v$ gives $2-v$) and a small head that predicts the body's log mass, height,
+stiffness and strength from the history (weight 0.1). Mass ($\pm$15\,\%), friction ($\pm$40\,\%), motor stiffness and
+torque ($\pm$15\,\%) are randomised. Random shoves (up to 0.6\,m/s) start after the first 8\,s of each episode, at least 5\,s apart.
+
+The standing reward pays being upright and at stand height, returning to the stand pose once calm, quiet standing and
+flat soles (5$^\circ$ tolerance, weight 3.0), and penalises sliding or spreading feet, hopping, jerky actions and
+falling (200). It is identical for every robot.
+
+\subsection{Fair training}\label{sec:fair}
+Early runs showed a consistent pattern: improving one robot made another one fall (Table~\ref{tab:history}).
+Two causes were found. Training statistics average over about 121 variants per robot, so a failing exact model is
+invisible; and need-based sampling gives robots that already stand very little training (2\,\% of steps for Asimov and
+N1), so they slowly forget. The fix: 30\,\% of a real robot's episodes use its exact model; every real robot gets at
+least 8\,\% of steps; and every 0.5\,M steps a checkpoint is tested on all 11 robots (5 starts each) and kept only if it
+is at least as good as the best so far.
+
+\section{Experiments}
+\textbf{Standing test.} Each robot starts in its stand pose and must stay up for 10\,s with no shoves; 5 starts per
+robot. We also report mean sole tilt and the measured knee angle.
+\textbf{Shove test.} Stand 3\,s, then one shove of 0.3, 0.5, 0.7 or 1.0\,m/s from the front, back, left or right; the
+robot must stay up for 4\,s: 16 shoves per robot, 176 in total.
+\textbf{Walking test.} Four commands per robot (stand, forward 0.1 and 0.2, sideways 0.05, turn 0.3, in body units:
+speed $/\sqrt{gL}$, with $L$ the stand pelvis height); a command counts if it is followed without falling.
+
+\section{Results}
+
+\subsection{Standing}
+The best policy (\texttt{ppo\_grid\_v6\_best}, about 55\,M training steps in total across the run chain) stands 52 of
+55 starts (Table~\ref{tab:standing}, Figures~\ref{fig:lineup} and \ref{fig:standing}). All three held-out robots
+stand 5/5, from the 50\,cm, 3\,kg OP3 to the 1.2\,m R1 and T1. Soles stay within 1.5$^\circ$ of flat, and left and
+right hip and knee angles match within 3$^\circ$ on every robot. The measured knee bend (9--16$^\circ$) is somewhat
+straighter than the 17$^\circ$ target. The three heavy robots (Apollo, H1-2, H2) each fall once.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/new_method_lineup.png}
+\caption{All 11 robots after 3\,s under one policy, same camera, true scale. Blue: trained on; orange: never trained on.}
+\label{fig:lineup}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Standing test of \texttt{ppo\_grid\_v6\_best} (5 starts $\times$ 10\,s, no shoves). Mass and height are measured
+from the models.}
+\label{tab:standing}
+\begin{tabular}{lrrccc}
+\toprule
+Robot & Mass (kg) & Height (cm) & Stood & Sole tilt ($^\circ$) & Knee L / R ($^\circ$) \\
+\midrule
+Asimov 1            & 35.6 & 123 & 5/5 & 0.3 & 12.0 / 12.0 \\
+Unitree G1          & 34.4 & 128 & 5/5 & 0.2 & 11.8 / 11.9 \\
+Unitree H1          & 51.6 & 164 & 5/5 & 0.2 & 16.0 / 16.0 \\
+Fourier N1          & 39.7 & 121 & 5/5 & 0.3 & 12.6 / 12.9 \\
+Apptronik Apollo    & 80.9 & 179 & 4/5 & 0.8 &  9.5 / 9.1 \\
+Unitree H1-2        & 67.0 & 158 & 4/5 & 0.1 & 16.1 / 16.0 \\
+Unitree H2          & 71.3 & 183 & 4/5 & 1.5 & 15.2 / 15.2 \\
+PNDbotics Adam Lite & 58.2 & 153 & 5/5 & 1.3 & 15.5 / 15.2 \\
+\midrule
+\multicolumn{6}{l}{\emph{held out (never trained on)}}\\
+Unitree R1          & 28.9 & 121 & 5/5 & 1.2 & 12.0 / 12.3 \\
+Booster T1          & 31.6 & 116 & 5/5 & 0.2 & 12.3 / 12.6 \\
+Robotis OP3         &  3.1 &  51 & 5/5 & 0.0 &  9.9 / 9.3 \\
+\midrule
+Total               &      &     & 52/55 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/standing_per_robot.png}
+\caption{Standing test per robot (5 starts $\times$ 10\,s).}
+\label{fig:standing}
+\end{figure}
+
+\textbf{How we got here.} Table~\ref{tab:history} lists the run chain. Training only on simple generated bodies made
+real robots worse; adding the full body grid helped most robots but not the heavy ones; balancing left and right
+weight with a fixed reward term broke three heavy robots; and adding the three heavy robots' exact models broke H1.
+Only the fair training procedure removed this trade-off.
+
+\begin{table}[t]
+\centering
+\caption{Development history (standing test, 3 starts per robot unless noted). ``Robots 3/3'' counts robots that
+stood every start, out of 11.}
+\label{tab:history}
+\begin{tabular}{p{3.2cm}p{5.6cm}p{5.4cm}}
+\toprule
+Run & Change & Result \\
+\midrule
+newmethod\_v1/v2 & angle language + stand-pose rule, from scratch (4\,M + 6\,M steps) & 8/11 robots 3/3; H1-2, H2, Adam fall \\
+proc\_v1 & only 600 simple generated bodies (+5\,M) & worse: 5/11 \\
+mix\_v1 & 605 robot copies + 840 generated bodies (+6\,M) & 8/11, Adam 2/3 \\
+grid\_v1 & 173{,}160-body grid (+30\,M) & 7/11; Apollo 2/3; heavy three 0/3 \\
+grid\_v2 & + top-heavy bodies, body-estimation head (+2\,M) & 9/11; H1-2 1/3, H2 0/3 \\
+grid\_v3 & + even-weight reward (+2\,M) & left/right even, but Adam, Apollo, H2 worse \\
+grid\_v4 & + symmetry loss (+2\,M) & symmetric (error 0.60$\rightarrow$0.007); heavy three 0/3 \\
+grid\_v5 & + exact H1-2, H2, Adam models (+2\,M) & 105/121 (11 starts); \textbf{H1 lost} (0/11) \\
+grid\_v6 & fair training (+5\,M, best at 3.5\,M) & \textbf{52/55} (5 starts); no robot lost \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Shoves}
+Shove recovery is not solved: 42 of 176 shoves are recovered (Figure~\ref{fig:shoves}): 35/44 at 0.3\,m/s, 7/44 at
+0.5\,m/s, none at 0.7 or 1.0\,m/s. Three further runs with stronger training shoves and stepping rewards (a free window
+after a shove, a capture-point reward, then a landing reward by distance to the capture point) did not improve this
+(31--43 of 176). Traces show why: pushed from behind, robots keep both feet planted while the capture point moves
+14--36\,cm ahead; pushed sideways, they lift the \emph{unloaded} foot and then roll the loaded foot onto its edge. The
+policy balances with its ankles and hips but never discovers a recovery step.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/shoves_by_speed.png}
+\caption{Shove recovery by push speed (11 robots $\times$ 4 directions per speed).}
+\label{fig:shoves}
+\end{figure}
+
+\subsection{Walking and stepping: negative results}\label{sec:walk}
+We added a walking command (forward, sideways and turn speeds in body units) as three extra inputs, with new input
+weights starting at zero so the standing behaviour was unchanged at the start. Three runs failed:
+\begin{itemize}
+  \item \texttt{walk\_v1} (5\,M steps): standing kept (53/55), walking 0/44; every robot stands still for every command.
+  \item \texttt{walk\_v2} (1\,M; a stride clock input, a foot-rhythm reward, larger exploration): walking 0/44.
+  \item \texttt{step\_v1} (1\,M; commands only ``stand'' or ``step in place''; reward only for shifting weight and lifting
+        the foot the rhythm asks for): 0 of 8 training robots step, and H1 and H2 standing got worse.
+\end{itemize}
+A per-term reward breakdown (Table~\ref{tab:breakdown}) explains \texttt{walk\_v2}: under a walk command, standing
+still earned +2.73 per step, because the rhythm term paid feet that simply stayed down, the turn term paid ``not
+turning'', and being upright was paid regardless; the speed term, the only one that needs walking, was small. Any
+attempt to move lost these terms and risked a fall. For \texttt{step\_v1}, random action noise lifted a foot only about
+1\,mm, so the lift reward was never found.
+
+\begin{table}[t]
+\centering
+\caption{Reward per step for Unitree H1 under a ``walk forward'' command (0.15 body units), \texttt{walk\_v2}.}
+\label{tab:breakdown}
+\begin{tabular}{lccc}
+\toprule
+Behaviour & Reward / step & Speed reached & Falls \\
+\midrule
+Policy, no noise (stands still) & \textbf{+2.73} & 0.00 & 0/3 \\
+Policy with training noise (tries to move) & +1.20 & 0.03 & 2/3 \\
+Just holding the stand pose & $-$1.55 & -- & 3/3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations}
+Everything is in simulation; nothing has been tested on hardware. Two inputs (pelvis linear velocity and height) come
+directly from the simulator; a real robot would have to estimate them. Earlier tests in this project with sensor noise,
+estimated velocity and 20--40\,ms command delay hurt shove recovery strongly. Only flat ground is tested. The test sets
+are small (5 starts per robot, 16 shoves per robot). The held-out robots' sizes were used to set the generated-body
+ranges. Arms are held still. Shove recovery and walking are not solved.
+
+\section{Conclusion and next steps}
+A shared absolute angle language, a single stand-pose rule, a dense grid of formula-generated bodies and a fair
+training procedure were enough for one policy, with no robot identifier, to stand on 11 humanoids in simulation,
+including three it never trained on. The same policy does not discover stepping, either for shove recovery or for
+walking, and the walking reward we used made standing still the best choice. Next we will (i) reward the swing leg
+directly in the shared angle language (knee and hip following a smooth bend over the swing phase), (ii) charge a swing
+foot that still carries weight, so standing still under a step command is no longer the best choice, and (iii) hold the
+robots with a support harness that fades out as they learn to step.
+
+\section*{Code and data}
+Code, trained policies, test outputs and the full training log:
+\url{https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language}.
+
+\section*{Acknowledgments}
+Code, experiments and this text were developed with the help of an AI assistant (Claude, Anthropic). The author
+reviewed and is responsible for all content.
+
+\begin{thebibliography}{99}
+\bibitem{bohlinger2024onepolicy}
+N.~Bohlinger et al.
+\newblock One policy to run them all: an end-to-end learning approach to multi-embodiment locomotion.
+\newblock arXiv:2409.06366, 2024.
+
+\bibitem{ai2025embodiment}
+B.~Ai, L.~Dai, et al.
+\newblock Towards embodiment scaling laws in robot locomotion.
+\newblock CoRL 2025; arXiv:2505.05753.
+
+\bibitem{xue2026xhugwbc}
+Y.~Xue et al.
+\newblock Scalable and general whole-body control for cross-humanoid locomotion.
+\newblock ICML 2026; arXiv:2602.05791.
+
+\bibitem{lin2025hzero}
+Y.~Lin et al.
+\newblock H-Zero: cross-humanoid locomotion pretraining enables few-shot novel embodiment transfer.
+\newblock arXiv:2512.00971, 2025.
+
+\bibitem{getup2025}
+J.~Spraggett.
+\newblock Learning to get up across morphologies: zero-shot recovery with a unified humanoid policy.
+\newblock arXiv:2512.12230, 2025.
+
+\bibitem{schulman2017ppo}
+J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford, O.~Klimov.
+\newblock Proximal policy optimization algorithms.
+\newblock arXiv:1707.06347, 2017.
+
+\bibitem{pinto2017asymmetric}
+L.~Pinto, M.~Andrychowicz, P.~Welinder, W.~Zaremba, P.~Abbeel.
+\newblock Asymmetric actor critic for image-based robot learning.
+\newblock arXiv:1710.06542, 2017.
+
+\bibitem{kumar2021rma}
+A.~Kumar, Z.~Fu, D.~Pathak, J.~Malik.
+\newblock RMA: rapid motor adaptation for legged robots.
+\newblock RSS 2021; arXiv:2107.04034.
+
+\bibitem{todorov2012mujoco}
+E.~Todorov, T.~Erez, Y.~Tassa.
+\newblock MuJoCo: a physics engine for model-based control.
+\newblock IROS 2012.
+
+\bibitem{drillis1966}
+R.~Drillis, R.~Contini.
+\newblock Body segment parameters.
+\newblock Technical Report 1166-03, New York University, 1966.
+
+\bibitem{winter2009}
+D.~A.~Winter.
+\newblock Biomechanics and Motor Control of Human Movement, 4th ed.
+\newblock Wiley, 2009.
+
+\bibitem{deleva1996}
+P.~de Leva.
+\newblock Adjustments to Zatsiorsky--Seluyanov's segment inertia parameters.
+\newblock Journal of Biomechanics, 29(9):1223--1230, 1996.
+\end{thebibliography}
+
+\end{document}
