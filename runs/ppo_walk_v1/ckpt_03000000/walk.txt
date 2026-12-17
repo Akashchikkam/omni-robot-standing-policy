@@ -1,0 +1,11 @@
+asimov    stand: -0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: -0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: -0.00/+0.20 0.0 st/s tilt 0d | side 0.05: -0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: +0.00/+0.30 0.0 st/s tilt 0d
+g1fast    stand: +0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: +0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: +0.00/+0.20 0.0 st/s tilt 0d | side 0.05: +0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: -0.00/+0.30 0.0 st/s tilt 0d
+h1        stand: -0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: -0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: -0.00/+0.20 0.0 st/s tilt 0d | side 0.05: -0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: -0.00/+0.30 0.0 st/s tilt 0d
+n1        stand: -0.00/+0.00 0.1 st/s tilt 0d | fwd 0.1: -0.00/+0.10 0.1 st/s tilt 0d | fwd 0.2: -0.00/+0.20 0.1 st/s tilt 0d | side 0.05: +0.00/+0.05 0.1 st/s tilt 0d | turn 0.3: -0.00/+0.30 0.1 st/s tilt 0d
+apollo    stand: +0.00/+0.00 0.2 st/s tilt 0d | fwd 0.1: +0.00/+0.10 1.0 st/s tilt 0d | fwd 0.2: +0.00/+0.20 1.8 st/s tilt 0d | side 0.05: -0.00/+0.05 2.8 st/s tilt 0d | turn 0.3: +0.00/+0.30 0.6 st/s tilt 0d
+r1        stand: -0.00/+0.00 0.1 st/s tilt 1d | fwd 0.1: -0.00/+0.10 0.1 st/s tilt 1d | fwd 0.2: -0.00/+0.20 0.1 st/s tilt 1d | side 0.05: +0.00/+0.05 0.1 st/s tilt 1d | turn 0.3: -0.00/+0.30 0.1 st/s tilt 1d
+t1        stand: -0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: -0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: -0.00/+0.20 0.0 st/s tilt 0d | side 0.05: -0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: +0.00/+0.30 0.0 st/s tilt 0d
+op3       stand: +0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: +0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: +0.00/+0.20 0.0 st/s tilt 0d | side 0.05: +0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: -0.00/+0.30 0.0 st/s tilt 0d
+adam_lite stand: +0.00/+0.00 0.2 st/s tilt 1d | fwd 0.1: +0.00/+0.10 0.2 st/s tilt 1d | fwd 0.2: +0.00/+0.20 0.2 st/s tilt 1d | side 0.05: +0.00/+0.05 0.2 st/s tilt 1d | turn 0.3: -0.00/+0.30 0.2 st/s tilt 1d
+h1_2      stand: +0.00/+0.00 0.0 st/s tilt 0d | fwd 0.1: +0.00/+0.10 0.0 st/s tilt 0d | fwd 0.2: +0.00/+0.20 0.0 st/s tilt 0d | side 0.05: -0.00/+0.05 0.0 st/s tilt 0d | turn 0.3: -0.00/+0.30 0.0 st/s tilt 0d
+h2        stand: -0.00/+0.00 0.2 st/s tilt 1d | fwd 0.1: -0.00/+0.10 0.2 st/s tilt 1d | fwd 0.2: -0.00/+0.20 0.2 st/s tilt 1d | side 0.05: -0.00/+0.05 0.2 st/s tilt 1d | turn 0.3: -0.00/+0.30 0.2 st/s tilt 1d

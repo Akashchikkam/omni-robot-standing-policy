@@ -1,0 +1,11 @@
+asimov    stood 5/5 (mean 10.0 s) | sole tilt  0.1 deg | hip L  -6.7 R  -6.2 | knee L +14.5 R +13.8
+g1fast    stood 5/5 (mean 10.0 s) | sole tilt  0.2 deg | hip L -10.8 R -10.0 | knee L +14.3 R +14.2
+h1        stood 5/5 (mean 10.0 s) | sole tilt  0.7 deg | hip L -10.0 R  -9.3 | knee L +16.1 R +14.6
+n1        stood 5/5 (mean 10.0 s) | sole tilt  0.3 deg | hip L  -8.1 R  -7.9 | knee L +15.3 R +14.6
+apollo    stood 4/5 (mean  8.2 s) | sole tilt  0.3 deg | hip L  -7.3 R  -4.7 | knee L +13.9 R +14.1
+r1        stood 5/5 (mean 10.0 s) | sole tilt  1.2 deg | hip L -12.6 R -12.1 | knee L +14.8 R +14.2
+t1        stood 5/5 (mean 10.0 s) | sole tilt  0.1 deg | hip L -10.4 R -10.3 | knee L +14.1 R +13.6
+op3       stood 5/5 (mean 10.0 s) | sole tilt  0.0 deg | hip L  -7.2 R  -6.4 | knee L +14.3 R +12.9
+h1_2      stood 5/5 (mean 10.0 s) | sole tilt  0.2 deg | hip L  -9.3 R  -9.4 | knee L +18.9 R +19.3
+h2        stood 0/5 (mean  5.2 s) | sole tilt  4.8 deg | hip L -12.9 R -13.3 | knee L +13.9 R +15.8
+adam_lite stood 4/5 (mean  8.4 s) | sole tilt  1.6 deg | hip L  -8.2 R  -8.0 | knee L +16.2 R +16.0

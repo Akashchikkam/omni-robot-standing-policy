@@ -1795,3 +1795,14 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   the capture point; cost after 0.4 s on one leg), shoves 0.4 -> 0.8 over 1.5M. Shoves 40, 37, 33, 36 of 176;
   standing 49-52. Trace at 2M: the same behaviour (no forward step, far foot lifted sideways). **No improvement.**
   Three shove runs (shove_v1-v3) agree: reward changes on top of a standing policy do not make it discover steps.
+
+## 5.77 Phase 2 - walking, first try (2026-12-17)
+- Built: walking command (forward, sideways, turn; body units) as 3 new inputs per frame (policy grown 75 -> 78 with zero
+  weights, outputs identical), walking reward (track speed/turn, feet air time, flat grounded feet, no slip, smooth;
+  zero command = standing reward), command curriculum 20 % -> 100 %, `scripts/diag/walk_check.py`, `play.py --walk`.
+- **ppo_walk_v1** (`scripts/train_walk_v1.sh`, 5M from shove_v1_best): standing 42-53 of 55 (best ckpt_02000000: 53),
+  **walking 0/44 at every checkpoint** - every robot stands still for every command (speed 0.00, ~0 steps/s). The
+  command weights did grow (0.009 vs 0.06 for other inputs) but the policy never started stepping: standing still earns
+  ~0.5/step under a moving command with no fall risk, walking attempts risk the 200 fall penalty, and the tracking
+  reward is near zero until it already moves (sigma^2 0.003 in body units is tight). Same root as the shove runs: a
+  standing policy with small exploration (std 0.14) does not discover stepping.
