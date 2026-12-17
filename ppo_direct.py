@@ -64,7 +64,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
-                  step_recovery_v2=False, walk=False)
+                  step_recovery_v2=False, walk=False, walk_clock=False)
 
 
 def main():
@@ -141,6 +141,9 @@ def main():
     ap.add_argument("--shove-explore", type=float, default=1.0, help="exploration noise x this for 1.5 s after a shove (§5.75)")
     ap.add_argument("--walk", action="store_true", help="WALKING (§5.77): the policy senses a command (forward, sideways, "
                     "turn; body units) and is paid for following it; a zero command = the standing reward")
+    ap.add_argument("--walk-clock", action="store_true", help="stepping rhythm (§5.78): a stride clock as 2 more inputs "
+                    "and a reward for feet that follow it; wider speed reward")
+    ap.add_argument("--std-reset", type=float, default=0.0, help="exploration noise set to this after resuming (0 = keep)")
     ap.add_argument("--walk-ramp", default="0:1", help="command range as a fraction of stand_env.WALK_MAX, 'a:b' over --walk-ramp-steps")
     ap.add_argument("--walk-ramp-steps", type=int, default=1)
     ap.add_argument("--walk-stand-p", type=float, default=0.3, help="share of commands that are 'stand still'")
@@ -181,9 +184,9 @@ def main():
     json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": args.task,
                "action_limit": limit, "robot": args.bases, "pool": args.pool, "randomize": RANDOMIZE,
                "history": HISTORY, "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
-               "episode_s": args.episode_s, "frame_dim": 78 if args.walk else 75, "args": vars(args)},
-              open(out / "config.json", "w"), indent=1)
-    FRAME = 78 if args.walk else 75
+               "episode_s": args.episode_s, "frame_dim": 75 + (3 if args.walk else 0) + (2 if args.walk_clock else 0),
+               "args": vars(args)}, open(out / "config.json", "w"), indent=1)
+    FRAME = 75 + (3 if args.walk else 0) + (2 if args.walk_clock else 0)
 
     if args.angle_language:                         # joint-angle slots (10..22 of each 75-wide frame): 1.0 = straight
         nz = dict(np.load(out / "hist_norm.npz"))
@@ -192,11 +195,13 @@ def main():
             nz["mean"][f * fr + 10:f * fr + 23], nz["std"][f * fr + 10:f * fr + 23] = 1.0, 0.15
         (out / "hist_norm.npz").unlink()
         np.savez(out / "hist_norm.npz", **nz)
-    if args.walk:                                   # §5.77: 3 command slots at the end of every frame
+    if args.walk:                                   # §5.77/5.78: command (3) + clock (2) slots at the end of every frame
         nz = dict(np.load(out / "hist_norm.npz"))
-        if len(nz["mean"]) == HISTORY * 75:
-            nz = {k: np.concatenate([v.reshape(HISTORY, 75), np.full((HISTORY, 3), 0.0 if k == "mean" else 0.4,
-                                                                     np.float32)], 1).ravel() for k, v in nz.items()}
+        old = len(nz["mean"]) // HISTORY
+        if old < FRAME:
+            fill = {"mean": [0.0] * 5, "std": [0.4, 0.4, 0.4, 1.0, 1.0]}
+            nz = {k: np.concatenate([v.reshape(HISTORY, old), np.tile(np.array(fill[k][old - 75:FRAME - 75], np.float32),
+                                                                       (HISTORY, 1))], 1).ravel() for k, v in nz.items()}
             (out / "hist_norm.npz").unlink()
             np.savez(out / "hist_norm.npz", **nz)
     norm = np.load(out / "hist_norm.npz")
@@ -214,7 +219,7 @@ def main():
     venv.env_method("set_push", args.push_prob, args.push_speed)
     venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.walk:
-        venv.env_method("set_walk", True, args.walk_stand_p)
+        venv.env_method("set_walk", True, args.walk_stand_p, 5.0, args.walk_clock)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -252,10 +257,11 @@ def main():
     actor = OnePolicy(frame_dim=FRAME)
     if not args.fresh:
         sd = torch.load(init / "policy.pt", map_location="cpu")
-        if sd["conv.0.weight"].shape[1] == 75 and FRAME == 78:   # §5.77: new command inputs start at 0 -> same policy
-            sd["conv.0.weight"] = torch.cat([sd["conv.0.weight"], torch.zeros(64, 3, 1)], 1)
-            sd["mlp.0.weight"] = torch.cat([sd["mlp.0.weight"], torch.zeros(256, 3)], 1)
-            print("policy grown from 75 to 78 inputs per frame (the 3 command inputs start at zero weight)", flush=True)
+        old = sd["conv.0.weight"].shape[1]
+        if old < FRAME:                             # §5.77/5.78: new inputs start at zero weight -> the same policy
+            sd["conv.0.weight"] = torch.cat([sd["conv.0.weight"], torch.zeros(64, FRAME - old, 1)], 1)
+            sd["mlp.0.weight"] = torch.cat([sd["mlp.0.weight"], torch.zeros(256, FRAME - old)], 1)
+            print(f"policy grown from {old} to {FRAME} inputs per frame (new inputs start at zero weight)", flush=True)
         actor.load_state_dict(sd)
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * FRAME)
@@ -281,7 +287,7 @@ def main():
             critic.load_state_dict(st["critic"])
         except RuntimeError:                         # §5.77: input size changed (walking) -> a new critic, warmed up
             print("critic: input size changed - starting a new critic", flush=True)
-        log_std.data[:] = st["log_std"]
+        log_std.data[:] = st["log_std"] if not args.std_reset else float(np.log(args.std_reset))
         beta.update({b: v for b, v in st["beta"].items() if b in beta})
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
         # Anything that changes what a state is worth (reward, discount, episode length, robots, stance, penalties,

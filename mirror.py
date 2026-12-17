@@ -17,8 +17,10 @@ JOINT_BLOCKS = (10, 23, 36, 49, 62)
 def _frame_map(frame=FRAME):
     """frame = 78 when the walking command (forward, sideways, turn) ends each frame (§5.77): mirrored = (+, -, -)."""
     perm, sign = np.arange(frame), np.ones(frame, np.float32)
-    if frame == FRAME + 3:
-        sign[FRAME:] = [1.0, -1.0, -1.0]
+    if frame >= FRAME + 3:
+        sign[FRAME:FRAME + 3] = [1.0, -1.0, -1.0]
+    if frame == FRAME + 5:                     # §5.78 stride clock: left <-> right = half a stride -> (sin, cos) x -1
+        sign[FRAME + 3:FRAME + 5] = [-1.0, -1.0]
     sign[0:10] = [1, -1, 1, -1, 1, -1, 1, -1, 1, 1]               # gravity, ang_vel, lin_vel, dz
     for s in JOINT_BLOCKS:
         perm[s:s + 13] = s + np.array(JOINT_PERM)

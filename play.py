@@ -63,7 +63,7 @@ def main():
     if cfg.get("args", {}).get("angle_language"):            # the run's common angle language (§5.60)
         env.set_angle_language(True)
     if cfg.get("args", {}).get("walk"):                       # §5.77 walking policy: its command
-        env.set_walk(True)
+        env.set_walk(True, clock=bool(cfg["args"].get("walk_clock")))
         vx, vy, wz = (float(x) for x in (args.walk or "0,0,0").split(","))
         L = env.pelvis_z0
         env.set_command([vx / np.sqrt(9.81 * L), vy / np.sqrt(9.81 * L), wz * np.sqrt(L / 9.81)])

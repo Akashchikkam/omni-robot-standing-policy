@@ -27,7 +27,7 @@ def shove(job):
     if a.get("angle_language"):
         e.set_angle_language(True)
     if a.get("walk"):                                  # §5.77 walking policy: tested here with the 'stand' command
-        e.set_walk(True)
+        e.set_walk(True, clock=bool(a.get("walk_clock")))
         e.set_command([0.0, 0.0, 0.0])
     if a.get("cmd_scale"):
         e.set_cmd_scale(True)

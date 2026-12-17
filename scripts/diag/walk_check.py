@@ -26,7 +26,7 @@ def check(job):
     e.set_angle_language(True)
     if a.get("foot_level"):
         e.set_foot_level(a["foot_level"], 0.5, bool(a.get("foot_level_roll")))
-    e.set_walk(True)
+    e.set_walk(True, clock=bool(a.get("walk_clock")))
     out = []
     for name, cmd in CMDS:
         e.set_command(cmd)

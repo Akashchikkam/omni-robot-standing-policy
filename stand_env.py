@@ -233,6 +233,7 @@ class AsimovStandEnv(gym.Env):
             self._feel() if self.feel else [],
             self._priv if self.priv else [],
             self.cmd * 4.0 if getattr(self, "walk", None) else [],   # §5.77 walking command (body units, x4 ~ O(1))
+            self._clock() if getattr(self, "walk", None) and self.walk.get("clock") else [],   # §5.78 stepping rhythm
         ]).astype(np.float32)
 
     def _privileged(self):
@@ -353,8 +354,13 @@ class AsimovStandEnv(gym.Env):
         else:
             mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
-        if getattr(self, "walk", None) and self.steps % self.walk["resample"] == 0:
-            self._sample_command()                   # §5.77: a new command every resample_s
+        if getattr(self, "walk", None):
+            if self.steps % self.walk["resample"] == 0:
+                self._sample_command()               # §5.77: a new command every resample_s
+            if self._moving():                       # §5.78: the rhythm runs while walking
+                self.phase = (self.phase + DT_CTRL / (self.STRIDE_T * np.sqrt(max(self.pelvis_z0, 0.05) / 9.81))) % 1.0
+            else:
+                self.phase = 0.0
 
         g = self._gravity_in_base()
         tilt2 = g[0] ** 2 + g[1] ** 2
@@ -916,16 +922,33 @@ class AsimovStandEnv(gym.Env):
                                      else "hip"] for j in scene.POLICY_JOINTS])
         return np.clip(ref / np.maximum(kp, 1e-6), 1.0, 4.0) * (self.valid > 0) + (self.valid == 0)
 
-    def set_walk(self, on=True, stand_p=0.3, resample_s=5.0):
+    def set_walk(self, on=True, stand_p=0.3, resample_s=5.0, clock=False):
         """§5.77 WALKING: the policy also senses a command (forward speed, sideways speed, turn rate), in body units
         (speed / sqrt(g L), turn rate x sqrt(L / g); L = stand pelvis height), the same scale for every robot. Each
         episode (and every resample_s) a new command is drawn: with stand_p "stand still" (0), otherwise up to the
         current range (set_walk_range, grown during training). Zero command -> the standing reward exactly as before."""
-        self.walk = dict(stand_p=float(stand_p), resample=int(resample_s / DT_CTRL), scale=0.0)
-        self.cmd = np.zeros(3)
-        self.frame_dim = self.frame_dim + 3 if not getattr(self, "_cmd_dims", False) else self.frame_dim
+        self.walk = dict(stand_p=float(stand_p), resample=int(resample_s / DT_CTRL), scale=0.0, clock=bool(clock))
+        self.cmd, self.phase = np.zeros(3), 0.0
+        if not getattr(self, "_cmd_dims", False):
+            self.frame_dim += 3 + (2 if clock else 0)
         self._cmd_dims = True
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (self.frame_dim * self.history,), np.float32)
+
+    STRIDE_T = 3.0      # §5.78 one full stride (left + right step) = 3 body time units, sqrt(L / g) (~1 s at L = 1 m)
+    SWING = 0.4         # each foot is in the air for 40 % of the stride: left 0.0-0.4, right 0.5-0.9
+
+    def _moving(self):
+        return getattr(self, "walk", None) is not None and bool(np.any(np.abs(self.cmd) > 1e-6))
+
+    def _clock(self):
+        """§5.78 the stepping rhythm the policy senses: (sin, cos) of the stride phase while walking, (0, 0) standing."""
+        if not self._moving():
+            return np.zeros(2)
+        return np.array([np.sin(2 * np.pi * self.phase), np.cos(2 * np.pi * self.phase)])
+
+    def _swing(self):
+        """Which feet the rhythm says should be in the air now (left, right)."""
+        return np.array([self.phase < self.SWING, 0.5 <= self.phase < 0.5 + self.SWING])
 
     WALK_MAX = (0.20, 0.08, 0.40)   # body units at full range: forward (backward = half), sideways, turn
 
@@ -969,7 +992,8 @@ class AsimovStandEnv(gym.Env):
         e_lin = np.sum((v[:2] - self.cmd[:2]) ** 2)
         e_yaw = (v[2] - self.cmd[2]) ** 2
         up = np.exp(-tilt2 / 0.02)
-        track = 2.0 * np.exp(-e_lin / 0.003) + 1.0 * np.exp(-e_yaw / 0.02)
+        sig = 0.01 if self.walk.get("clock") else 0.003            # §5.78: wider, so a slow first shuffle pays too
+        track = 2.0 * np.exp(-e_lin / sig) + 1.0 * np.exp(-e_yaw / 0.02)
         L = max(self.pelvis_z0, 0.05)
         t_unit = np.sqrt(L / 9.81)                                       # a step lasts ~1 body time unit
         air = float(np.sum(first_contact * np.clip(air_before - 0.6 * t_unit, -0.6 * t_unit, 0.9 * t_unit))) / t_unit
@@ -981,8 +1005,11 @@ class AsimovStandEnv(gym.Env):
         slip = float(np.sum(contact * foot_speed2)) / (9.81 * L)
         smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
         self._last_walk_act = np.array(action, copy=True)
-        return (0.5 * up + up * track + 1.0 * air - 0.5 * tilt_cost - 2.0 * min(slip, 1.0) - 0.02 * smooth
-                - 2.0 * dz ** 2 / 0.01)
+        gait = 0.0
+        if self.walk.get("clock"):                                  # §5.78: feet follow the rhythm (+1 per foot that does)
+            gait = 1.0 * float(np.sum(np.asarray(contact, bool) != self._swing()))
+        return (0.5 * up + up * track + 1.0 * air + up * gait - 0.5 * tilt_cost - 2.0 * min(slip, 1.0)
+                - 0.02 * smooth - 2.0 * dz ** 2 / 0.01)
 
     def set_angle_language(self, on=True):
         """§5.60: common angle language. The policy sees every joint as an ABSOLUTE angle on one shared scale,
