@@ -64,7 +64,8 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
-                  step_recovery_v2=False, walk=False, walk_clock=False)
+                  step_recovery_v2=False, walk=False, walk_clock=False,
+                  step_only=False)
 
 
 def main():
@@ -143,6 +144,8 @@ def main():
                     "turn; body units) and is paid for following it; a zero command = the standing reward")
     ap.add_argument("--walk-clock", action="store_true", help="stepping rhythm (§5.78): a stride clock as 2 more inputs "
                     "and a reward for feet that follow it; wider speed reward")
+    ap.add_argument("--step-only", action="store_true", help="walking stage 1 (§5.79): commands are only 'stand' or "
+                    "'step in place' to the rhythm (needs --walk --walk-clock)")
     ap.add_argument("--std-reset", type=float, default=0.0, help="exploration noise set to this after resuming (0 = keep)")
     ap.add_argument("--walk-ramp", default="0:1", help="command range as a fraction of stand_env.WALK_MAX, 'a:b' over --walk-ramp-steps")
     ap.add_argument("--walk-ramp-steps", type=int, default=1)
@@ -219,7 +222,7 @@ def main():
     venv.env_method("set_push", args.push_prob, args.push_speed)
     venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.walk:
-        venv.env_method("set_walk", True, args.walk_stand_p, 5.0, args.walk_clock)
+        venv.env_method("set_walk", True, args.walk_stand_p, 5.0, args.walk_clock, args.step_only)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
