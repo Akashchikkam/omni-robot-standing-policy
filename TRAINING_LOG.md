@@ -1787,3 +1787,11 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   at 0.5M, h1 at 4.5M). **No improvement** (start 42/176, 52/55). Best = ckpt_01000000 -> runs/ppo_shove_v2_best
   (50 + 41). Foot tilt on the ground after a shove (median per robot, falls included) grew: 7-31 deg at 1M ->
   14-38 deg at 5M. Two shove runs now show the same: training shoves do not turn into recovery.
+- **Shove trace** (§5.76, `scripts/diag/shove_trace.py`, shove_v2_best, 0.5 m/s): pushed from behind, asimov / h1 / h2
+  never step (both feet planted, capture point 14-36 cm ahead and growing, motors often only half loaded); apollo hops
+  late. Pushed sideways, robots lift the UNLOADED (far) foot; apollo / h2 then hang on one leg ~1 s while that foot rolls
+  onto its edge (15 -> 45 deg) and fall. The v1 capture-point reward paid planted feet near the capture point.
+- **ppo_shove_v3** (§5.76, 2M from shove_v2_best): `--step-recovery-v2` (one-off bonus when a foot LANDS, by distance to
+  the capture point; cost after 0.4 s on one leg), shoves 0.4 -> 0.8 over 1.5M. Shoves 40, 37, 33, 36 of 176;
+  standing 49-52. Trace at 2M: the same behaviour (no forward step, far foot lifted sideways). **No improvement.**
+  Three shove runs (shove_v1-v3) agree: reward changes on top of a standing policy do not make it discover steps.
