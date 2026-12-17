@@ -194,9 +194,111 @@ def charts():
                color_of=lambda r: BLUE if r in TRAINED else ORANGE)
 
 
+def method():
+    """One picture of the new method: 4 ideas -> one policy -> result (uses the lineup + bodies pictures)."""
+    import math
+    W, H = 2000, 1120
+    im = Image.new("RGB", (W, H), BG)
+    dr = ImageDraw.Draw(im)
+    LIGHT = (234, 242, 252)
+    dr.text((40, 26), "New method: one policy for every humanoid", font=font(48, True), fill=INK)
+    dr.text((40, 88), "the same rules for every robot, no robot ID, no per-robot fixes", font=font(26), fill=INK2)
+    pw, ph, py, gap = 450, 560, 150, 33
+    heads = ["1  One angle language", "2  One stand-pose rule", "3  Bodies from one formula", "4  Fair training"]
+    for i, h in enumerate(heads):
+        x = 40 + i * (pw + gap)
+        dr.rounded_rectangle([x, py, x + pw, py + ph], radius=16, fill=LIGHT)
+        dr.text((x + 22, py + 18), h, font=font(30, True), fill=INK)
+        if i < 3:
+            ax = x + pw + 4
+            dr.polygon([(ax, py + ph / 2 - 12), (ax + gap - 8, py + ph / 2), (ax, py + ph / 2 + 12)], fill=BLUE)
+
+    # 1: angle language - a straight leg and a bent leg, same numbers on every robot
+    x0 = 40
+    def leg(hx, hy, thigh, shin, knee_deg, col):
+        kx, ky = hx, hy + thigh
+        bend = math.radians(180 - knee_deg)
+        ax_, ay_ = kx - shin * math.sin(bend), ky + shin * math.cos(bend)
+        if knee_deg < 180:                           # bent: thigh forward, shin back (side view)
+            t = math.radians(12)
+            kx, ky = hx + thigh * math.sin(t), hy + thigh * math.cos(t)
+            ax_, ay_ = kx - shin * math.sin(bend - t), ky + shin * math.cos(bend - t)
+        dr.line([hx, hy, kx, ky], fill=col, width=12)
+        dr.line([kx, ky, ax_, ay_], fill=col, width=12)
+        dr.line([ax_ - 10, ay_ + 4, ax_ + 46, ay_ + 4], fill=col, width=10)
+        for (px, pyy) in ((hx, hy), (kx, ky)):
+            dr.ellipse([px - 10, pyy - 10, px + 10, pyy + 10], fill=BG, outline=col, width=5)
+        return kx, ky
+    k1 = leg(x0 + 110, py + 100, 135, 135, 180, INK2)
+    dr.text((k1[0] + 22, k1[1] - 18), "180°", font=font(28, True), fill=INK)
+    k2 = leg(x0 + 300, py + 100, 135, 135, 163, BLUE)
+    dr.text((k2[0] + 24, k2[1] - 18), "163°", font=font(28, True), fill=INK)
+    dr.text((x0 + 70, py + 400), "straight", font=font(22), fill=INK2)
+    dr.text((x0 + 262, py + 400), "knee bent 17°", font=font(22), fill=INK2)
+    txt1 = "Every joint is an absolute angle\n(180° = straight), same sign on every\nrobot: the same number means the\nsame pose on a 50 cm or a 1.8 m robot."
+    dr.multiline_text((x0 + 22, py + 470), txt1, font=font(19), fill=INK, spacing=4)
+
+    # 2: stand-pose rule - a rendered robot + the four rules
+    x0 = 40 + (pw + gap)
+    lu = Image.open(OUT / "new_method_lineup.png")
+    tile = lu.crop((300 * 1 + 40, 70 + 120, 300 * 2 - 40, 70 + 600))          # Unitree G1 tile
+    tile = tile.resize((int(tile.width * 0.78), int(tile.height * 0.78)))
+    im.paste(tile, (x0 + 18, py + 72))
+    rules = ["knee bent 17°", "pelvis level", "soles flat", "weight over feet"]
+    for j, r in enumerate(rules):
+        yy = py + 110 + j * 70
+        dr.ellipse([x0 + 222, yy + 6, x0 + 240, yy + 24], fill=BLUE)
+        dr.text((x0 + 252, yy), r, font=font(24, True), fill=INK)
+    dr.multiline_text((x0 + 22, py + 470), "Each robot's ideal stand pose is\ncomputed from its own model by\nthe same rule, plus built-in ankle\nlevelling that keeps soles flat.",
+                      font=font(19), fill=INK, spacing=4)
+
+    # 3: bodies from a formula - strip of generated bodies
+    x0 = 40 + 2 * (pw + gap)
+    gb = Image.open(OUT / "generated_bodies.png")
+    strip = gb.crop((0, 70 + 60, gb.width, 70 + 520))
+    strip = strip.resize((pw - 30, int(strip.height * (pw - 30) / strip.width)))
+    im.paste(strip, (x0 + 15, py + 80))
+    dr.text((x0 + 22, py + 80 + strip.height + 10), "51 cm, 3 kg  ...  183 cm, 80 kg", font=font(20), fill=INK2)
+    for j, t in enumerate(["312 masses", "× 111 heights", "× 5 payloads (0-2 kg)", "+ top-heavy + real-robot copies"]):
+        dr.text((x0 + 22, py + 230 + j * 34), t, font=font(21), fill=INK)
+    dr.text((x0 + 22, py + 372), "11 real robots measured", font=font(24, True), fill=INK)
+    dr.text((x0 + 22, py + 408), "→ 179,540 training bodies", font=font(24, True), fill=BLUE)
+    dr.multiline_text((x0 + 22, py + 470), "Mass of each body part, leg\nproportions, foot size, motor\nstrength per body weight: one\nformula, 51-183 cm, 3-81 kg.",
+                      font=font(19), fill=INK, spacing=4)
+
+    # 4: fair training - equal share bars + no-regression check
+    x0 = 40 + 3 * (pw + gap)
+    dr.text((x0 + 22, py + 78), "checkpoint test (every 0.5M steps)", font=font(20), fill=INK2)
+    names = ["Asimov", "G1", "H1", "N1", "Apollo", "H1-2", "H2", "Adam", "R1", "T1", "OP3"]
+    for j, n in enumerate(names):
+        cx, cy = x0 + 22 + (j % 3) * 140, py + 116 + (j // 3) * 52
+        dr.rounded_rectangle([cx, cy, cx + 128, cy + 40], radius=8, fill=BG)
+        dr.line([(cx + 12, cy + 21), (cx + 19, cy + 29), (cx + 32, cy + 11)], fill=BLUE, width=4)
+        dr.text((cx + 42, cy + 8), n, font=font(19), fill=INK)
+    dr.text((x0 + 22, py + 362), "every robot ≥ 8 % of training", font=font(21, True), fill=INK)
+    dr.text((x0 + 22, py + 396), "checkpoint kept only if", font=font(21, True), fill=INK)
+    dr.text((x0 + 22, py + 424), "NO robot got worse", font=font(21, True), fill=BLUE)
+    dr.multiline_text((x0 + 22, py + 470), "Before, fixing one robot kept\nbreaking another. Now every 0.5M\nsteps a checkpoint is tested on\nall 11 robots before it is kept.",
+                      font=font(19), fill=INK, spacing=4)
+
+    # bottom: result
+    by = py + ph + 30
+    dr.polygon([(W / 2 - 22, by - 6), (W / 2 + 22, by - 6), (W / 2, by + 18)], fill=BLUE)
+    strip = lu.crop((0, 70, lu.width, 70 + 640)).resize((1360, int(640 * 1360 / lu.width)))
+    im.paste(strip, (40, by + 30))
+    tx = 40 + 1360 + 30
+    dr.text((tx, by + 40), "ONE policy, no robot ID", font=font(34, True), fill=INK)
+    dr.multiline_text((tx, by + 98), "Standing: 52/55 on 11 robots\nR1, T1, OP3 never seen in\ntraining: 5/5 each\nShoves: 42/176 (no stepping yet)\nWalking: not learned yet",
+                      font=font(24), fill=INK, spacing=8)
+    dr.text((tx, by + 320), "simulation only (MuJoCo), CPU on an M1 laptop", font=font(18), fill=INK2)
+    im = im.crop((0, 0, W, by + 30 + strip.height + 30))
+    im.save(OUT / "new_method_overview.png", optimize=True)
+    print("->", OUT / "new_method_overview.png")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [a for a in sys.argv[1:] if not a.startswith("-")] or ["lineup", "bodies", "charts"]
+    jobs = [a for a in sys.argv[1:] if not a.startswith("-")] or ["lineup", "bodies", "charts", "method"]
     for j in jobs:
         print(f"== {j}", flush=True)
-        dict(lineup=lineup, bodies=bodies, charts=charts)[j]()
+        dict(lineup=lineup, bodies=bodies, charts=charts, method=method)[j]()

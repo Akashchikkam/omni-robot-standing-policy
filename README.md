@@ -13,7 +13,7 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 
 ## New method (2026-12-08 → 2026-12-18): what we built
 
-![One policy, no robot ID: 11 humanoids after 3 s](docs/images/new_method_lineup.png)
+![The new method in one picture: 4 ideas, one policy, results](docs/images/new_method_overview.png)
 
 **1. One "angle language" for every robot.** The policy sees each joint as an *absolute* angle on one shared scale
 (180° = straight leg, the same sign on every robot) instead of an offset from that robot's own pose. A bent knee means
