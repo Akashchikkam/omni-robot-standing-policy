@@ -14,8 +14,11 @@ JOINT_PERM = list(range(6, 12)) + list(range(0, 6)) + [12]     # swap left/right
 JOINT_BLOCKS = (10, 23, 36, 49, 62)
 
 
-def _frame_map():
-    perm, sign = np.arange(FRAME), np.ones(FRAME, np.float32)
+def _frame_map(frame=FRAME):
+    """frame = 78 when the walking command (forward, sideways, turn) ends each frame (§5.77): mirrored = (+, -, -)."""
+    perm, sign = np.arange(frame), np.ones(frame, np.float32)
+    if frame == FRAME + 3:
+        sign[FRAME:] = [1.0, -1.0, -1.0]
     sign[0:10] = [1, -1, 1, -1, 1, -1, 1, -1, 1, 1]               # gravity, ang_vel, lin_vel, dz
     for s in JOINT_BLOCKS:
         perm[s:s + 13] = s + np.array(JOINT_PERM)
@@ -23,33 +26,33 @@ def _frame_map():
     return perm, sign
 
 
-def obs_map(obs_dim):
+def obs_map(obs_dim, frame=FRAME):
     """(perm, sign) so that mirrored = obs[..., perm] * sign, for a history of whole frames."""
-    assert obs_dim % FRAME == 0, obs_dim
-    p, s = _frame_map()
-    n = obs_dim // FRAME
-    perm = np.concatenate([p + k * FRAME for k in range(n)])
+    assert obs_dim % frame == 0, obs_dim
+    p, s = _frame_map(frame)
+    n = obs_dim // frame
+    perm = np.concatenate([p + k * frame for k in range(n)])
     return perm, np.tile(s, n)
 
 
 ACT_PERM, ACT_SIGN = np.array(JOINT_PERM), -np.ones(13, np.float32)
 
 
-def _q_mask(obs_dim):
+def _q_mask(obs_dim, frame=FRAME):
     """True on the joint-angle slots (q block of every frame)."""
     m = np.zeros(obs_dim, bool)
-    for k in range(obs_dim // FRAME):
-        m[k * FRAME + 10:k * FRAME + 23] = True
+    for k in range(obs_dim // frame):
+        m[k * frame + 10:k * frame + 23] = True
     return m
 
 
-def mirror_obs_np(o, angle_language=False):
+def mirror_obs_np(o, angle_language=False, frame=FRAME):
     """angle_language (§5.71): joint angles are absolute there, v = canonical angle / pi + 1 (1.0 = straight, 0 = joint
     missing), so a mirrored angle is 2 - v, not -v; a missing joint (0) stays 0."""
-    perm, sign = obs_map(o.shape[-1])
+    perm, sign = obs_map(o.shape[-1], frame)
     out = o[..., perm] * sign
     if angle_language:
-        q, src = _q_mask(o.shape[-1]), o[..., perm]
+        q, src = _q_mask(o.shape[-1], frame), o[..., perm]
         out[..., q] = np.where(src[..., q] != 0, 2.0 - src[..., q], 0.0)
     return out
 
@@ -60,8 +63,8 @@ def mirror_act_np(a):
 
 class Mirror:
     """Torch version for the trainer (raw, un-normalized observations)."""
-    def __init__(self, obs_dim):
-        p, s = obs_map(obs_dim)
+    def __init__(self, obs_dim, frame=FRAME):
+        p, s = obs_map(obs_dim, frame)
         self.op, self.os = torch.tensor(p), torch.tensor(s)
         self.ap, self.as_ = torch.tensor(ACT_PERM), torch.tensor(ACT_SIGN)
 

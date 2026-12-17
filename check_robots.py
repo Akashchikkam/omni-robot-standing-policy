@@ -25,6 +25,9 @@ def check(job):
     e.set_stance({robot: e.ideal_stance()})
     if a.get("angle_language"):
         e.set_angle_language(True)
+    if a.get("walk"):                                  # §5.77 walking policy: tested here with the 'stand' command
+        e.set_walk(True)
+        e.set_command([0.0, 0.0, 0.0])
     if a.get("cmd_scale") or "--cmd-scale" in sys.argv:
         e.set_cmd_scale(True)
     if a.get("foot_level"):

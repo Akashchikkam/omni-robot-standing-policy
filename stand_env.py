@@ -232,6 +232,7 @@ class AsimovStandEnv(gym.Env):
             self.descriptor,
             self._feel() if self.feel else [],
             self._priv if self.priv else [],
+            self.cmd * 4.0 if getattr(self, "walk", None) else [],   # §5.77 walking command (body units, x4 ~ O(1))
         ]).astype(np.float32)
 
     def _privileged(self):
@@ -308,6 +309,10 @@ class AsimovStandEnv(gym.Env):
         # behaviour tracking (observation only; no effect on reward or physics)
         self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy(), one_foot=0, lifts=0,
                         jit=0.0, prev_a=None, c=self._foot_contacts(), first_lift=None)
+        if getattr(self, "walk", None):
+            self._sample_command()
+            self._air_before = np.zeros(2)
+            self._last_walk_act = np.zeros(13)
         return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv(), "props": self.body_props()}
 
     def step(self, action):
@@ -348,6 +353,8 @@ class AsimovStandEnv(gym.Env):
         else:
             mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
+        if getattr(self, "walk", None) and self.steps % self.walk["resample"] == 0:
+            self._sample_command()                   # §5.77: a new command every resample_s
 
         g = self._gravity_in_base()
         tilt2 = g[0] ** 2 + g[1] ** 2
@@ -403,10 +410,14 @@ class AsimovStandEnv(gym.Env):
 
         # step reward: when a foot lands after a real swing (> 0.15 s in the air)
         first_contact = contact & (self.air_time > 0)
+        self._air_before = self.air_time.copy()
         step_rew = np.sum(first_contact * np.clip(self.air_time - 0.15, -0.15, 0.3))
         corrective = (self._corrective_step_terms(contact, first_contact)
                       if self.task in ("recover7", "recover8", "recover9") else 0.0)
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
+        if getattr(self, "walk", None) and np.any(np.abs(self.cmd) > 1e-6):
+            return self._walk_reward(tilt2, dz, contact, first_contact, air_before=self._air_before, foot_speed2=foot_speed2,
+                                     action=action)
         if self.task in ("recover8", "recover9"):
             return self._proper_stand_reward(tilt2, dz, pose_err, jvel, torque, action, contact, foot_speed2,
                                              step_rew, corrective, speed2)
@@ -904,6 +915,74 @@ class AsimovStandEnv(gym.Env):
         ref = np.array([self.CMD_REF["knee" if "knee" in j else "ankle" if "ankle" in j else "waist" if "waist" in j
                                      else "hip"] for j in scene.POLICY_JOINTS])
         return np.clip(ref / np.maximum(kp, 1e-6), 1.0, 4.0) * (self.valid > 0) + (self.valid == 0)
+
+    def set_walk(self, on=True, stand_p=0.3, resample_s=5.0):
+        """§5.77 WALKING: the policy also senses a command (forward speed, sideways speed, turn rate), in body units
+        (speed / sqrt(g L), turn rate x sqrt(L / g); L = stand pelvis height), the same scale for every robot. Each
+        episode (and every resample_s) a new command is drawn: with stand_p "stand still" (0), otherwise up to the
+        current range (set_walk_range, grown during training). Zero command -> the standing reward exactly as before."""
+        self.walk = dict(stand_p=float(stand_p), resample=int(resample_s / DT_CTRL), scale=0.0)
+        self.cmd = np.zeros(3)
+        self.frame_dim = self.frame_dim + 3 if not getattr(self, "_cmd_dims", False) else self.frame_dim
+        self._cmd_dims = True
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (self.frame_dim * self.history,), np.float32)
+
+    WALK_MAX = (0.20, 0.08, 0.40)   # body units at full range: forward (backward = half), sideways, turn
+
+    def set_walk_range(self, scale):
+        """Fraction (0..1) of WALK_MAX that commands are drawn from - the walking curriculum."""
+        self.walk["scale"] = float(scale)
+
+    def set_command(self, cmd):
+        """Fixed command in body units (tests, the viewer)."""
+        self.cmd = np.asarray(cmd, float)
+        self.walk["fixed"] = True
+
+    def _sample_command(self):
+        w, r = self.walk, self.np_random
+        if w.get("fixed"):
+            return
+        if r.random() < w["stand_p"] or w["scale"] <= 0:
+            self.cmd = np.zeros(3)
+            return
+        f, (vx, vy, wz) = w["scale"], self.WALK_MAX
+        self.cmd = np.array([r.uniform(-0.5, 1.0) * vx * f, r.uniform(-1, 1) * vy * f, r.uniform(-1, 1) * wz * f])
+
+    def _body_velocity(self):
+        """Pelvis velocity in the heading frame, body units: (forward, left) / sqrt(g L), turn rate x sqrt(L / g)."""
+        d = self.data
+        q = d.qpos[3:7]
+        yaw = np.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+        c, s = np.cos(yaw), np.sin(yaw)
+        v = d.qvel[0:2]
+        L = max(self.pelvis_z0, 0.05)
+        R = d.xmat[1].reshape(3, 3)
+        wz = (R @ d.qvel[3:6])[2]                     # free-joint angular velocity is in the body frame
+        return np.array([c * v[0] + s * v[1], -s * v[0] + c * v[1], 0.0]) / np.sqrt(9.81 * L) + np.array([0, 0, wz * np.sqrt(L / 9.81)])
+
+    def _walk_reward(self, tilt2, dz, contact, first_contact, air_before, foot_speed2, action):
+        """§5.77 walking reward (non-zero command), the same for every robot, body units:
+        follow the commanded speed (2.0) and turn rate (1.0); upright (0.5); steps that stay in the air 0.2-0.5 s
+        (1.0 per landing, like legged_gym's feet-air-time); every foot on the ground flat (cost when tilted > 5 deg,
+        no landing on the foot's edge); feet on the ground do not slide; smooth actions."""
+        v = self._body_velocity()
+        e_lin = np.sum((v[:2] - self.cmd[:2]) ** 2)
+        e_yaw = (v[2] - self.cmd[2]) ** 2
+        up = np.exp(-tilt2 / 0.02)
+        track = 2.0 * np.exp(-e_lin / 0.003) + 1.0 * np.exp(-e_yaw / 0.02)
+        L = max(self.pelvis_z0, 0.05)
+        t_unit = np.sqrt(L / 9.81)                                       # a step lasts ~1 body time unit
+        air = float(np.sum(first_contact * np.clip(air_before - 0.6 * t_unit, -0.6 * t_unit, 0.9 * t_unit))) / t_unit
+        d, tilt_cost = self.data, 0.0
+        for b, n, on in zip(self.foot_bodies, self._sole_n, contact):
+            if on:
+                tilt = np.degrees(np.arccos(np.clip((d.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)))
+                tilt_cost += min(1.0, max(0.0, tilt - 5.0) / 10.0)
+        slip = float(np.sum(contact * foot_speed2)) / (9.81 * L)
+        smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
+        self._last_walk_act = np.array(action, copy=True)
+        return (0.5 * up + up * track + 1.0 * air - 0.5 * tilt_cost - 2.0 * min(slip, 1.0) - 0.02 * smooth
+                - 2.0 * dz ** 2 / 0.01)
 
     def set_angle_language(self, on=True):
         """§5.60: common angle language. The policy sees every joint as an ABSOLUTE angle on one shared scale,

@@ -28,6 +28,8 @@ def main():
     ap.add_argument("--slope", type=float, default=0.0, help="tilt the floor by this many degrees (robot faces uphill)")
     ap.add_argument("--ramp", type=float, default=0.0, help="stand on a raised ramp prop tilted this many degrees")
     ap.add_argument("--no-limit", action="store_true", help="no 20 s episode limit: run until it falls")
+    ap.add_argument("--walk", default="", help="walking policies: command 'forward,sideways,turn' in m/s, m/s, rad/s, "
+                    "e.g. '0.3,0,0' (converted to body units); default stand still")
     ap.add_argument("--foot-level", type=float, default=0.0, help="built-in foot levelling gain (§5.59), e.g. 0.1")
     ap.add_argument("--gravity", type=float, default=1.0, help="gravity as a multiple of Earth's (e.g. 0.5, 1.5)")
     ap.add_argument("--push-every", type=float, default=0.0,
@@ -60,6 +62,12 @@ def main():
         env.set_cmd_scale(True)
     if cfg.get("args", {}).get("angle_language"):            # the run's common angle language (§5.60)
         env.set_angle_language(True)
+    if cfg.get("args", {}).get("walk"):                       # §5.77 walking policy: its command
+        env.set_walk(True)
+        vx, vy, wz = (float(x) for x in (args.walk or "0,0,0").split(","))
+        L = env.pelvis_z0
+        env.set_command([vx / np.sqrt(9.81 * L), vy / np.sqrt(9.81 * L), wz * np.sqrt(L / 9.81)])
+        print(f"walking command {vx} m/s forward, {vy} m/s sideways, {wz} rad/s turn")
     if args.foot_level or cfg.get("args", {}).get("foot_level"):   # built-in foot levelling (§5.59)
         env.set_foot_level(args.foot_level or cfg["args"]["foot_level"], float(str(cfg.get("args", {}).get("foot_cap") or "0.5").split(":")[-1]),
                            bool(cfg.get("args", {}).get("foot_level_roll")))

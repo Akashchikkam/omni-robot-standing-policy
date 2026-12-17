@@ -46,6 +46,34 @@ def check_shoves(path):
     return {m.group(1): int(m.group(2)) for m in map(SHOVE.match, txt.splitlines()) if m}
 
 
+WITH_WALK = "--walk" in sys.argv
+SEG = re.compile(r"(fwd [\d.]+|side [\d.]+|turn [\d.]+): (?:FELL|([+-][\d.]+)/([+-][\d.]+))")
+
+
+def check_walk(path):
+    """§5.77: walking commands followed per robot (scripts/diag/walk_check.py): a command counts when the robot does not
+    fall and reaches at least half the asked speed; 4 moving commands per robot."""
+    f = Path(path) / "walk.txt"
+    if f.exists():
+        txt = f.read_text()
+    else:
+        txt = subprocess.run(["nice", "-n", "10", ".venv/bin/python", "-u", "scripts/diag/walk_check.py", str(path)],
+                             capture_output=True, text=True).stdout
+        txt = "\n".join(l for l in txt.splitlines() if " | " in l) + "\n"
+        try:
+            f.write_text(txt)
+        except OSError:
+            pass
+    out = {}
+    for line in txt.splitlines():
+        n = 0
+        for m in SEG.finditer(line):
+            if m.group(2) is not None and float(m.group(3)) != 0 and float(m.group(2)) / float(m.group(3)) >= 0.5:
+                n += 1
+        out[line.split()[0]] = n
+    return out
+
+
 def read(path):
     return {m.group(1): int(m.group(2)) for m in map(ROW.match, (Path(path) / "check.txt").read_text().splitlines()) if m}
 
@@ -69,10 +97,14 @@ while True:
         results[ck.name] = read(ck) if (ck / "check.txt").exists() else check(ck)
         r = results[ck.name]
         shoves[ck.name] = check_shoves(ck) if WITH_SHOVES else {}
+        if WITH_WALK:
+            shoves[ck.name] = {**{f"walk_{k}": v for k, v in check_walk(ck).items()}, **shoves[ck.name]}
         lost = [b for b, v in ref.items() if v == starts and r.get(b, 0) < starts - 1]
         print(f"{ck.name}: " + "  ".join(f"{b} {v}" for b, v in r.items()) + f" | standing {sum(r.values())}"
-              + (f" | shoves {sum(shoves[ck.name].values())}/{16 * len(shoves[ck.name])} ("
-                 + " ".join(f"{b} {v}" for b, v in shoves[ck.name].items()) + ")" if WITH_SHOVES else "")
+              + (f" | walking {sum(v for k, v in shoves[ck.name].items() if k.startswith('walk_'))}/44"
+                 if WITH_WALK else "")
+              + (f" | shoves {sum(v for k, v in shoves[ck.name].items() if not k.startswith('walk_'))}/176"
+                 if WITH_SHOVES else "")
               + (f" | LOST: {', '.join(lost)}" if lost else ""), flush=True)
     if (run / "DONE").exists() and all(ck.name in results for ck in run.glob("ckpt_*") if (ck / "policy.pt").exists()):
         break

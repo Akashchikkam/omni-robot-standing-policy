@@ -50,7 +50,7 @@ class OnePolicy(nn.Module):
 def load_one_policy(run):
     run = Path(run)
     cfg = json.loads((run / "config.json").read_text())
-    net = OnePolicy(history=cfg.get("history", HISTORY))
+    net = OnePolicy(frame_dim=cfg.get("frame_dim", 75), history=cfg.get("history", HISTORY))
     net.load_state_dict(torch.load(run / "policy.pt", map_location="cpu"))
     net.eval()
     norm = np.load(run / "hist_norm.npz")

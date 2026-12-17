@@ -64,7 +64,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
-                  step_recovery_v2=False)
+                  step_recovery_v2=False, walk=False)
 
 
 def main():
@@ -139,6 +139,11 @@ def main():
     ap.add_argument("--step-recovery-v2", action="store_true", help="recovery v2 (§5.76): reward where a foot LANDS vs "
                     "the capture point, cost for > 0.4 s on one leg after a shove")
     ap.add_argument("--shove-explore", type=float, default=1.0, help="exploration noise x this for 1.5 s after a shove (§5.75)")
+    ap.add_argument("--walk", action="store_true", help="WALKING (§5.77): the policy senses a command (forward, sideways, "
+                    "turn; body units) and is paid for following it; a zero command = the standing reward")
+    ap.add_argument("--walk-ramp", default="0:1", help="command range as a fraction of stand_env.WALK_MAX, 'a:b' over --walk-ramp-steps")
+    ap.add_argument("--walk-ramp-steps", type=int, default=1)
+    ap.add_argument("--walk-stand-p", type=float, default=0.3, help="share of commands that are 'stand still'")
     ap.add_argument("--exact-share", type=float, default=0.0, help="share of a real robot's episodes on its exact real "
                     "model instead of a variant (§5.73)")
     ap.add_argument("--share-floor", type=float, default=0.0, help="every robot except the generated bodies gets at "
@@ -176,14 +181,24 @@ def main():
     json.dump({"type": "one_student", "trainer": "ppo_direct", "init": args.init, "task": args.task,
                "action_limit": limit, "robot": args.bases, "pool": args.pool, "randomize": RANDOMIZE,
                "history": HISTORY, "history_stride": STRIDE, "feel": True, "priv": False, "joint_limits": None,
-               "episode_s": args.episode_s, "args": vars(args)}, open(out / "config.json", "w"), indent=1)
+               "episode_s": args.episode_s, "frame_dim": 78 if args.walk else 75, "args": vars(args)},
+              open(out / "config.json", "w"), indent=1)
+    FRAME = 78 if args.walk else 75
 
     if args.angle_language:                         # joint-angle slots (10..22 of each 75-wide frame): 1.0 = straight
         nz = dict(np.load(out / "hist_norm.npz"))
-        for f in range(len(nz["mean"]) // 75):
-            nz["mean"][f * 75 + 10:f * 75 + 23], nz["std"][f * 75 + 10:f * 75 + 23] = 1.0, 0.15
+        fr = len(nz["mean"]) // HISTORY
+        for f in range(HISTORY):
+            nz["mean"][f * fr + 10:f * fr + 23], nz["std"][f * fr + 10:f * fr + 23] = 1.0, 0.15
         (out / "hist_norm.npz").unlink()
         np.savez(out / "hist_norm.npz", **nz)
+    if args.walk:                                   # §5.77: 3 command slots at the end of every frame
+        nz = dict(np.load(out / "hist_norm.npz"))
+        if len(nz["mean"]) == HISTORY * 75:
+            nz = {k: np.concatenate([v.reshape(HISTORY, 75), np.full((HISTORY, 3), 0.0 if k == "mean" else 0.4,
+                                                                     np.float32)], 1).ravel() for k, v in nz.items()}
+            (out / "hist_norm.npz").unlink()
+            np.savez(out / "hist_norm.npz", **nz)
     norm = np.load(out / "hist_norm.npz")
     h_mean, h_std = torch.tensor(norm["mean"]), torch.tensor(norm["std"])
     nrm = lambda o: torch.clamp((torch.as_tensor(o, dtype=torch.float32) - h_mean) / h_std, -10, 10)
@@ -198,6 +213,8 @@ def main():
     venv.env_method("set_push_by_height", True)
     venv.env_method("set_push", args.push_prob, args.push_speed)
     venv.env_method("set_quiet_frac", args.quiet_frac)
+    if args.walk:
+        venv.env_method("set_walk", True, args.walk_stand_p)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -232,12 +249,17 @@ def main():
     pool_sizes = venv.env_method("__getattribute__", "body_pool", indices=[0])[0]
     print(f"pool {args.pool}: {len(pool_sizes)} bodies of {sorted({m['base'] for m in pool_sizes.values()})}", flush=True)
 
-    actor = OnePolicy()
+    actor = OnePolicy(frame_dim=FRAME)
     if not args.fresh:
-        actor.load_state_dict(torch.load(init / "policy.pt", map_location="cpu"))
+        sd = torch.load(init / "policy.pt", map_location="cpu")
+        if sd["conv.0.weight"].shape[1] == 75 and FRAME == 78:   # §5.77: new command inputs start at 0 -> same policy
+            sd["conv.0.weight"] = torch.cat([sd["conv.0.weight"], torch.zeros(64, 3, 1)], 1)
+            sd["mlp.0.weight"] = torch.cat([sd["mlp.0.weight"], torch.zeros(256, 3)], 1)
+            print("policy grown from 75 to 78 inputs per frame (the 3 command inputs start at zero weight)", flush=True)
+        actor.load_state_dict(sd)
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
-    critic = Critic(HISTORY * 75)
-    MIR = Mirror(HISTORY * 75)
+    critic = Critic(HISTORY * FRAME)
+    MIR = Mirror(HISTORY * FRAME, FRAME)
     NPROP = 9                                           # stand_env.BODY_PROPS
     body_head = nn.Linear(128, NPROP)                   # §5.65 body recognition: history encoder -> body properties
     if args.body_est and (init / "body_head.pt").exists():
@@ -255,7 +277,10 @@ def main():
     h_max = dict(harness)
     if args.resume:
         st = torch.load(init / "trainer_state.pt", map_location="cpu", weights_only=False)
-        critic.load_state_dict(st["critic"])
+        try:
+            critic.load_state_dict(st["critic"])
+        except RuntimeError:                         # §5.77: input size changed (walking) -> a new critic, warmed up
+            print("critic: input size changed - starting a new critic", flush=True)
         log_std.data[:] = st["log_std"]
         beta.update({b: v for b, v in st["beta"].items() if b in beta})
         priv_stat.mean, priv_stat.var, priv_stat.n = st["priv_stat"]
@@ -303,8 +328,14 @@ def main():
 
     nz = {kv.split(':')[0]: float(kv.split(':')[1]) for kv in args.noise_scale.split(',') if kv}
     env_scale = np.ones(E, np.float32)            # exploration noise multiplier of each env's current robot
-    push_now = None
+    push_now, walk_now = None, None
     while steps < args.steps:
+        if args.walk:                                             # §5.77: commands grow as training goes
+            w0, w1 = (float(x) for x in args.walk_ramp.split(":"))
+            ws = round(w0 + (w1 - w0) * min(1.0, steps / max(args.walk_ramp_steps, 1)), 3)
+            if ws != walk_now:
+                venv.env_method("set_walk_range", ws)
+                walk_now = ws
         if args.push_speed_ramp:                                  # §5.74: shoves get stronger as training goes
             p0, p1 = (float(x) for x in args.push_speed_ramp.split(":"))
             ps = round(p0 + (p1 - p0) * min(1.0, steps / max(args.push_ramp_steps, 1)), 2)
@@ -388,7 +419,7 @@ def main():
         ret = adv + B_val
 
         O = nrm(B_obs.reshape(T * E, -1))
-        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language)) if args.mirror_w else None
+        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language, FRAME)) if args.mirror_w else None
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
         LP = torch.tensor(B_logp.reshape(-1))
