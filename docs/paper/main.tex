@@ -90,7 +90,7 @@ simulator \cite{todorov2012mujoco}.
 \section{Method}
 
 \subsection{Robots and control}
-We use publicly available MuJoCo models of 11 humanoids. Eight are used in training: Asimov~1, Unitree G1, Unitree H1,
+We use publicly available MuJoCo models of 11 humanoids. Asimov~1 comes from Menlo Research~\cite{asimov1}; Unitree G1 from Unitree's LeRobot assets~\cite{unitreelerobot}; Unitree H1, H1-2, H2 and R1 from Unitree's MuJoCo package~\cite{unitreemujoco}; and Fourier N1, Apptronik Apollo, PNDbotics Adam Lite, Booster T1 and Robotis OP3 from MuJoCo Menagerie~\cite{menagerie}. The PD gains for Apollo follow MuJoCo Playground~\cite{playground}. All robot images in this report are rendered from these models; the robots and their designs belong to their makers. Eight are used in training: Asimov~1, Unitree G1, Unitree H1,
 Fourier N1, Apptronik Apollo, Unitree H1-2, Unitree H2 and PNDbotics Adam Lite. Three are held out and never used in
 training: Unitree R1, Booster T1 and Robotis OP3 (H1-2, H2 and Adam Lite were held out in earlier stages and added to
 training later). The policy controls 13 joints: per leg, hip pitch, roll and yaw, knee, ankle pitch and roll, plus waist
@@ -313,7 +313,8 @@ Code, trained policies, test outputs and the full training log:
 
 \section*{Acknowledgments}
 Code, experiments and this text were developed with the help of an AI assistant (Claude, Anthropic). The author
-reviewed and is responsible for all content.
+reviewed and is responsible for all content. We thank the makers of the robot models and the MuJoCo Menagerie
+contributors for releasing them openly.
 
 \begin{thebibliography}{99}
 \bibitem{bohlinger2024onepolicy}
@@ -360,6 +361,31 @@ A.~Kumar, Z.~Fu, D.~Pathak, J.~Malik.
 E.~Todorov, T.~Erez, Y.~Tassa.
 \newblock MuJoCo: a physics engine for model-based control.
 \newblock IROS 2012.
+
+\bibitem{menagerie}
+K.~Zakka, Y.~Tassa, and MuJoCo Menagerie contributors.
+\newblock MuJoCo Menagerie: a collection of high-quality simulation models for MuJoCo.
+\newblock 2022. \url{https://github.com/google-deepmind/mujoco_menagerie}.
+
+\bibitem{playground}
+K.~Zakka et al.
+\newblock MuJoCo Playground.
+\newblock arXiv:2502.08844, 2025.
+
+\bibitem{asimov1}
+Menlo Research.
+\newblock Asimov-1 humanoid robot (MJCF model).
+\newblock \url{https://github.com/menloresearch/asimov-1}.
+
+\bibitem{unitreemujoco}
+Unitree Robotics.
+\newblock unitree\_mujoco: MuJoCo models of Unitree robots.
+\newblock \url{https://github.com/unitreerobotics/unitree_mujoco}.
+
+\bibitem{unitreelerobot}
+Unitree Robotics.
+\newblock unitree\_lerobot (G1 model assets).
+\newblock \url{https://github.com/unitreerobotics/unitree_lerobot}.
 
 \bibitem{drillis1966}
 R.~Drillis, R.~Contini.
