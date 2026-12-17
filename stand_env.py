@@ -485,8 +485,8 @@ class AsimovStandEnv(gym.Env):
         # capped at 0.3 per step so being up always pays more than it costs (uncapped x5 taught Apollo to fall at 3 s)
         stagger = min(0.3, self.w_spread * settled * max(0.0, self._stance_err() - 0.03))
         rec = 0.0
-        if getattr(self, "step_rec", None) and settled < 1.0:
-            rec = (1.0 - settled) * up * self._recovery_terms(contact)
+        if getattr(self, "step_rec", None):
+            rec = self._recovery_terms(contact, settled, up)
         return (self.w_up * up - stagger + knee + flat + even + rec
                 + self.w_quiet * up * settled * quiet
                 + (1.0 - settled) * (w_rec * up + 3.0 * step_rew)
@@ -956,7 +956,7 @@ class AsimovStandEnv(gym.Env):
         bonus (set_flat_feet) can be made the bigger part of standing pay."""
         self.w_up, self.w_quiet = float(up), float(quiet)
 
-    def set_step_recovery(self, free_s=2.0, ramp_s=1.0, cp_w=2.0, tilt_w=1.0):
+    def set_step_recovery(self, free_s=2.0, ramp_s=1.0, cp_w=2.0, tilt_w=1.0, v2=False, td_w=10.0, air_w=0.5):
         """§5.75: teach recovery STEPS after a shove, the same rule for every robot.
         - the recovery window after a real shove is longer: free_s with no quiet-standing rules (feet in place, still,
           flat-sole, even-weight), then quiet standing ramps back in over ramp_s
@@ -965,9 +965,39 @@ class AsimovStandEnv(gym.Env):
           a step that lands under the falling body pays
         - flat landing (tilt_w): a foot on the ground tilted more than 5 deg from flat costs up to tilt_w per step,
           so a recovery step never lands on the edge of the foot (inward roll)"""
-        self.step_rec = dict(free=int(free_s / DT_CTRL), ramp=int(ramp_s / DT_CTRL), cp_w=float(cp_w), tilt_w=float(tilt_w))
+        self.step_rec = dict(free=int(free_s / DT_CTRL), ramp=int(ramp_s / DT_CTRL), cp_w=float(cp_w), tilt_w=float(tilt_w),
+                             v2=bool(v2), td_w=float(td_w), air_w=float(air_w))
 
-    def _recovery_terms(self, contact):
+    def _recovery_terms(self, contact, settled=0.0, up=1.0):
+        """§5.76: v2 = reward the LANDING spot (a one-off bonus when a foot touches down after a shove, by how close it
+        lands to the capture point) + a cost for hanging on one leg (> 0.4 s with a foot in the air after a shove);
+        v1 (§5.75) paid any grounded foot near the capture point, which feet that never moved also earned."""
+        c = np.asarray(contact, bool)
+        prev = getattr(self, "_rec_prev", None)
+        if prev is None or self.steps <= 1:
+            prev, self._air = c.copy(), np.zeros(2)
+        self._air = np.where(c, 0.0, self._air + DT_CTRL)
+        self._rec_prev = c.copy()
+        if settled >= 1.0:
+            return 0.0
+        if self.step_rec.get("v2"):
+            d, L = self.data, max(self.pelvis_z0, 0.05)
+            com, vel = d.subtree_com[1], d.qvel[0:3]
+            cp = com[:2] + vel[:2] * np.sqrt(max(com[2], 0.05) / 9.81)
+            bonus = 0.0
+            for i, b in enumerate(self.foot_bodies):
+                if c[i] and not prev[i]:                    # this foot just landed
+                    bonus += self.step_rec["td_w"] * float(np.exp(-(np.linalg.norm(cp - d.xpos[b][:2]) / (0.15 * L)) ** 2))
+            one_leg = self.step_rec["air_w"] * float(np.any(self._air > 0.4))
+            tilt_cost = 0.0
+            for b, n, on in zip(self.foot_bodies, self._sole_n, c):
+                if on:
+                    tilt = np.degrees(np.arccos(np.clip((d.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)))
+                    tilt_cost += min(1.0, max(0.0, tilt - 5.0) / 10.0)
+            return up * bonus - one_leg - (1.0 - settled) * self.step_rec["tilt_w"] * tilt_cost / 2.0
+        return (1.0 - settled) * up * self._recovery_terms_v1(contact)
+
+    def _recovery_terms_v1(self, contact):
         d = self.data
         com, vel = d.subtree_com[1], d.qvel[0:3]          # pelvis velocity (world frame) ~ the body's velocity
         L = max(self.pelvis_z0, 0.05)

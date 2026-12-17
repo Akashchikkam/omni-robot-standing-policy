@@ -63,7 +63,8 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   quiet_w=2.5, foot_level=0.0, foot_cap="0.5",
                   angle_language=False, foot_level_roll=False, cmd_scale=False, body_est=0.0, even_w=0.0,
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
-                  push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0)
+                  push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
+                  step_recovery_v2=False)
 
 
 def main():
@@ -135,6 +136,8 @@ def main():
     ap.add_argument("--push-ramp-steps", type=int, default=0)
     ap.add_argument("--step-recovery", action="store_true", help="teach recovery steps after shoves: longer free "
                     "window, capture-point reward, flat landing (§5.75)")
+    ap.add_argument("--step-recovery-v2", action="store_true", help="recovery v2 (§5.76): reward where a foot LANDS vs "
+                    "the capture point, cost for > 0.4 s on one leg after a shove")
     ap.add_argument("--shove-explore", type=float, default=1.0, help="exploration noise x this for 1.5 s after a shove (§5.75)")
     ap.add_argument("--exact-share", type=float, default=0.0, help="share of a real robot's episodes on its exact real "
                     "model instead of a variant (§5.73)")
@@ -213,8 +216,8 @@ def main():
         venv.env_method("set_even_weight", args.even_w)
     if args.exact_share:
         venv.env_method("set_exact_share", args.exact_share)
-    if args.step_recovery:
-        venv.env_method("set_step_recovery")
+    if args.step_recovery or args.step_recovery_v2:
+        venv.env_method("set_step_recovery", 2.0, 1.0, 2.0, 1.0, args.step_recovery_v2)
     if args.push_calm:
         venv.env_method("set_push_calm", {x.split(":")[0]: tuple(map(float, x.split(":")[1:3]))
                                           for x in args.push_calm.split(",") if x})
