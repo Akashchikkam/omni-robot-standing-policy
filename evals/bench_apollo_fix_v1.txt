@@ -1,0 +1,19 @@
+bench: 5 bodies (bodies/bench), 1 policies; quiet 3 x 30 s; pushes 8 dirs x sizes 0.2-1.6 m/s
+  ... apollo_00  ppo_apollo_fix_v1  quiet 1/3  sway  0.2 cm  steps/min 359.5  | push AUC   2%  V80 0.0  V50 0.0 m/s
+  ... apollo_03  ppo_apollo_fix_v1  quiet 2/3  sway  0.1 cm  steps/min 240.7  | push AUC   2%  V80 0.0  V50 0.0 m/s
+  ... apollo_02  ppo_apollo_fix_v1  quiet 1/3  sway  0.1 cm  steps/min 486.0  | push AUC   8%  V80 0.0  V50 0.2 m/s
+  ... apollo_01  ppo_apollo_fix_v1  quiet 2/3  sway  0.2 cm  steps/min 366.8  | push AUC   5%  V80 0.0  V50 0.0 m/s
+  ... apollo_04  ppo_apollo_fix_v1  quiet 3/3  sway  0.2 cm  steps/min  26.0  | push AUC  19%  V80 0.2  V50 0.4 m/s
+
+================ RESULTS (per robot: real body d=0 | mean over the 4 held-out variants) ================
+robot    policy             body  quiet sway cm sway %L steps/min 1-foot stance cm   AUC  V80  V50 V80/sqrt(gL) rec s steps
+apollo   ppo_apollo_fix_v1  real   1/3      0.2    0.25     359.5    20%      34.6    2%  0.0  0.0         0.00   0.7   9.0
+apollo   ppo_apollo_fix_v1  vars   8/12     0.2    0.21     279.9    24%      23.3    8%  0.1  0.2         0.02   1.6  17.4
+
+push success by size (all bodies),  0.2  0.4  0.6  0.8  1.0  1.2  1.4  1.6 m/s
+  ppo_apollo_fix_v1   38%  10%   8%   0%   0%   0%   0%   0%
+push success by direction (all bodies),    fwd  fwd-L   left back-L   back back-R  right  fwd-R
+  ppo_apollo_fix_v1     10%     2%     8%     8%     2%     5%     8%    12%
+
+OVERALL (mean over all bench bodies)
+  ppo_apollo_fix_v1  quiet stood 9/15  steps/min 295.8  push AUC   7%  V80 0.04 m/s  V50 0.12 m/s

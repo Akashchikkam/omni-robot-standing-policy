@@ -1806,3 +1806,21 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   ~0.5/step under a moving command with no fall risk, walking attempts risk the 200 fall penalty, and the tracking
   reward is near zero until it already moves (sigma^2 0.003 in body units is tight). Same root as the shove runs: a
   standing policy with small exploration (std 0.14) does not discover stepping.
+
+## 5.78–5.80 Walking v2, stepping in place, and why nothing steps yet (2026-12-17 – 2026-12-18)
+
+* **ppo_walk_v2** (1M, stride clock + rhythm reward, std reset 0.3, fall cost 100): walking 0/44, standing 50/55 (H2
+  falls at 5–7 s). `scripts/diag/walk_reward_breakdown.py` (new) showed the cause: under a walk command, standing still
+  earned **+2.7/step** (rhythm +1.13 paid feet that simply stayed down, turn +0.94 paid "not turning", upright +0.47
+  free, speed only +0.19), more than any attempt to move.
+* **Training speed drops mid-run** (all runs): the fanless M1 Air heats up after ~2 min (2,400 → 1,350 steps/s), and
+  checkpoint tests running alongside training halve it again (~500 steps/s for ~2 min after each 0.5M checkpoint).
+* **§5.79 stepping in place, ppo_step_v1** (1M, `--step-only`: commands are only "stand" or "step in place"): reward
+  paid only weight shift + lifting the rhythm's foot (standing still = 0). Result: **0 of 8 robots step**; H1 and H2
+  standing fell to 0/3 (knees drifted from 17° to 10°: step episodes had no pose terms). Random action noise only lifts
+  a foot ~1 mm, so the lift reward was never found.
+* **§5.80 step reward v2** (written, not trained): alive +1, a dense swing-leg guide (hip+knee of both legs follow the
+  rhythm's pose: swing knee +0.4 rad sin-shaped, hip −half, in the common angle language), −1.5 × weight still on the
+  swing foot, lift up to +1.5. Breakdown on walk_v1_best: standing still ≈ +1.3/step; a scripted leg bend on top of the
+  standing policy falls (the policy doesn't move its weight first) → plan: train with the support harness that fades out.
+* README (branch new-method-angle-language): new-method section on top with pictures (`make_images.py`).

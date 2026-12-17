@@ -1,9 +1,116 @@
 # omni-robot-standing-policy
 
-> **⚠️ Work in progress — not yet in a useful state.**
-> This is an experimental research log, not a finished or production-ready policy. We are still exploring
-> ideas and possibilities, and results change from run to run. Everything here is **simulation-only** (MuJoCo);
-> nothing has been tested on a real robot. Interfaces, file layout and checkpoints may change without notice.
+> **⚠️ Work in progress, simulation only (MuJoCo).** Nothing here has been tested on a real robot. Results change from
+> run to run; numbers below are from the runs named next to them.
+
+**Goal:** ONE neural-network policy, with no robot ID, that makes *any* two-legged humanoid stand, recover from shoves
+and later walk. Every robot is treated by the same rules; there are no per-robot fixes.
+
+| Branch | What it holds |
+|---|---|
+| [`main`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/main) | the **old method** (offsets from each robot's own stand pose, teacher → student → mode switch), unchanged |
+| [`new-method-angle-language`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language) | **this page: the new method** (one angle language, generated bodies, fair training), plus walking work |
+
+## New method (2026-12-08 → 2026-12-18): what we built
+
+![One policy, no robot ID: 11 humanoids after 3 s](docs/images/new_method_lineup.png)
+
+**1. One "angle language" for every robot.** The policy sees each joint as an *absolute* angle on one shared scale
+(180° = straight leg, the same sign on every robot) instead of an offset from that robot's own pose. A bent knee means
+the same number on a 50 cm robot and on a 1.8 m robot.
+
+**2. One rule for the stand pose.** Each robot's ideal stand pose is *computed* from its own model by the same rule:
+knee bent 17°, pelvis level, soles flat, body's centre of mass over the feet. Plus a built-in ankle levelling (like a
+real robot's ankle controller) that keeps the soles flat on the floor.
+
+**3. Bodies generated from one body formula, not hand-picked robots.** We measured 11 real humanoids (mass share of
+each body part, leg proportions, foot size, motor strength per body weight) and generated **179,540 training bodies**:
+312 masses (3.2–81 kg) × 111 heights (51–183 cm) × 5 payloads (0–2 kg), human-like proportions, plus top-heavy versions
+and exact copies of the real robots.
+
+![Generated training bodies, 51 cm to 183 cm](docs/images/generated_bodies.png)
+
+**4. Fair training, so fixing one robot doesn't break another.** Every real robot gets at least 8 % of the training
+time and 30 % of its episodes on its exact model; every 0.5 M steps a checkpoint is tested on all 11 robots and only
+kept if it is at least as good as the best so far (no-regression rule). Plus a left/right symmetry loss and a small
+"which body am I" head.
+
+**5. Test robots kept out of training.** Unitree R1, Booster T1 and Robotis OP3 were never trained on.
+
+## Results so far
+
+![Standing test per robot](docs/images/standing_per_robot.png)
+
+![Best result per phase](docs/images/results_by_phase.png)
+
+* **Standing still: solved on all 11 robots** (`runs/ppo_grid_v6_best`, 52/55 starts), including the 3 robots it never
+  saw, from 50 cm (OP3) to 1.8 m (H1).
+* **Shoves: not solved** (`runs/ppo_shove_v1_best`, 42/176). Small shoves (0.3 m/s) are mostly recovered; bigger ones
+  are not, because the policy leans and pushes with its ankles but never takes a recovery step. Three runs with
+  stepping rewards (shove_v1–v3) did not teach it to step.
+* **Walking: not learned yet.** We added a walking command (forward, sideways, turn speeds in body units, the same
+  scale for every robot) and a step rhythm clock.
+  * `ppo_walk_v1` (5 M steps) and `ppo_walk_v2` (1 M): standing kept, **0/44 walking commands followed**. A reward
+    breakdown (`scripts/diag/walk_reward_breakdown.py`) showed why: standing still earned *more* reward under a walk
+    command (+2.7 per step) than trying to walk.
+  * `ppo_step_v1` (1 M, stepping in place only): **0 of 8 robots step.** Random exploration never makes a coordinated
+    leg lift, so the lift reward was never found, and H1/H2 standing got worse.
+  * **Next:** a stepping reward that guides the swing leg (knee and hip follow a smooth bend curve in the common angle
+    language), charges a swing foot that still carries weight, and a support harness that fades out. The reward is
+    written (`stand_env.py`, `_step_reward`) but not trained yet.
+
+**Training speed note:** on a fanless M1 MacBook Air, speed drops from ~2,400 to ~1,350 steps/s after ~2 minutes
+(the chip heats up and slows down), and to ~500 steps/s while checkpoint tests run alongside training.
+
+## Which file does what (new method)
+
+| File | What it does |
+|---|---|
+| `stand_env.py` | the environment: observations, actions, rewards, shoves, walking commands, body pool, ideal stand pose |
+| `robots.py` | the 11 real robots and the shared joint mapping (signs, missing joints); `OMNI_TRAIN_ON` picks extra training robots |
+| `ppo_direct.py` | the PPO trainer of the new method: fair sampling, checkpoints, symmetry loss, harness, walking options |
+| `one_student.py`, `policy.py` | the one-policy network (history encoder + MLP) and loading any run as obs → action |
+| `mirror.py` | left/right mirroring used by the symmetry loss |
+| `measure_segments.py`, `measure_factors.py` | measure the real robots → `measure_factors.json` |
+| `proc_bodies_grid.py`, `build_pool.py` | generate the training bodies into `bodies/` (not in git; rebuild locally) |
+| `check_robots.py` | standing test on all 11 robots |
+| `play.py` | watch a policy in the MuJoCo viewer (run with `mjpython`) |
+| `make_images.py` | the pictures on this page |
+| `scripts/train_*.sh` | one script per training run, with its exact settings |
+| `scripts/diag/` | tests and diagnostics: `shove_check`, `walk_check`, `walk_reward_breakdown`, `eval_ckpts`, … |
+| `runs/<name>/` | trained policies: `config.json`, `policy.pt`, `hist_norm.npz`, test results (`check.txt`, `shoves.txt`, `walk.txt`) |
+| `TRAINING_LOG.md` | the full history: every run, result and lesson |
+
+Everything else in the top folder belongs to the old method (see below) and is kept as it was.
+
+## Quick start (new method)
+
+All commands run from the repo folder. See **Dependencies** below for the robot model folders.
+
+Watch the best standing policy on a robot it never trained on:
+```bash
+.venv/bin/mjpython play.py runs/ppo_grid_v6_best --robot t1
+```
+
+Standing test on all 11 robots (~1 min):
+```bash
+.venv/bin/python check_robots.py runs/ppo_grid_v6_best --starts=3
+```
+
+Shove test (16 shoves per robot):
+```bash
+.venv/bin/python scripts/diag/shove_check.py runs/ppo_shove_v1_best
+```
+
+Train (example: the stepping run):
+```bash
+./scripts/train_step_v1.sh
+```
+
+---
+
+# Old method and earlier milestones (unchanged history below)
+
 
 Train one standing / push-recovery policy (PPO, CPU) that works on several humanoid bodies in MuJoCo:
 **Asimov 1**, **Unitree G1** and **Unitree H1**. Runs on an Apple M1 laptop.
@@ -16,7 +123,7 @@ recovers from shoves, `stand_student_v3` holds a proper quiet stance (Asimov ful
 turned); it switches on sensed body speed at once (rotation/tilt spikes must last 3 steps) and blends back after 1 s of calm. Push recovery equals student_v3; no body ID at run time.
 Watch it: `.venv/bin/mjpython play.py runs/switch_v6_db3i --robot g1`
 
-## Latest milestone (2026-12-08): 5 training robots, 605 bodies, a fair benchmark and real-world flaws
+## Milestone (2026-12-08): 5 training robots, 605 bodies, a fair benchmark and real-world flaws
 
 The robot set grew to **11 humanoids**: 5 to train on (Asimov 1, Unitree G1, Unitree H1, Fourier N1, Apptronik Apollo)
 and 6 kept unseen (Unitree R1, H1-2, H2, Booster T1, PNDbotics Adam Lite, Robotis OP3). The unseen ones are never used
@@ -118,7 +225,7 @@ robots over most of the time.
 **Still open:** G1 stance width, H1 toe-out, hard pushes ≥1.4 m/s, testing on a robot it has never seen, real-robot
 realism, and walking.
 
-## Layout
+## Layout (old-method files)
 
 ```
 omni-robot-standing-policy/

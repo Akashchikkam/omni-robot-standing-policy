@@ -1,0 +1,11 @@
+bench: 25 bodies (bodies/bench), 1 policies; quiet 3 x 30 s; pushes 8 dirs x sizes 0.2-1.6 m/s
+  ... apollo_03  ppo_shared_fix_v1  quiet 0/3  sway  0.0 cm  steps/min 813.8  | push AUC   3%  V80 0.0  V50 0.0 m/s
+  ... apollo_01  ppo_shared_fix_v1  quiet 2/3  sway  0.2 cm  steps/min 372.5  | push AUC   5%  V80 0.0  V50 0.0 m/s
+  ... apollo_00  ppo_shared_fix_v1  quiet 1/3  sway  3.7 cm  steps/min 296.7  | push AUC   6%  V80 0.0  V50 0.0 m/s
+  ... apollo_02  ppo_shared_fix_v1  quiet 3/3  sway  0.2 cm  steps/min  16.7  | push AUC  11%  V80 0.0  V50 0.2 m/s
+  ... apollo_04  ppo_shared_fix_v1  quiet 3/3  sway  0.2 cm  steps/min  22.7  | push AUC  17%  V80 0.2  V50 0.2 m/s
+  ... asimov_01  ppo_shared_fix_v1  quiet 1/3  sway  0.0 cm  steps/min  55.0  | push AUC  42%  V80 0.2  V50 0.8 m/s
+  ... asimov_00  ppo_shared_fix_v1  quiet 3/3  sway  0.0 cm  steps/min   8.0  | push AUC  62%  V80 0.6  V50 1.0 m/s
+  ... asimov_02  ppo_shared_fix_v1  quiet 3/3  sway  0.1 cm  steps/min   4.0  | push AUC  56%  V80 0.6  V50 1.0 m/s
+  ... asimov_04  ppo_shared_fix_v1  quiet 2/3  sway  0.0 cm  steps/min  28.6  | push AUC  38%  V80 0.2  V50 0.8 m/s
+  ... asimov_03  ppo_shared_fix_v1  quiet 3/3  sway  0.0 cm  steps/min   5.3  | push AUC  52%  V80 0.4  V50 1.0 m/s
