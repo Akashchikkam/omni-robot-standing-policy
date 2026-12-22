@@ -96,6 +96,7 @@ def build_spec(p):
     link = lambda k, f: max(p.get(k, f * M), 0.001)       # small joint links: their own mass share if given
     MgL = M * G * L
     spec = mujoco.MjSpec()
+    spec.compiler.degree = False     # §5.85 joint limits below are in radians (were read as degrees: legs locked)
     spec.option.timestep = 0.005
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC

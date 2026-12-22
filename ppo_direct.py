@@ -15,6 +15,7 @@ noise, a small learning rate and a KL limit so the stance it already has isn't w
 """
 import argparse
 import collections
+import copy
 import json
 import shutil
 import time
@@ -65,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False)
+                  step_only=False, step_motion=False, weight_first=False)
 
 
 def main():
@@ -144,6 +145,12 @@ def main():
                     "turn; body units) and is paid for following it; a zero command = the standing reward")
     ap.add_argument("--walk-clock", action="store_true", help="stepping rhythm (§5.78): a stride clock as 2 more inputs "
                     "and a reward for feet that follow it; wider speed reward")
+    ap.add_argument("--step-motion", action="store_true", help="§5.83 the controller moves the lifting leg by the step "
+                    "table (pitch only); the policy balances on top and is paid for the CoM's sway (§5.84)")
+    ap.add_argument("--stand-keep", type=float, default=0.0, help="§5.88 weight of a loss that keeps the commands for "
+                    "'stand still' as they were in the starting policy, so learning to step does not wear standing away")
+    ap.add_argument("--weight-first", action="store_true", help="§5.88 with --step-motion: a foot is lifted only once the "
+                    "balance point is over toward the other foot; until then the rhythm waits")
     ap.add_argument("--step-only", action="store_true", help="walking stage 1 (§5.79): commands are only 'stand' or "
                     "'step in place' to the rhythm (needs --walk --walk-clock)")
     ap.add_argument("--std-reset", type=float, default=0.0, help="exploration noise set to this after resuming (0 = keep)")
@@ -223,6 +230,7 @@ def main():
     venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.walk:
         venv.env_method("set_walk", True, args.walk_stand_p, 5.0, args.walk_clock, args.step_only)
+        venv.env_method("set_step_motion", args.step_motion, args.weight_first)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -266,6 +274,7 @@ def main():
             sd["mlp.0.weight"] = torch.cat([sd["mlp.0.weight"], torch.zeros(256, FRAME - old)], 1)
             print(f"policy grown from {old} to {FRAME} inputs per frame (new inputs start at zero weight)", flush=True)
         actor.load_state_dict(sd)
+    stand0 = copy.deepcopy(actor).eval()            # §5.88 the starting policy, frozen: how it stood before this run
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * FRAME)
     MIR = Mirror(HISTORY * FRAME, FRAME)
@@ -284,6 +293,7 @@ def main():
     beta = {b: args.beta0 for b in bases}
     harness = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in args.harness.split(",") if kv}
     h_max = dict(harness)
+    step_score = {b: collections.deque(maxlen=20) for b in bases}     # §5.81 steps made / asked, last episodes
     if args.resume:
         st = torch.load(init / "trainer_state.pt", map_location="cpu", weights_only=False)
         try:
@@ -392,6 +402,8 @@ def main():
                 secs = cur_len[i] * 0.02
                 surv = secs / args.episode_s
                 base = inf.get("base", "?")
+                if base in step_score and inf.get("step_score") is not None:
+                    step_score[base].append(inf["step_score"])
                 if base in outcomes:
                     outcomes[base].append(surv)
                     if base == args.until_stands and harness.get(base, 0.0) == 0.0 and ladder.get(base, 1.0) >= 1.0:
@@ -431,6 +443,10 @@ def main():
         OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language, FRAME)) if args.mirror_w else None
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
+        if args.stand_keep:                             # frames told to stand still: command (3) + clock (2) are all zero (frame 0 = the newest)
+            STILL = torch.tensor((np.abs(B_obs.reshape(T * E, HISTORY, FRAME)[:, 0, 75:]).max(1) < 1e-6).astype(np.float32))
+            with torch.no_grad():
+                A0 = torch.cat([stand0(O[i:i + 4096]) for i in range(0, T * E, 4096)])
         LP = torch.tensor(B_logp.reshape(-1))
         SC = torch.tensor(B_sc.reshape(-1, 1))
         ADV = torch.tensor(adv.reshape(-1))
@@ -443,7 +459,7 @@ def main():
         PRm = torch.tensor(np.isfinite(PR).astype(np.float32)) if args.body_est else None
         train_actor = upd >= args.critic_warmup
         bes = []
-        kls, vls, syms = [], [], []
+        kls, vls, syms, keeps = [], [], [], []
         stop = False
         for _ in range(args.epochs):
             perm = torch.randperm(T * E)
@@ -466,6 +482,10 @@ def main():
                         sym = ((actor(OM[idx]) - MIR.act(mu)) ** 2).mean()
                         pl = pl + args.mirror_w * sym
                         syms.append(sym.item())
+                    if args.stand_keep:
+                        keep = (((mu - A0[idx]) ** 2).mean(1) * STILL[idx]).sum() / (STILL[idx].sum() + 1e-6)
+                        pl = pl + args.stand_keep * keep
+                        keeps.append(keep.item())
                     opt_a.zero_grad(); pl.backward()
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 1.0); opt_a.step()
                     with torch.no_grad():
@@ -490,7 +510,10 @@ def main():
                 continue
             if len(o) >= 20 and harness.get(b, 0.0) > 0:      # harnessed: fade the harness, keep difficulty
                 m = float(np.mean(o))
-                if m > 0.8:
+                # §5.81 stepping stage: support only fades once the robot really steps (standing still is not enough)
+                stepped = not args.step_only or (len(step_score[b]) >= 10 and np.mean(step_score[b]) > 0.6)
+                if m > 0.8 and stepped:
+                    step_score[b].clear()
                     harness[b] = round(max(0.0, harness[b] - args.harness_step), 3); o.clear(); changed.append(f"{b} harness {harness[b]:.2f}")
                 elif m < 0.4 and harness[b] < h_max[b]:
                     harness[b] = round(min(h_max[b], harness[b] + args.harness_step / 2), 3); o.clear(); changed.append(f"{b} harness {harness[b]:.2f}")
@@ -557,6 +580,7 @@ def main():
               f"full {surv:4.0%}  reward/step {np.mean(raw_rew):5.2f}  std {log_std.exp().mean():.3f}  "
               f"vloss {np.mean(vls):.3f}  kl {np.mean(kls) if kls else 0:.4f}  "
               + (f"sym {np.mean(syms):.4f}  " if syms else "")
+              + (f"keep {np.mean(keeps):.4f}  " if keeps else "")
               + (f"body-est {np.mean(bes):.3f}  " if bes else "")
               + f"{'policy+critic' if train_actor else 'critic warm-up'}"
               f"{'  curriculum ' + ' '.join(changed) if changed else ''}", flush=True)
@@ -568,6 +592,7 @@ def main():
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
                 + (f"|{share[b]:.0%}" if args.need_sampling else "")
                 + (f"|harness {harness[b]:.2f}" if b in harness else "")
+                + (f"|steps {np.mean(step_score[b]):.0%}" if step_score[b] else "")
                 + (f"|ladder {ladder[b]:.1f}" if b in ladder else "")
                 + (f"|data {real[b]:.1f}" if args.reality > 0 else "") for b in bases), flush=True)
             for b in bases:

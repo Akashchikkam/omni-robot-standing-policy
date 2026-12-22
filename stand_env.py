@@ -36,6 +36,20 @@ def limit_vector(action_limit, joint_limits=None):
     return vec
 
 
+def fix_joint_limits(m):
+    """§5.85 The generated bodies were compiled with joint limits in radians read as degrees (57.3x too small: knee 0-2.4
+    deg instead of 0-137), so their legs were almost locked. Where a joint's limit is exactly its motor's range / 57.3,
+    put the motor's range back. Real robots don't match and are never touched. Returns the number of joints fixed."""
+    n = 0
+    for a in range(m.nu):
+        j = m.actuator_trnid[a, 0]
+        if m.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT and m.jnt_limited[j] and np.any(m.actuator_ctrlrange[a]):
+            if np.allclose(np.degrees(m.jnt_range[j]), m.actuator_ctrlrange[a], atol=0.1):
+                m.jnt_range[j] = np.degrees(m.jnt_range[j])
+                n += 1
+    return n
+
+
 class AsimovStandEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
 
@@ -86,6 +100,9 @@ class AsimovStandEnv(gym.Env):
         self._com_ref = np.zeros(2)
         self.harness = {}         # training aid: base robot -> support strength 0..1 (set_harness); policy never sees it
         self.h_s = 0.0            # this episode's harness strength
+        self.h_now = 0.0          # strength applied right now (§5.82)
+        self.step_motion = False  # §5.83 built-in step table (set_step_motion)
+        self.weight_first, self._hold, self._hold_t = False, 0, 0.0   # §5.88 weight first, then lift
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -310,11 +327,18 @@ class AsimovStandEnv(gym.Env):
         # behaviour tracking (observation only; no effect on reward or physics)
         self._bh = dict(slide=0.0, max_tilt=0.0, yaw0=self._yaw(), fp=self.foot_pos.copy(), one_foot=0, lifts=0,
                         jit=0.0, prev_a=None, c=self._foot_contacts(), first_lift=None)
+        self._steps_asked = self._steps_made = 0         # §5.81 step score of this episode
+        self._sw_prev, self._sw_done = np.zeros(2, bool), np.zeros(2, bool)
+        if self.weight_first:                            # every episode starts with the weight shift
+            self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
         if getattr(self, "walk", None):
             self._sample_command()
             self._air_before = np.zeros(2)
             self._last_walk_act = np.zeros(13)
         self._foot_z0 = np.array([d.xpos[b][2] for b in self.foot_bodies])   # §5.79 feet on the floor (start)
+        self.h_now, self._h_hold = self._harness_wanted(), 0.0
+        if self.h_s > 0:
+            self._measure_harness_inertia()
         return self._obs(reset=True), {"priv": self._priv, "cpriv": self._critic_priv(), "props": self.body_props()}
 
     def step(self, action):
@@ -323,6 +347,8 @@ class AsimovStandEnv(gym.Env):
         action = np.clip(action, -clip, clip).astype(np.float32)
         target = self.ctrl_default.copy()
         span = ACTION_SCALE * action * (self._cmd_scale() if self.cmd_scale_on else 1.0)
+        if self.step_motion:                              # §5.83 the step table moves the legs, the policy adds to it
+            span = span + self.step_table()
         new = np.clip(self.q_default[self.pol_qadr] + self.sign * span, self.pol_lo, self.pol_hi)
         target[self._act_idx] = new[self.valid > 0]   # actions for joints this body lacks are ignored
         if self.foot_level:
@@ -348,7 +374,20 @@ class AsimovStandEnv(gym.Env):
             self._randomize_body(self.np_random)      # the body changes mid-episode (mass, friction, motors)
             self._reality_model()
             self._priv = self._privileged()
-        if self.h_s > 0:                               # harness force recomputed every physics substep (stable)
+        if self.h_s > 0:                               # §5.82 support only while told to step / walk
+            want = self._harness_wanted()
+            if want > 0:
+                self._h_hold = 0.0                     # seconds held since the step command ended (-1 = letting go)
+            elif self.h_now > 0 and self._h_hold >= 0:
+                if self._h_hold < 2.0 and not self._settled():
+                    want, self._h_hold = self.h_s, self._h_hold + DT_CTRL     # still leaning / foot up: keep holding
+                else:
+                    self._h_hold = -1.0
+            self.h_now += float(np.clip(want - self.h_now, -self.h_s * DT_CTRL / 1.0, self.h_s * DT_CTRL / 0.5))
+            if self.h_now < 1e-6:
+                self.h_now = 0.0
+                d.xfrc_applied[1, :] = 0.0
+        if self.h_now > 0:                             # harness force recomputed every physics substep (stable)
             for _ in range(FRAME_SKIP):
                 self._apply_harness()
                 mujoco.mj_step(m, d)
@@ -358,10 +397,12 @@ class AsimovStandEnv(gym.Env):
         if getattr(self, "walk", None):
             if self.steps % self.walk["resample"] == 0:
                 self._sample_command()               # §5.77: a new command every resample_s
-            if self._moving():                       # §5.78: the rhythm runs while walking
+            if self._moving() and self.weight_first:
+                self._advance_phase()
+            elif self._moving():                     # §5.78: the rhythm runs while walking
                 self.phase = (self.phase + DT_CTRL / (self.STRIDE_T * np.sqrt(max(self.pelvis_z0, 0.05) / 9.81))) % 1.0
             else:
-                self.phase = 0.0
+                self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
 
         g = self._gravity_in_base()
         tilt2 = g[0] ** 2 + g[1] ** 2
@@ -400,6 +441,7 @@ class AsimovStandEnv(gym.Env):
         return obs, float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
                                                                        "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
+                                                                       "step_score": self._steps_made / self._steps_asked if self._steps_asked >= 2 else None,
                                                                        "d": self.body_d, "props": self.body_props()}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
@@ -778,6 +820,7 @@ class AsimovStandEnv(gym.Env):
                 self._cache.pop(list(self._cache)[rng.integers(len(self._cache))])
             meta = self.body_pool[name]
             model = mujoco.MjModel.from_binary_path(meta["file"])
+            fix_joint_limits(model)
             self._bind(model, joint_map=meta["joint_map"], foot_bodies=tuple(meta["foot_bodies"]))
             self._cache[name] = dict(model=model, data=self.data, jmap=meta["joint_map"],
                                      feet=tuple(meta["foot_bodies"]), nominal=self._nominal,
@@ -822,12 +865,24 @@ class AsimovStandEnv(gym.Env):
 
     def set_harness(self, strengths):
         """Support harness (training aid, like a gantry): a spring-damper force on the pelvis that holds its stand
-        height and an upright torque, scaled by `strength` (1 = carries the full body weight / beats toppling).
+        height, keeps it over its feet (§5.82) and an upright torque, scaled by `strength` (1 = carries the full body weight / beats toppling).
         Faded out by the trainer as the robot learns. Not seen by the policy."""
         self.harness = {k: float(v) for k, v in strengths.items()}
 
+    def _harness_wanted(self):
+        """§5.82 in walking mode the harness holds only while a step / walk command is on, so "stand still" is always
+        balanced by the robot alone; without walking mode it holds all the time, as before."""
+        return self.h_s if (getattr(self, "walk", None) is None or self._moving()) else 0.0
+
+    def _settled(self):
+        """§5.82 safe to let go: both feet down, upright (< 3 deg), slow, at stand height, weight over the feet."""
+        d, L = self.data, max(self.pelvis_z0, 0.05)
+        return bool(self._foot_contacts().all() and d.xmat[1].reshape(3, 3)[2, 2] > np.cos(np.radians(3.0))
+                    and np.abs(self._body_velocity()).max() < 0.02 and abs(d.qpos[2] - self.pelvis_z0) < 0.02 * L
+                    and np.linalg.norm(self._com_offset() - self._com_ref) < 0.06 * L)
+
     def _apply_harness(self):
-        m, d, s = self.model, self.data, self.h_s
+        m, d, s = self.model, self.data, self.h_now
         M, h, g = float(m.body_subtreemass[1]), float(self.pelvis_z0), 9.81
         k = M * g / 0.10                               # full body weight at 10 cm below stand height
         c = 2.0 * np.sqrt(k * M)                       # critically damped
@@ -838,9 +893,37 @@ class AsimovStandEnv(gym.Env):
         cr = 2.0 * np.sqrt(kr * M * h * h)
         w = d.cvel[1][:3]                              # pelvis angular velocity (world)
         tau = kr * err - cr * np.array([w[0], w[1], 0.0])
+        # §5.81 semi-implicit damping: a light pelvis (g1, h2, adam_lite) made the explicit damping overshoot every
+        # substep and the harness itself threw the robot over. A = pelvis angular response to a torque (world frame).
+        R = d.xmat[1].reshape(3, 3)
+        A = R @ self._h_inv_inertia @ R.T
+        tau = np.linalg.solve(np.eye(3) + s * m.opt.timestep * cr * A, tau)
+        # §5.82 keep the body over its feet: without this it swung 20-47 cm away and dropped as soon as support ended.
+        # Spring on the CoM's distance from its stand place between the feet (4x the toppling stiffness M g / h).
+        o = self._com_offset() - self._com_ref
+        fx, fy = R[:2, 0] / (np.hypot(R[0, 0], R[1, 0]) + 1e-9)
+        kh = 4.0 * M * g / h
+        away = np.array([fx * o[0] - fy * o[1], fy * o[0] + fx * o[1]])
+        if getattr(self, "walk", None) and self._moving():
+            # §5.84 the place to hold sways with the rhythm; following its speed too keeps it on time (was 1/4 stride late)
+            y, vy = self.sway()
+            away = away - y * np.array([-fy, fx])
+            fh = -kh * away - 2.0 * np.sqrt(kh * M) * (d.qvel[:2] - vy * np.array([-fy, fx]))
+        else:
+            fh = -kh * away - 2.0 * np.sqrt(kh * M) * d.qvel[:2]
+        fh *= min(1.0, 0.5 * M * g / (np.linalg.norm(fh) + 1e-9))        # at most half the body weight
         d.xfrc_applied[1, :] = 0.0
+        d.xfrc_applied[1, :2] = s * fh
         d.xfrc_applied[1, 2] = s * fz
         d.xfrc_applied[1, 3:6] = s * tau
+
+    def _measure_harness_inertia(self):
+        """§5.81 inverse inertia the harness torque feels at the pelvis (free-joint rotation, body frame)."""
+        m, d = self.model, self.data
+        rhs = np.zeros((3, m.nv)); rhs[np.arange(3), np.arange(3, 6)] = 1.0
+        out = np.zeros_like(rhs)
+        mujoco.mj_solveM(m, d, out, rhs)
+        self._h_inv_inertia = out[:, 3:6]
 
     def set_com_weight(self, w=0.0, sigma2=0.003):
         self.w_com, self.com_sigma2 = float(w), float(sigma2)
@@ -972,6 +1055,7 @@ class AsimovStandEnv(gym.Env):
             return
         if w.get("step_only"):                       # §5.79 stage 1: stand still, or step in place to the rhythm
             self.cmd, self.stepping = np.zeros(3), bool(r.random() >= w["stand_p"])
+            self._sw_prev = np.zeros(2, bool)
             return
         if r.random() < w["stand_p"] or w["scale"] <= 0:
             self.cmd = np.zeros(3)
@@ -991,7 +1075,69 @@ class AsimovStandEnv(gym.Env):
         wz = (R @ d.qvel[3:6])[2]                     # free-joint angular velocity is in the body frame
         return np.array([c * v[0] + s * v[1], -s * v[0] + c * v[1], 0.0]) / np.sqrt(9.81 * L) + np.array([0, 0, wz * np.sqrt(L / 9.81)])
 
-    STEP_BEND = 0.4     # §5.80 swing-leg knee bend at mid-swing, rad (~23 deg) on top of the stand pose; hip half that
+    # §5.83 THE STEP TABLE, the same for every robot: change of the lifting leg's pitch angles from the robot's own stand
+    # pose at the top of the lift, degrees in the angle language (180 = straight). Sums to 0, so the sole stays flat.
+    #   stand 171 / 163 / 81 (hip / knee / ankle)  ->  top of the lift 154.5 / 130 / 64.5   (standing leg: no change)
+    # Pitch only: roll and yaw are never moved by the table, they belong to the policy (balance, turning).
+    STEP_BEND = np.radians(33.0)     # knee, 163 -> 130
+    STEP_TABLE = dict(hip_pitch=-0.5, knee=1.0, ankle_pitch=-0.5)      # share of the knee's bend per joint
+
+    def set_step_motion(self, on=True, weight_first=False):
+        self.step_motion, self.weight_first = bool(on), bool(on and weight_first)
+
+    # §5.88 WEIGHT FIRST, THEN LIFT, the same for every robot. Robots fell toward the foot they lifted: the rhythm raised
+    # it while the weight was still in the middle. Now the rhythm waits just before each lift until the balance point
+    # (CoM + speed / w0, sideways, where the body would come to rest) is over toward the other foot: at least 70 % of
+    # where a natural sway has it at that moment (a bit over half way to that foot). Balanced sway -> no waiting at all.
+    WEIGHT_FIRST = 0.7
+
+    def _balance_side(self):
+        """Sideways balance point now (left +, m from the middle of the feet, vs the stand pose)."""
+        d = self.data
+        mujoco.mj_subtreeVel(self.model, d)
+        fx, fy = d.xmat[1].reshape(3, 3)[:2, 0]
+        n = np.hypot(fx, fy) + 1e-9
+        v = d.subtree_linvel[1]
+        return (self._com_offset() - self._com_ref)[1] + (-fy * v[0] + fx * v[1]) / n / np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+
+    def _advance_phase(self):
+        w0 = np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+        T = self.STRIDE_T / w0
+        if self._hold is None:
+            new = self.phase + DT_CTRL / T
+            side = 1 if self.phase < 0.5 <= new else 0 if new >= 1.0 else None     # which foot is about to lift
+            if side is None:
+                self.phase = new
+                return
+            self._hold, self._hold_t = side, 0.0
+        goal = self.sway()[0]                                                      # - = right (left foot lifts next)
+        if self._balance_side() * np.sign(goal) >= self.WEIGHT_FIRST * abs(goal):
+            self.phase, self._hold = 0.5 * self._hold, None
+            return
+        self.phase = (0.5 if self._hold else 1.0) - 1e-6                           # wait: both feet stay down
+        before, self._hold_t = self._hold_t, self._hold_t + DT_CTRL
+        if int(self._hold_t / (T / 2)) > int(before / (T / 2)):
+            self._steps_asked += 1                                                 # a step missed by waiting
+
+    def sway(self):
+        """§5.84 where the CoM should be sideways now (left +, m from the middle of the feet) and its speed (m/s), stepping
+        in place: a pendulum's natural sway, toward the right foot while the left one is up and back. Same formula for all."""
+        d, w0 = self.data, np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+        T = self.STRIDE_T / w0
+        half = 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2]))
+        A, th = half * (1.0 - 1.0 / np.cosh(w0 * T / 4)), 2 * np.pi * (self.phase - 0.5 * self.SWING)
+        if self.weight_first and self._hold is not None:     # waiting: rest where the sway's balance point is at the lift
+            th = -np.pi * self.SWING
+            return (1 if self._hold else -1) * A * (np.cos(th) - np.sin(th) * 2 * np.pi / T / w0), 0.0
+        return -A * np.cos(th), A * np.sin(th) * 2 * np.pi / T
+
+    def step_table(self):
+        """The table's joint changes now (rad, 13 policy joints, common convention): smooth 0 -> top -> 0 per lift."""
+        out = np.zeros(13)
+        if getattr(self, "walk", None) and self._moving():
+            for j, idx in self._flex_idx().items():
+                out[idx] = np.array([1.0, -1.0]) * self.STEP_TABLE[j] * self.step_bend()
+        return out
 
     def _flex_idx(self):
         import scene
@@ -1028,7 +1174,30 @@ class AsimovStandEnv(gym.Env):
             if swing[i] and not c[i]:
                 h = d.xpos[b][2] - self._foot_z0[i]                   # foot raised above where it stood
                 lift += 1.5 * min(1.0, max(0.0, h) / (0.04 * L))
+        com = 0.0
+        if self.step_motion:                       # §5.84 CoM on its sway: toward the standing foot, not leaning fore / aft
+            half = 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2])) + 1e-6
+            o = self._com_offset() - self._com_ref
+            y, vy = self.sway()
+            if self.weight_first:                  # §5.88 paid for the balance point, so it is the same before / during a lift
+                off = (self._balance_side() - y - vy / np.sqrt(9.81 / L)) / (0.4 * half)
+            else:
+                off = (o[1] - y) / (0.2 * half)
+            com = 1.5 * np.exp(-off ** 2 - (o[0] / (0.05 * L)) ** 2)
+            if self.weight_first and self._hold is not None:
+                # §5.90 waiting for the shift: no pay for the pose, at most 0.5 for how far the balance point has come.
+                # (v4 stopped at 68 % of the shift, one short of the lift, and earned as much as real stepping.)
+                pose, com = 0.0, 0.5 * float(np.clip(self._balance_side() / y, 0.0, 1.0)) * np.exp(-(o[0] / (0.05 * L)) ** 2)
         flight = 1.0 * float(not c.any())
+        # §5.81 steps made / steps asked: in each swing window that foot must really leave the floor (> 1 % of leg length)
+        for i, b in enumerate(self.foot_bodies):
+            if swing[i] and not self._sw_prev[i]:
+                self._steps_asked += 1
+                self._sw_done[i] = False
+            if swing[i] and not self._sw_done[i] and not c[i] and d.xpos[b][2] - self._foot_z0[i] > 0.01 * L:
+                self._steps_made += 1
+                self._sw_done[i] = True
+        self._sw_prev = swing.copy()
         tilt_cost = 0.0
         for b, n, on in zip(self.foot_bodies, self._sole_n, c):
             if on:
@@ -1038,7 +1207,7 @@ class AsimovStandEnv(gym.Env):
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)
         smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
         self._last_walk_act = np.array(action, copy=True)
-        self._walk_terms = dict(alive=1.0, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, both_up=-flight,
+        self._walk_terms = dict(alive=1.0, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
                                 tilt=-0.5 * tilt_cost, drift=-0.5 * min(drift, 2.0), slip=-2.0 * min(slip, 1.0),
                                 smooth=-0.02 * smooth, height=-2.0 * dz ** 2 / 0.01)
         return sum(self._walk_terms.values())

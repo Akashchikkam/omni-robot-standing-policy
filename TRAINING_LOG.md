@@ -1824,3 +1824,139 @@ H1-2 ~x2.4, Apollo/Adam ~x1.3); retrain from ppo_mix_v1 on pool_mix.
   swing foot, lift up to +1.5. Breakdown on walk_v1_best: standing still ≈ +1.3/step; a scripted leg bend on top of the
   standing policy falls (the policy doesn't move its weight first) → plan: train with the support harness that fades out.
 * README (branch new-method-angle-language): new-method section on top with pictures (`make_images.py`).
+
+## 5.81 Stepping v2 with a support harness: still no steps (2026-12-22)
+
+* **Harness bug fixed** (`_apply_harness`): the explicit anti-tilt damping was unstable on robots with a light pelvis
+  (damping x dt / inertia: g1 24, h2 15, adam_lite 13, r1 4, apollo 2.2; limit 2), so the harness itself threw h2 over.
+  Now semi-implicit, one formula for all: 8/8 training robots stay up in it (6 s, 1 start).
+* **Harness fading** in `--step-only` now needs survival AND > 60 % of the asked steps made (was survival only).
+  Weak point: training noise alone scores 40-50 % on g1 / h2 / adam_lite, so g1 and h2 faded (to 0.6-0.7) without stepping.
+* **ppo_step_v2** (`scripts/train_step_v2.sh`, 1M from walk_v1_best, harness 1.0 on all): **0 of 8 robots step**, with or
+  without the harness. Standing without it fell to **17/33** (h1, apollo, h1_2, h2, adam_lite 0/3). Do not build on this run.
+* Why: the trained knees do not follow the rhythm at all (0-1 deg of motion, h2 3 deg; 23 deg asked). Standing was
+  probably lost because the harness also held the robots during "stand still" commands (not tested separately).
+* Reference: walk_v1_best + a scripted leg bend: 0/8 falls in 6 s with the harness at 1.0, 8/8 fall in 1.7-5.3 s without.
+
+## 5.82 Harness reworked and tested, no training (2026-12-22)
+
+`scripts/diag/harness_check.py`: stand 3 s, step 4 s, stand 3, step 4, stand 3; walk_v1_best + scripted leg bend, 11 robots x 3 starts.
+
+| Harness | Stayed up | Steps made (robots x feet) |
+|---|---|---|
+| off | 6/33 | - |
+| on only while stepping, 0.5 s timed release | 13/33 (0 falls while stepping; all falls after release, bodies 20-47 cm off their feet) | - |
+| + let go only when settled (2 s at most) | 18/33 | - |
+| + pull the body back over its feet | 28/33 | 225 (weight stuck on both feet: h1 1/51, n1 2/63) |
+| + that place sways over the standing foot with the rhythm | 26/33 | 344 |
+
+* Support is exactly 0 N while standing (after release). Falls left: r1 3/3 and apollo 2/3 after release, g1 2/3 (1 while stepping).
+* Weight share on the swing foot is 1-26 % on both sides (6 robots checked), so the shift works; on h1, n1, h1_2 the right toe still drags.
+* The toe drag comes from the untrained policy fighting the motion: leg bend + harness with NO policy steps cleanly and
+  evenly on asimov, h1, n1, h1_2 (swing foot 0-2 % of the weight, 0-8 % floor contact, 0.9-1.7 cm lift, left = right).
+* **Correction (`scripts/diag/com_shift.py`): the harness does NOT yet shift the CoM properly.** The feet unload because the
+  harness pulls sideways (up to 7-19 % of the weight), not because the CoM is over the standing foot. With the policy the CoM
+  sways only 0.1-2.7 cm (a simple stepping pendulum needs about 1.7-4.6) and about a quarter stride late (0.17-0.29 s; h2 half
+  a stride), so at mid-swing it is about 0 (-0.9 to +0.1 cm). Cause: the spring-damper lags behind its moving target.
+
+## 5.83 Built-in step table, pitch only (2026-12-22)
+
+* `set_step_motion(True)`: on "step", the controller itself bends the lifting leg, same table for every robot (user's idea: angles
+  per moment, 180 = straight): hip / knee / ankle 171 / 163 / 81 -> 154.5 / 130 / 64.5 at the top, added to each robot's own stand
+  pose; standing leg unchanged. Roll and yaw are never moved by the table; the policy still can. Off by default.
+* `scripts/diag/step_table_check.py` (walk_v1_best, 8 training robots, 1 start, up to 6 s stepping, no training):
+
+| Policy | Harness | Stayed up | Steps made |
+|---|---|---|---|
+| off | on | 8/8 | 163/165 |
+| on | on | 8/8 | 99/113 |
+| on | off | 0/8 (fall after 0.9-2.1 s) | - |
+
+* Policy off + harness: feet lift 1.3-4.6 cm, left = right within 0.1 cm, sole tilt 2-6 deg. Apollo's knee reaches only 145 (130 asked).
+* The CoM still stays near the middle (-0.3 to +1.3 cm toward the standing foot): pitch alone cannot move the body sideways.
+* Not wired into ppo_direct.py yet. Picture: `scripts/diag/step_table_picture.py`.
+
+## 5.84-5.85 Step table in training, and a big bug in the generated bodies (2026-12-22)
+
+* **Bug: the legs of every generated body were almost locked.** `proc_bodies.py` / `proc_bodies_fine.py` wrote joint limits in
+  radians, the MuJoCo compiler read degrees: knee limit 0-2.4 deg instead of 0-136 (25/25 sampled of the 178,932 `g_m*` bodies in
+  pool_proof_real; the copies of real robots 0/126). All earlier runs that used generated bodies trained on such legs. Found because the new "steps"
+  counter showed 0 % for `proc`.
+* Fix: `fix_joint_limits()` repairs them when a body is loaded (no rebuild); the generators now set `compiler.degree = False`.
+  Checks: `scripts/diag/check_joint_limits.py`, `step_table_bodies.py` (4 bodies: 0 % -> 100 % of steps, policy off + harness).
+* Standing still holds with free knees (`generated_bodies_check.py`, 40 random grid bodies, 10 s): grid_v6_best 40 -> 39/40,
+  walk_v1_best 40 -> 40/40; knee bend while standing 4 -> 13-15 deg. The tests on real robots never used these bodies, so those numbers stand.
+* TODO: the paper / README should mention it (bodies trained with nearly locked legs before this date).
+* Harness sway now follows the target's speed too: CoM on time (<= 0.08 s, 1.1-2.6 cm toward the standing foot, policy off).
+* **ppo_step_v3** (`scripts/train_step_v3.sh`, 2M from walk_v1_best): step table + CoM-sway reward + harness fading by 0.15, no
+  shoves. First start stopped at ~0.3M because of the bug (kept as runs/ppo_step_v3_stopped_lockedbodies); restarted with the fix.
+
+## 5.86 ppo_step_v3 result: first robot that steps with no support (2026-12-22)
+
+`scripts/exam_steps.sh` (no support, 5 starts x 11 robots: stand 10 s; stand 2 s + step in place 10 s):
+
+| Policy | Stood | Stepped 10 s |
+|---|---|---|
+| walk_v1_best (start) | 50/55 | 5/55 (op3 only, tiny steps) |
+| step_v3 0.5M / 1.0M / 1.5M | 39 / 42 / 41 | 5 / 5 / 5 (op3 only) |
+| **step_v3 2M** | 40/55 | **10/55: asimov 5/5 (was 0/5, 0.9 s), op3 5/5** |
+
+* asimov learned it only AFTER its harness hit 0 (at 1.26M; still 1.7 s at 1.5M; 10 s at 2M). n1's harness hit 0 later and
+  it is at 2.9 s (was 1.5). g1, h1, adam_lite: step well with the harness, fall after 1.1-2.0 s without.
+* **Standing was lost on the heavy robots**: apollo 1/5, h1_2 0/5, h2 0/5, already at 0.5M. Cause not known (h2's harness
+  never faded, so it is not the fading).
+* The harness only fades when a whole episode survives, and falls during unsupported "stand still" count too, so robots that
+  fall while standing keep full support for stepping (h2 1.0 to the end, apollo / adam_lite 0.85).
+
+## 5.87 Why robots fall while stepping: the foot lifts before the weight has moved (2026-12-22)
+
+ppo_step_v3, 5 starts, 2 s standing + 8 s stepping. `WHY=why_fall_start scripts/why_fall.sh` and `scripts/why_fall.sh` (diag/why_fall*.py).
+
+* **In the middle of the first lift the CoM is on the wrong side**: n1 +0.7 cm (should be -2.5), g1 +0.9 (-3.1), adam_lite
+  +1.1 (-2.8), h1 +0.7 (-4.8). They fall toward the lifted foot: left foot first -> left (n1 5/5, g1 4/5, adam 4/5); right foot
+  first -> right (n1 5/5, g1 5/5, adam 4/5). asimov does not shift either (+0.4, should be -2.4) but catches itself (5/5;
+  right foot first 3/5).
+* Holding ONLY the CoM over the feet (no upright, no height help): n1 5/5, g1 5/5, h1 3/5. Left-right or front-back alone does not
+  save g1.
+* Not the motors: none at the limit, 3x torque limits changes nothing (n1 2.9 s, g1 1.7 s, h1 1.1 s, same as before).
+* Half lift / no table look stable on n1 and g1 only because no steps are made (0-1 steps).
+* h1 is different: mostly falls BACK (front-back help 4/5, left-right 0/5) and its ankle commands are at the limit 39 % of the time.
+* why_fall.py's "out SIDEWAYS" times and "half stance" are wrong after a fall (stance measured on the fallen robot): ignore them.
+* Idea: weight first, then lift - the table may lift a foot only once the CoM is over toward the other foot.
+
+## 5.88 Weight first, then lift + keep the standing (2026-12-22)
+
+* **Weight first** (`set_step_motion(on, weight_first)`, `--weight-first`): the rhythm waits just before each lift until the sideways
+  balance point (CoM + speed / w0) is over toward the other foot, >= 70 % of the natural sway's place at that moment (~37 % of the
+  way to the standing foot). Same rule for all. The CoM reward now uses the balance point. Waiting longer than half a stride counts as a missed step.
+* Test without training (`diag/weight_first_check.py`, 8 training robots x 3 starts, harness, legs alone): 24/24 stay up,
+  523 of 527 steps; worst lift now +18..+35 % toward the standing foot (before: -17..+4 %). Old step_v3 without support now
+  waits instead of falling on asimov, n1, g1, h1, adam_lite (15/15 up, 0 steps): the policy still has to learn the shift.
+* **Why the heavy robots lost standing**: step training changed the "stand still" commands too (hip pitch by 4-6 deg on h1_2 / h2 / g1 / n1
+  against walk_v1_best in the same states). New `--stand-keep 2`: loss that holds the standing commands at the starting policy's.
+* Exam is stricter: "stepped 10 s" now needs > 80 % of the steps made, not only no fall.
+* Run: `scripts/train_step_v4.sh`, 2M steps from walk_v1_best -> runs/ppo_step_v4.
+
+## 5.89 ppo_step_v4 result: standing kept, but the policy learned to wait (2026-12-22)
+
+* Exam, no support: **stood 51/55** (walk_v1_best 50, step_v3 40): apollo 4/5, h1_2 4/5, h2 4/5 -> `--stand-keep 2` works.
+  **Stepped 0/55, 0 steps on every robot**: they stand and wait for the balance shift that would release the lift.
+* Cause = a loophole in the reward (`diag/wait_or_step.py`): with the harness, asimov and h1 stop at 68-69 % of the shift
+  (the lift is released at 70 %) and collect the full CoM reward without ever stepping: 3.36 per tick against 3.31 for real
+  stepping (asimov). Without support the policy does not shift at all (-8..-2 %) and still earns 2.0-2.55 for standing still.
+* Steps per robot fell during training while the harness stayed on (asimov 86 % at 0.5M -> 15 % at 2M; h1 32 -> 10 %).
+* Next: while waiting, no pose reward and only a small reward for shifting, so waiting pays clearly less than stepping.
+
+## 5.90 ppo_step_v5: waiting no longer pays (2026-12-22)
+
+* While the rhythm waits for the weight shift: no pose reward, at most 0.5 for the balance point's progress (so <= 1.5 per tick).
+* Pay check before training (`WHY=wait_or_step scripts/why_fall.sh`, 8 robots): real stepping with the harness 1.65 (adam_lite) to
+  3.31 (asimov) per tick; waiting without a shift 1.0; v4's trick of stopping at 68 % now earns 1.2-1.3 (was 3.4).
+* Run: `scripts/train_step_v5.sh`, 2M from walk_v1_best, weight first + stand-keep 2. `diag/watch_steps.py` warns when steps fall.
+
+**Result (2026-12-23).** Exam, no support: **stood 51/55, stepped 0/55** (same as v4). With the harness (1 start): 7 of 8 training robots
+make 9-14 steps with at most one missed (asimov 14/15, h1 11/12: both 0 in v4); h2 5/10.
+* Without support they still wait, but the policy now shifts part of the way itself: g1 31 %, n1 21 %, asimov 20 %, h1 7 % of the
+  goal (v4: -8..-2 %); the lift needs 70 %. adam_lite and h2 sometimes reach it and then fall (up 1.9 / 1.6 s).
+* Likely why it stays short: the harness does most of the shift during training, so the policy gets little practice doing it alone.
+* Steps fell as the harness faded (n1 94 -> 23 %, asimov 96 -> 54 %), so the shift is what is missing, not the step.

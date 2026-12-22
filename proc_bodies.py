@@ -104,6 +104,7 @@ def build_spec(p):
     link = max(0.01 * M, 0.02)                       # small hip / ankle links
 
     spec = mujoco.MjSpec()
+    spec.compiler.degree = False     # §5.85 joint limits below are in radians (were read as degrees: legs locked)
     spec.option.timestep = 0.005
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
