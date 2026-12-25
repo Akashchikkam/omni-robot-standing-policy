@@ -22,7 +22,9 @@ def make(robot, cfg, harness):
     e.set_angle_language(True)
     e.set_foot_level(a["foot_level"], 0.5, bool(a.get("foot_level_roll")))
     e.set_walk(True, clock=bool(a.get("walk_clock")))
-    e.set_step_motion(True, a.get("weight_first", False))
+    e.set_step_motion(True, a.get("weight_first", False), a.get("own_shift", False), a.get("shift_roll", False), a.get("land_wide", 0.0))
+    e.set_step_pay(a.get("wait_free", False), a.get("fall_pen_step"))
+    e.set_walk_table(a.get("walk_table", False), a.get("speed_line", False))
     e.set_harness({robot: harness})
     e.set_command([0, 0, 0], stepping=False)
     return e

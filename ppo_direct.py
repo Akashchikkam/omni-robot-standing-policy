@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, walk_table=False, walk_ramp="0:1", speed_line=False)
 
 
 def main():
@@ -147,6 +147,20 @@ def main():
                     "and a reward for feet that follow it; wider speed reward")
     ap.add_argument("--step-motion", action="store_true", help="§5.83 the controller moves the lifting leg by the step "
                     "table (pitch only); the policy balances on top and is paid for the CoM's sway (§5.84)")
+    ap.add_argument("--walk-table", action="store_true", help="§5.97 one task, forward speed (0 = step in place): the step table "
+                    "swings the legs forward too, and the harness fades on falls while walking only")
+    ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
+    ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
+                    "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--harness-gentle", action="store_true", help="§5.95 below 0.3 the harness fades by 0.05 at a time, and it "
+                    "comes back (from 0 too) as soon as a robot survives < 60 %% of the episode")
+    ap.add_argument("--shift-roll", action="store_true", help="§5.93 the step table also shifts the weight over the "
+                    "standing foot: hip + ankle roll grows until the balance point is there")
+    ap.add_argument("--wait-free", action="store_true", help="§5.93 waiting earns only the shift's progress, for half a stride")
+    ap.add_argument("--fall-pen-step", type=float, default=None, help="§5.93 cost of a fall while told to step")
+    ap.add_argument("--stand-from", default="", help="§5.93 --stand-keep copies the standing of this run (default: the start)")
+    ap.add_argument("--own-shift", action="store_true", help="§5.91 the harness does not push sideways while the robot "
+                    "waits for its weight shift: the policy has to shift the weight itself")
     ap.add_argument("--stand-keep", type=float, default=0.0, help="§5.88 weight of a loss that keeps the commands for "
                     "'stand still' as they were in the starting policy, so learning to step does not wear standing away")
     ap.add_argument("--weight-first", action="store_true", help="§5.88 with --step-motion: a foot is lifted only once the "
@@ -230,7 +244,9 @@ def main():
     venv.env_method("set_quiet_frac", args.quiet_frac)
     if args.walk:
         venv.env_method("set_walk", True, args.walk_stand_p, 5.0, args.walk_clock, args.step_only)
-        venv.env_method("set_step_motion", args.step_motion, args.weight_first)
+        venv.env_method("set_step_motion", args.step_motion, args.weight_first, args.own_shift, args.shift_roll, args.land_wide)
+        venv.env_method("set_step_pay", args.wait_free, args.fall_pen_step)
+        venv.env_method("set_walk_table", args.walk_table, args.speed_line)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -275,6 +291,14 @@ def main():
             print(f"policy grown from {old} to {FRAME} inputs per frame (new inputs start at zero weight)", flush=True)
         actor.load_state_dict(sd)
     stand0 = copy.deepcopy(actor).eval()            # §5.88 the starting policy, frozen: how it stood before this run
+    if args.stand_from:                             # §5.93 or the standing of another run (same sensor normalisation)
+        sd0 = torch.load(Path(args.stand_from) / "policy.pt", map_location="cpu")
+        extra = FRAME - sd0["conv.0.weight"].shape[1]
+        if extra:
+            sd0["conv.0.weight"] = torch.cat([sd0["conv.0.weight"], torch.zeros(64, extra, 1)], 1)
+            sd0["mlp.0.weight"] = torch.cat([sd0["mlp.0.weight"], torch.zeros(256, extra)], 1)
+        stand0.load_state_dict(sd0)
+        print(f"standing guard copies {args.stand_from}", flush=True)
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * FRAME)
     MIR = Mirror(HISTORY * FRAME, FRAME)
@@ -292,7 +316,9 @@ def main():
     priv_stat, ret_stat = RunningStat((CPRIV_DIM,)), RunningStat(())
     beta = {b: args.beta0 for b in bases}
     harness = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in args.harness.split(",") if kv}
-    h_max = dict(harness)
+    h_max = {b: max(v, 0.7) for b, v in harness.items()} if args.harness_gentle else dict(harness)   # §5.95 it may come back up to 0.7
+    walk_ok = {b: collections.deque(maxlen=30) for b in bases}        # §5.97 1 = episode without a fall while stepping / walking
+    speed_score = {b: collections.deque(maxlen=20) for b in bases}    # speed reached / asked
     step_score = {b: collections.deque(maxlen=20) for b in bases}     # §5.81 steps made / asked, last episodes
     if args.resume:
         st = torch.load(init / "trainer_state.pt", map_location="cpu", weights_only=False)
@@ -404,6 +430,10 @@ def main():
                 base = inf.get("base", "?")
                 if base in step_score and inf.get("step_score") is not None:
                     step_score[base].append(inf["step_score"])
+                if base in walk_ok and inf.get("walk_ok") is not None:
+                    walk_ok[base].append(inf["walk_ok"])
+                if base in speed_score and inf.get("speed_score") is not None:
+                    speed_score[base].append(inf["speed_score"])
                 if base in outcomes:
                     outcomes[base].append(surv)
                     if base == args.until_stands and harness.get(base, 0.0) == 0.0 and ladder.get(base, 1.0) >= 1.0:
@@ -508,6 +538,22 @@ def main():
                     ladder[b] = round(max(0.0, ladder[b] - 0.1), 2); o.clear(); changed.append(f"{b} ladder {ladder[b]:.1f}")
                 venv.env_method("set_ladder", ladder)
                 continue
+            if args.harness_gentle and h_max.get(b, 0.0) > 0:   # §5.95 (before, a harness at 0 could never come back)
+                o = walk_ok[b] if args.walk_table else o            # §5.96 falls while standing kept the harness up
+                goes = not args.walk_table or (len(speed_score[b]) >= 10 and np.mean(speed_score[b]) > 0.5)
+                m, small, new_h = float(np.mean(o)) if o else 1.0, harness[b] <= 0.3, harness[b]
+                if len(o) >= 20 and m > 0.8 and goes and len(step_score[b]) >= 10 and np.mean(step_score[b]) > 0.6:
+                    new_h = round(max(0.0, harness[b] - (0.05 if small else args.harness_step)), 3)
+                elif len(o) >= 12 and m < 0.6:
+                    new_h = round(min(h_max[b], harness[b] + (0.05 if small else args.harness_step / 2)), 3)
+                if new_h != harness[b]:
+                    harness[b] = new_h
+                    step_score[b].clear(); speed_score[b].clear(); o.clear(); changed.append(f"{b} harness {new_h:.2f}")
+                    venv.env_method("set_harness", harness)
+                    continue
+                o = outcomes[b]
+                if harness[b] > 0:
+                    continue                                    # shoves / data flaws only get harder without a harness
             if len(o) >= 20 and harness.get(b, 0.0) > 0:      # harnessed: fade the harness, keep difficulty
                 m = float(np.mean(o))
                 # §5.81 stepping stage: support only fades once the robot really steps (standing still is not enough)
@@ -593,6 +639,7 @@ def main():
                 + (f"|{share[b]:.0%}" if args.need_sampling else "")
                 + (f"|harness {harness[b]:.2f}" if b in harness else "")
                 + (f"|steps {np.mean(step_score[b]):.0%}" if step_score[b] else "")
+                + (f"|speed {np.mean(speed_score[b]):.0%}" if speed_score[b] else "") + (f"|no fall {np.mean(walk_ok[b]):.0%}" if walk_ok[b] else "")
                 + (f"|ladder {ladder[b]:.1f}" if b in ladder else "")
                 + (f"|data {real[b]:.1f}" if args.reality > 0 else "") for b in bases), flush=True)
             for b in bases:

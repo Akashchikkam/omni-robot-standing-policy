@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1]"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1]"""
 import sys
 import time
 
@@ -16,8 +16,9 @@ from step_table_check import make
 
 args = sys.argv[1:]
 H = float(args[args.index("--harness") + 1]) if "--harness" in args else 0.0
+V = float(args[args.index("--speed") + 1]) if "--speed" in args else 0.0      # forward speed, body units (walking runs, §5.97)
 names = args[1].split(",") if len(args) > 1 and not args[1].startswith("--") else ["asimov", "op3", "n1", "g1fast", "h1", "apollo"]
-play_all.robot_spec = lambda n: robots.build_holdout_spec(n) if n in robots.UNSEEN else robots.base_spec(n)[0]   # viewing only
+play_all.robot_spec = lambda n: robots.build_holdout_spec(n) if n in robots.HOLDOUT else robots.build_extra_spec(n) if n in robots.EXTRA else robots.base_spec(n)[0]   # viewing only
 GAP, WAIT, SECS = 1.4, 2.0, 12.0
 
 act, _, cfg = load_policy(args[0])
@@ -39,7 +40,7 @@ def start(i):
 
 
 obs = [start(i) for i in range(len(envs))]
-print(f"{args[0]}, harness {H:g}. Robots, one end of the row to the other: {', '.join(names)}", flush=True)
+print(f"{args[0]}, harness {H:g}, speed {V:g}. Robots, one end of the row to the other: {', '.join(names)}", flush=True)
 
 
 def tick(show=True):
@@ -50,7 +51,7 @@ def tick(show=True):
                 obs[i] = start(i)
         else:
             if t[i] == int(WAIT * 50):
-                e.set_command([0, 0, 0], stepping=True)
+                e.set_command([V, 0, 0], stepping=True)
             obs[i], _, term, _, _ = e.step(act(obs[i]))
             t[i] += 1
             s = t[i] / 50 - WAIT
@@ -72,7 +73,7 @@ if "--test" in args:                                   # no window: 4 s of every
     sys.exit("test ok")
 with mujoco.viewer.launch_passive(cm, cd) as v:
     v.cam.lookat[:] = [0, (len(envs) - 1) * GAP / 2, 0.7]
-    v.cam.distance, v.cam.elevation, v.cam.azimuth = 1.1 * len(envs) * GAP + 2, -10, 180
+    v.cam.distance, v.cam.elevation, v.cam.azimuth = 1.1 * len(envs) * GAP + 2, -10, 135 if V else 180
     while v.is_running():
         t0 = time.time()
         tick()

@@ -103,6 +103,12 @@ class AsimovStandEnv(gym.Env):
         self.h_now = 0.0          # strength applied right now (§5.82)
         self.step_motion = False  # §5.83 built-in step table (set_step_motion)
         self.weight_first, self._hold, self._hold_t = False, 0, 0.0   # §5.88 weight first, then lift
+        self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
+        self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
+        self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.wait_free = False    # §5.93 waiting earns (almost) nothing
+        self.fall_pen_step = None # §5.93 cost of a fall while stepping (None = the same as standing)
+        self.own_shift = False    # §5.91 the harness does not push sideways while the robot waits for its weight shift
         self.task = task
         # Per-joint action range: joint_limits maps a joint-name keyword to its own limit, e.g.
         # {"hip_yaw": 3.0, "knee": 3.0}; other joints use action_limit. self.action_limit is a
@@ -302,6 +308,7 @@ class AsimovStandEnv(gym.Env):
         self.h_s = float(self.harness.get(self.body_var.get("base", self.robot) if self.body_var else self.robot, 0.0))
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
+        self._stand_w = self._foot_width()       # §5.95 feet this far apart sideways in the stand pose
         self._com_ref = self._com_offset()       # CoM vs feet in the stand pose (feet origins aren't sole centres)
         if self.bad_start:                       # proper-stance reference, before any perturbation
             stance_ref = self._stance()
@@ -331,6 +338,9 @@ class AsimovStandEnv(gym.Env):
         self._sw_prev, self._sw_done = np.zeros(2, bool), np.zeros(2, bool)
         if self.weight_first:                            # every episode starts with the weight shift
             self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
+        self._roll, self._out = 0.0, np.zeros(2)
+        self._amp, self._v_avg = 0.0, np.zeros(3)
+        self._mv_t, self._cmd_t, self._cmd_was, self._spd = 0, 0, None, [0.0, 0.0]            # §5.97 ticks told to step / walk; speed reached, speed asked
         if getattr(self, "walk", None):
             self._sample_command()
             self._air_before = np.zeros(2)
@@ -403,6 +413,9 @@ class AsimovStandEnv(gym.Env):
                 self.phase = (self.phase + DT_CTRL / (self.STRIDE_T * np.sqrt(max(self.pelvis_z0, 0.05) / 9.81))) % 1.0
             else:
                 self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
+            self._update_shift()
+            if self.walk_table:
+                self._update_walk()
 
         g = self._gravity_in_base()
         tilt2 = g[0] ** 2 + g[1] ** 2
@@ -431,7 +444,8 @@ class AsimovStandEnv(gym.Env):
         if blown:                                # simulation exploded: count it as a fall, never a huge reward (§5.45)
             fell, reward = True, 0.0
         if fell:
-            reward -= getattr(self, "fall_pen", 50.0)
+            stepping = self.fall_pen_step is not None and getattr(self, "walk", None) and self._moving()
+            reward -= self.fall_pen_step if stepping else getattr(self, "fall_pen", 50.0)
         truncated = self.steps >= self.max_steps
         self._track_behaviour(g)
         info_bh = {"behaviour": self._behaviour_summary(fell)} if (fell or truncated) else {}
@@ -442,6 +456,8 @@ class AsimovStandEnv(gym.Env):
                                                                        "since_push": self.steps - self.last_push_step,
                                                                        "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
                                                                        "step_score": self._steps_made / self._steps_asked if self._steps_asked >= 2 else None,
+                                                                       "walk_ok": None if not self.walk_table or self._mv_t * DT_CTRL < 3.0 and not (fell and self._moving()) else float(not (fell and self._moving())),
+                                                                       "speed_score": self._spd[0] / self._spd[1] if self._spd[1] > 0 else None,
                                                                        "d": self.body_d, "props": self.body_props()}
 
     def _recover_reward(self, tilt2, dz, pose_err, jvel, torque, action):
@@ -464,7 +480,7 @@ class AsimovStandEnv(gym.Env):
         corrective = (self._corrective_step_terms(contact, first_contact)
                       if self.task in ("recover7", "recover8", "recover9") else 0.0)
         self.air_time = np.where(contact, 0.0, self.air_time + dt)
-        if getattr(self, "walk", None) and self.stepping and not np.any(np.abs(self.cmd) > 1e-6):
+        if getattr(self, "walk", None) and self._moving() and (self.walk_table or not np.any(np.abs(self.cmd) > 1e-6)):
             return self._step_reward(tilt2, dz, contact, foot_speed2, action)
         if getattr(self, "walk", None) and np.any(np.abs(self.cmd) > 1e-6):
             return self._walk_reward(tilt2, dz, contact, first_contact, air_before=self._air_before, foot_speed2=foot_speed2,
@@ -908,9 +924,13 @@ class AsimovStandEnv(gym.Env):
             # §5.84 the place to hold sways with the rhythm; following its speed too keeps it on time (was 1/4 stride late)
             y, vy = self.sway()
             away = away - y * np.array([-fy, fx])
-            fh = -kh * away - 2.0 * np.sqrt(kh * M) * (d.qvel[:2] - vy * np.array([-fy, fx]))
+            v_go = self._amp * np.sqrt(g * h) if self.walk_table else 0.0     # §5.97 it walks along at the asked speed
+            fh = -kh * away - 2.0 * np.sqrt(kh * M) * (d.qvel[:2] - vy * np.array([-fy, fx]) - v_go * np.array([fx, fy]))
         else:
             fh = -kh * away - 2.0 * np.sqrt(kh * M) * d.qvel[:2]
+        if self.own_shift and self.weight_first and self._hold is not None:
+            side = np.array([-fy, fx])             # §5.91 waiting for the weight shift: no sideways push, the policy does it
+            fh = fh - (fh @ side) * side
         fh *= min(1.0, 0.5 * M * g / (np.linalg.norm(fh) + 1e-9))        # at most half the body weight
         d.xfrc_applied[1, :] = 0.0
         d.xfrc_applied[1, :2] = s * fh
@@ -1053,6 +1073,12 @@ class AsimovStandEnv(gym.Env):
         w, r = self.walk, self.np_random
         if w.get("fixed"):
             return
+        if self.walk_table:                          # §5.97 stand, step in place (20 % of the rest), or walk forward
+            self.cmd, self.stepping = np.zeros(3), bool(r.random() >= w["stand_p"])
+            self._sw_prev = np.zeros(2, bool)
+            if self.stepping and r.random() >= 0.2:
+                self.cmd[0] = r.uniform(0.2, 1.0) * w["scale"] * self.WALK_MAX[0]
+            return
         if w.get("step_only"):                       # §5.79 stage 1: stand still, or step in place to the rhythm
             self.cmd, self.stepping = np.zeros(3), bool(r.random() >= w["stand_p"])
             self._sw_prev = np.zeros(2, bool)
@@ -1082,8 +1108,12 @@ class AsimovStandEnv(gym.Env):
     STEP_BEND = np.radians(33.0)     # knee, 163 -> 130
     STEP_TABLE = dict(hip_pitch=-0.5, knee=1.0, ankle_pitch=-0.5)      # share of the knee's bend per joint
 
-    def set_step_motion(self, on=True, weight_first=False):
+    def set_step_motion(self, on=True, weight_first=False, own_shift=False, shift_roll=False, land_wide=0.0):
+        self.land_wide = float(land_wide) if on else 0.0
+        self.shift_roll = bool(on and weight_first and shift_roll)
+        self.WEIGHT_FIRST = 0.9 if self.shift_roll else 0.7      # §5.93 with the shift in the table: lift at 90 %
         self.step_motion, self.weight_first = bool(on), bool(on and weight_first)
+        self.own_shift = bool(on and own_shift)
 
     # §5.88 WEIGHT FIRST, THEN LIFT, the same for every robot. Robots fell toward the foot they lifted: the rhythm raised
     # it while the weight was still in the middle. Now the rhythm waits just before each lift until the balance point
@@ -1099,6 +1129,74 @@ class AsimovStandEnv(gym.Env):
         n = np.hypot(fx, fy) + 1e-9
         v = d.subtree_linvel[1]
         return (self._com_offset() - self._com_ref)[1] + (-fy * v[0] + fx * v[1]) / n / np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+
+    # §5.93 rows t1 / t4 of the step table, "body sideways over the standing foot", the same for every robot: while the
+    # rhythm waits, both hips and ankles roll toward the standing foot, a little more every tick, until the balance point is
+    # there (so each body gets the few degrees it needs); during the lift the roll goes back to 0.
+    SHIFT_MAX = np.radians(12.0)
+    SHIFT_RATE = 0.4                 # rad per body time unit sqrt(L / g)  (~80 deg/s at L = 0.75 m); chosen with diag/shift_speed.py
+
+    def set_step_pay(self, wait_free=False, fall_pen_step=None):
+        self.wait_free, self.fall_pen_step = bool(wait_free), fall_pen_step
+
+    # §5.95 LAND WIDE, the same for every robot: the lifted foot used to land 4-6 cm from the other one (stand: 21-33 cm) and
+    # the robot tipped over sideways. The lifting leg's hip rolls outward by land_wide x the missing foot distance / leg
+    # length (at most 20 deg), and eases back once the foot is down.
+    OUT_MAX, OUT_RATE = np.radians(20.0), 0.8       # rate: rad per body time unit sqrt(L / g)
+
+    def _foot_width(self):
+        d = self.data
+        fx, fy = d.xmat[1].reshape(3, 3)[:2, 0]
+        gap = d.xpos[self.foot_bodies[0]][:2] - d.xpos[self.foot_bodies[1]][:2]
+        return float(-fy * gap[0] + fx * gap[1]) / (np.hypot(fx, fy) + 1e-9)
+
+    def _update_out(self):
+        L = max(self.pelvis_z0, 0.05)
+        lifting = self._swing() if self._moving() and self._hold is None else np.zeros(2, bool)
+        miss = np.clip(self.land_wide * (self._stand_w - self._foot_width()) / (0.9 * L), 0.0, self.OUT_MAX)
+        step = self.OUT_RATE * np.sqrt(9.81 / L) * DT_CTRL
+        self._out = self._out + np.clip(np.where(lifting, miss, 0.0) - self._out, -step, step)
+
+    # §5.97 THE TABLE WALKS, the same for every robot: at speed v (body units) each foot, seen from the hip, goes back at speed v
+    # while it is on the floor (60 % of the stride) and swings forward again while it is lifted: hip pitch +-v rad (3 stride units
+    # x 0.6 / 2 / a leg of 0.9 L), ankle the opposite so the sole stays flat. v = 0 is stepping in place, exactly as before.
+    def set_walk_table(self, on=True, speed_line=False):
+        self.walk_table, self.speed_line = bool(on), bool(speed_line)
+
+    def _update_walk(self):
+        w0 = np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+        want = float(self.cmd[0]) if self._moving() else 0.0
+        self._amp = self._amp + float(np.clip(want - self._amp, -0.1 * w0 * DT_CTRL, 0.1 * w0 * DT_CTRL)) if self._moving() else 0.0
+        v = self._body_velocity()
+        self._v_avg = self._v_avg + (v - self._v_avg) * min(1.0, DT_CTRL * w0 / (0.5 * self.STRIDE_T))     # mean over ~half a stride
+        self._cmd_t = self._cmd_t + 1 if self._moving() and want == getattr(self, "_cmd_was", None) else 0
+        self._cmd_was = want
+        if self._moving():
+            self._mv_t += 1
+            if want > 0.02 and self._cmd_t * DT_CTRL > 1.0:          # score: speed reached / asked, after 1 s to get going
+                self._spd[0] += v[0]
+                self._spd[1] += want
+
+    def stride(self):
+        """Hip pitch of each leg now (left, right), rad, + = foot forward: -v -> +v while lifted, +v -> -v on the floor."""
+        p = np.array([self.phase, (self.phase + 0.5) % 1.0])
+        return self._amp * np.where(p < self.SWING, -np.cos(np.pi * p / self.SWING), 1.0 - 2.0 * (p - self.SWING) / (1.0 - self.SWING))
+
+    def _half_width(self):
+        if self.walk_table:                          # feet apart sideways only: while walking they are also apart fore / aft
+            return 0.5 * abs(self._foot_width())
+        d = self.data
+        return 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2]))
+
+    def _update_shift(self):
+        if self.land_wide:
+            self._update_out()
+        if not self.shift_roll:
+            return
+        waiting = self._moving() and self._hold is not None
+        want = self.SHIFT_MAX * (0.0 if not waiting else 1.0 if self._hold == 0 else -1.0)
+        step = self.SHIFT_RATE * np.sqrt(9.81 / max(self.pelvis_z0, 0.05)) * DT_CTRL
+        self._roll += float(np.clip(want - self._roll, -step, step))
 
     def _advance_phase(self):
         w0 = np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
@@ -1122,9 +1220,9 @@ class AsimovStandEnv(gym.Env):
     def sway(self):
         """§5.84 where the CoM should be sideways now (left +, m from the middle of the feet) and its speed (m/s), stepping
         in place: a pendulum's natural sway, toward the right foot while the left one is up and back. Same formula for all."""
-        d, w0 = self.data, np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
+        w0 = np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
         T = self.STRIDE_T / w0
-        half = 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2]))
+        half = self._half_width()
         A, th = half * (1.0 - 1.0 / np.cosh(w0 * T / 4)), 2 * np.pi * (self.phase - 0.5 * self.SWING)
         if self.weight_first and self._hold is not None:     # waiting: rest where the sway's balance point is at the lift
             th = -np.pi * self.SWING
@@ -1137,7 +1235,21 @@ class AsimovStandEnv(gym.Env):
         if getattr(self, "walk", None) and self._moving():
             for j, idx in self._flex_idx().items():
                 out[idx] = np.array([1.0, -1.0]) * self.STEP_TABLE[j] * self.step_bend()
+            if self.walk_table:                    # forward = negative hip flexion, the ankle takes it back
+                f = self._flex_idx()
+                out[f["hip_pitch"]] -= np.array([1.0, -1.0]) * self.stride()
+                out[f["ankle_pitch"]] += np.array([1.0, -1.0]) * self.stride()
+        if self._roll:
+            out[self._roll_idx()] = self._roll
+        if self.land_wide:                         # + = foot to the left of the body, for both legs
+            r = self._roll_idx()
+            out[r[0]] += self._out[0]
+            out[r[2]] -= self._out[1]
         return out
+
+    def _roll_idx(self):
+        import scene
+        return [scene.POLICY_JOINTS.index(f"{s}_{j}_roll_joint") for s in ("left", "right") for j in ("hip", "ankle")]
 
     def _flex_idx(self):
         import scene
@@ -1165,7 +1277,7 @@ class AsimovStandEnv(gym.Env):
         J, bend, side = self._flex_idx(), self.step_bend(), np.array([1.0, -1.0])
         flex = lambda q, j: side * self.sign[J[j]] * q[self.pol_qadr[J[j]]]
         err = float(np.sum((flex(d.qpos, "knee") - (flex(self.q_default, "knee") + bend)) ** 2)
-                    + np.sum((flex(d.qpos, "hip_pitch") - (flex(self.q_default, "hip_pitch") - 0.5 * bend)) ** 2))
+                    + np.sum((flex(d.qpos, "hip_pitch") - (flex(self.q_default, "hip_pitch") - 0.5 * bend - (self.stride() if self.walk_table else 0.0))) ** 2))
         pose = 1.5 * np.exp(-err / 0.05)
         load = self._foot_loads()
         loaded = float(sum(ld for ld, s in zip(load, swing) if s) / sum(load)) if swing.any() and sum(load) > 0 else 0.0
@@ -1176,7 +1288,7 @@ class AsimovStandEnv(gym.Env):
                 lift += 1.5 * min(1.0, max(0.0, h) / (0.04 * L))
         com = 0.0
         if self.step_motion:                       # §5.84 CoM on its sway: toward the standing foot, not leaning fore / aft
-            half = 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2])) + 1e-6
+            half = self._half_width() + 1e-6
             o = self._com_offset() - self._com_ref
             y, vy = self.sway()
             if self.weight_first:                  # §5.88 paid for the balance point, so it is the same before / during a lift
@@ -1187,7 +1299,7 @@ class AsimovStandEnv(gym.Env):
             if self.weight_first and self._hold is not None:
                 # §5.90 waiting for the shift: no pay for the pose, at most 0.5 for how far the balance point has come.
                 # (v4 stopped at 68 % of the shift, one short of the lift, and earned as much as real stepping.)
-                pose, com = 0.0, 0.5 * float(np.clip(self._balance_side() / y, 0.0, 1.0)) * np.exp(-(o[0] / (0.05 * L)) ** 2)
+                pose, com = 0.0, 0.5 * float(np.clip(self._balance_side() / y, -1.0, 1.0)) * np.exp(-(o[0] / (0.05 * L)) ** 2)
         flight = 1.0 * float(not c.any())
         # §5.81 steps made / steps asked: in each swing window that foot must really leave the floor (> 1 % of leg length)
         for i, b in enumerate(self.foot_bodies):
@@ -1204,10 +1316,23 @@ class AsimovStandEnv(gym.Env):
                 tilt = np.degrees(np.arccos(np.clip((d.xmat[b].reshape(3, 3) @ n)[2], -1.0, 1.0)))
                 tilt_cost += min(1.0, max(0.0, tilt - 5.0) / 10.0)
         drift = float(np.sum(self._body_velocity()[:2] ** 2)) / 0.01          # body units: 0.1 -> cost 1
+        speed = 0.0
+        if self.walk_table:                        # §5.97 follow the speed: mean over half a stride, a body always sways within a step
+            e = self._v_avg - self.cmd
+            drift = (e[0] ** 2 + e[1] ** 2) / 0.01 + e[2] ** 2 / 0.04
+            if self.speed_line and self.cmd[0] > 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
+                share = self._v_avg[0] / self.cmd[0]
+                speed = 2.0 * up * float(np.clip(share if share <= 1.0 else 1.0 - e[0] / max(self.cmd[0], 0.05), 0.0, 1.0))
+            elif np.any(self.cmd):
+                speed = 2.0 * up * np.exp(-(e[0] ** 2 + e[1] ** 2) / 0.0025)
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)
         smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
         self._last_walk_act = np.array(action, copy=True)
-        self._walk_terms = dict(alive=1.0, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
+        alive = 1.0
+        if self.wait_free and self._hold is not None:     # §5.93 waiting earns only the shift's progress, for half a stride
+            alive = pose = speed = 0.0
+            com = com if self._hold_t < 0.5 * self.STRIDE_T * np.sqrt(L / 9.81) else 0.0
+        self._walk_terms = dict(alive=alive, speed=speed, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
                                 tilt=-0.5 * tilt_cost, drift=-0.5 * min(drift, 2.0), slip=-2.0 * min(slip, 1.0),
                                 smooth=-0.02 * smooth, height=-2.0 * dz ** 2 / 0.01)
         return sum(self._walk_terms.values())

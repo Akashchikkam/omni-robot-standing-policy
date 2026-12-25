@@ -1960,3 +1960,129 @@ make 9-14 steps with at most one missed (asimov 14/15, h1 11/12: both 0 in v4); 
   goal (v4: -8..-2 %); the lift needs 70 %. adam_lite and h2 sometimes reach it and then fall (up 1.9 / 1.6 s).
 * Likely why it stays short: the harness does most of the shift during training, so the policy gets little practice doing it alone.
 * Steps fell as the harness faded (n1 94 -> 23 %, asimov 96 -> 54 %), so the shift is what is missing, not the step.
+
+## 5.91 ppo_step_v6: the policy does the weight shift itself (2026-12-25)
+
+* `--own-shift`: while a robot waits for its weight shift, the harness does not push sideways (it still holds height, upright and
+  fore / aft). During a lift it helps as before. Waiting pay now also falls when the balance point moves the wrong way.
+* Can they do the shift? (`diag/can_shift.py`, policy standing + roll on hips and ankles): yes with 0.2-4.4 deg on 7 of 8 robots with no support.
+  **h1 not**: 11.7 deg held upright, not reached within 12 deg without support.
+* Pre-check (`diag/own_shift_check.py`, asimov, n1, g1, h1_2, 3 starts, harness on): the v5 policy alone gets 22-38 % (0 steps, no falls);
+  with the shift added by hand 218 of 221 steps, no falls. So the shift is the missing piece.
+* Run: `scripts/train_step_v6.sh`, 2M from ppo_step_v5, harness from v5's levels (at least 0.4).
+
+**Result (2026-12-25).** Exam, no support: **stood 46/55** (v5 51: adam_lite 3 -> 1/5, h2 4 -> 2/5, apollo 5 -> 4/5), **stepped 0/55**.
+With the harness (1 start): h1_2 11/12, adam_lite 11/12, apollo 5/9, h2 2/11, the other four 0.
+* **Stepping only happened through the training noise** (`diag/noise_steps.py`, no support, 4 starts): with noise asimov, g1, n1 lift a
+  foot in 4 / 4 / 3 of 4 starts, without noise 0 / 0 / 0. The policy itself stops at 34-46 % of the shift (needs 70). So the "steps %" in
+  the training printout (noise on) looks better than the policy is.
+* **Why it stops short: a try that ends in a fall is worth less than waiting.** After a lift without support they fall in 1.0-2.6 s.
+  Discounted (gamma 0.995, fall -100): waiting for ever = about 200; asimov's try (2.21 per tick for 2.6 s) = about 160. My pay check in 5.90
+  compared pay per tick only and left out the falls.
+* Next: waiting pays 0 after one stride, a fall while stepping costs 50 (order: step > try and fall > wait > just fall), the standing guard
+  held to walk_v1_best instead of the run's own start. Check that order with falls included before training.
+
+## 5.93 ppo_step_v7: the step table shifts the weight too, waiting is worth nothing (2026-12-25)
+
+* User's table has two rows "body sideways over the standing foot" (t1, t4). Now built (`--shift-roll`): while the rhythm waits, both hips and
+  ankles roll toward the standing foot (user agreed to add roll) until the balance point is at 90 % of the goal, at most 12 deg; back to 0 during the lift.
+  One rule for all. Speed 0.4 rad per body time unit, from `diag/shift_speed.py` (0.05-0.4, lift at 50 / 70 / 90 %).
+* Pay: waiting earns only the shift's progress for half a stride (`--wait-free`), a fall while stepping costs 10 instead of 100
+  (`--fall-pen-step`). Standing guard copies walk_v1_best (`--stand-from`).
+* **Before any training** (`diag/shift_table_check.py`, v5 policy, 3 starts, 8 s): **no support: asimov 7.8 s (2/3 whole, 54/57 steps), n1 7.4 s
+  (2/3, 44/47)**; g1 1.2, h1 2.0, adam_lite 1.0, apollo 1.5, h1_2 1.5, h2 1.4 s. With the harness 24/24 stay up, 336 of 371 steps (h2 20/39).
+* Worth, falls counted: real stepping 279-644, waiting at most 16. A failed try: g1 +4, h1_2 -2, apollo -26, adam_lite -27, h1 -34, h2 -105,
+  so for those six a try that ends in a fall is still about as good as waiting or worse; they have to learn it under the harness.
+* Run: `scripts/train_step_v7.sh`, 2M from ppo_step_v5, harness 0.7 for all.
+
+**Result (2026-12-25), ppo_step_v7.** Exam, no support, > 80 % of steps needed: **stood 50/55** (v5 51, v6 46), **stepped 10/55** (v4-v6: 0):
+**asimov 5/5 (116/118 steps), t1 4/5 (never trained on, 86/91), apollo 1/5 (up 5.7 s)**. op3 stays up but makes 85/156 steps.
+Others fall after 1.0-2.2 s: n1 2.2, h1 1.8, g1 1.6, r1 1.5, h1_2 1.3, h2 1.3, adam_lite 1.0. h2 stands 2/5.
+* n1 is worse than before the run (v5 policy + table: 7.4 s, 3 starts), its harness had reached 0. g1, h1, adam_lite, apollo, h2 still had 0.55-0.70.
+
+## 5.94 Why n1 and h1_2 fall in v7: the lifted foot lands too close to the other one (2026-12-25)
+
+`WHY=why_v7 scripts/why_fall.sh`, `WHY=foot_width scripts/why_fall.sh` (no support unless said, 5 starts, 2 s standing + 6 s stepping, no noise).
+* **Foot distance when the next lift starts: h1_2 4-5 cm (stands at 31-34), n1 5-6 (22-24)**; they then tip over sideways, body to the left (9 of 9 falls).
+  asimov also narrows (20 -> 7-12) but copes. Left-right push alone: n1 5/5, h1_2 0/4 but 4.5 s; front-back push: h1_2 4/4, n1 2/5.
+* Not the motors: none at the limit, 3x torque limits changes nothing. No commands at their limit.
+* n1 got worse during v7: v5 + table 5.8 s (4/5), 0.5M 4.3, 1.0M 5.3 (4/5), 1.5M 3.8, 2.0M 2.2 (0/5). Its harness reached 0 at about 1M.
+  With only 0.1 harness the final policy is 5/5. h1_2 never could: 1.5-1.7 s at every checkpoint; needs 0.25 harness to stay up.
+* Fix test, no training: the lifting leg's hip also rolls outward by gain x missing foot distance / leg length. gain 0 -> 1:
+  n1 2.2 -> 5.6 s (0/5 -> 4/5), h1_2 1.7 -> 3.8, g1 1.6 -> 2.8, asimov stays 6.0 (5/5). Fewer steps made (n1 26/53), so it needs training.
+  gain 1.5 is worse for asimov and n1 (3/5, 0/5).
+
+## 5.95 ppo_step_v8: land the foot wider, gentler harness that can come back (2026-12-25)
+
+* `--land-wide 0.75` (stand_env `_update_out`): the lifting leg's hip rolls outward by 0.75 x missing foot distance / leg length, max 20 deg. One rule for all.
+* `--harness-gentle`: **found: a harness that reached 0 could never come back** (that is n1 and asimov in v7). Now it fades by 0.05 below 0.3 and comes
+  back, up to 0.7, when a robot survives < 60 % of its episodes on average.
+* Check before training (`diag/land_wide_check.py`, v7 policy, 4 starts, 6 s stepping, no support), seconds up as in v7 -> wide 0.75:
+  n1 2.4 -> 6.0 (4/4, but 22/44 steps), g1 1.6 -> 2.9, h1 1.8 -> 2.0, h1_2 1.7 -> 2.8, asimov 6.0 -> 6.0, adam_lite 1.3 -> 1.4, h2 1.7 -> 1.8,
+  **apollo worse: 5.4 -> 3.6**. h2's feet still land in line (-4 % of the stand width), so its cause is not fixed. Harness 0.7: 32/32 starts stay up, h2 24/48 steps.
+* Run: `scripts/train_step_v8.sh`, 2M from ppo_step_v7, harness starts asimov 0.1, n1 0.2, h1_2 0.4, apollo / h2 0.7, others 0.55.
+
+**Result (2026-12-25), ppo_step_v8.** Exam, no support: **stood 52/55** (v7 50), **stepped 13/55** (v7 10): t1 5/5 (never trained on; v7 4/5),
+asimov 4/5 (v7 5/5; up 10 s in all 5, steps 102/117), **n1 3/5, up 8.5 s (v7 0/5, 2.2 s)**, r1 1/5 (never trained on), op3 up 10 s but 95/177 steps.
+* Still fall, seconds up (v7 -> v8): g1 1.6 -> 1.7, h1 1.8 -> 2.3, h1_2 1.3 -> 1.7, h2 1.3 -> 1.3, adam_lite 1.0 -> 1.0, **apollo worse 5.7 -> 2.2**.
+* The returning harness was used: n1 and asimov moved between 0 and 0.05 in the second half.
+* Harness hardly faded for the robots that fall: end g1 0.40, h1 0.55, apollo 0.70, h2 0.70, adam_lite 0.47 (h1_2 0.20). To fade it needs > 80 % survival
+  AND > 60 % steps: h1 survives 19 s but makes 36 % of its steps in training (9/9 in the noise-free harness test); the others survive 13-14 of 20 s.
+  Not yet checked why training is so much worse than the noise-free harness test.
+
+## 5.96 Why the harness does not fade: falls after STOPPING are counted, not falls while stepping (2026-12-25)
+
+`diag/train_vs_test.py` rebuilds real training episodes (v8 policy, harness where v8 ended, 10-20 episodes) and removes one difference at a time;
+`diag/after_stop.py` (exact body, no noise, 4-6 starts) looks at the moment the harness lets go.
+* As in training, g1, h1, apollo, h2, adam_lite, h1_2: **0 falls while stepping**. They fall when told to stand, where the harness is off, mostly
+  0.1-4 s after it let go (g1 11 of 13 falls in 20 episodes, apollo 9 of 10, adam_lite 5 of 6, h1_2 6 of 8, h2 4 of 7). "Always stepping": 5 of the 6
+  survive 100 % (g1 94 %). The fade rule needs > 80 % survival of the whole episode, so the harness stays for a reason that is not stepping.
+* When it lets go the feet are too close: h2 4 % of the stand width, h1_2 38, adam_lite 50 -> all fall (4/4 each); apollo 70 -> 3/5; g1 59 -> 1/6;
+  h1 84, asimov 62, n1 60 -> 0/6. They never widen the stance again. (A link, not proven to be the only cause: apollo falls at 70 %.)
+* h1 is different: it survives, but steps 55 % (needs 60). Exact body 75 %, nothing changed 93 %: body changes, bad starts and noise together.
+* h2 makes only ~50 % of its steps even in the clean case, so it will stay stuck on the steps rule too.
+* asimov (harness 0) falls while stepping: 10 of 20 episodes with training noise. n1 2 of 20.
+* scripts/why_fall.sh: extra arguments per robot with "+", e.g. g1fast+20+short.
+
+## 5.97 Walking directly: ppo_walk_v3 (2026-12-25)
+
+User: stop adding a fix per fall on stepping; learn walking properly, in one policy that can be reused. Agreed: 2M test first, then a bigger run (~20M).
+* **One task: forward speed** (0 = step in place) + standing. `--walk-table`: at speed v (body units) each leg swings +-v rad at the hip, back while the
+  foot is on the floor, forward while lifted, ankle the opposite; same formula for all robots. v = 0 is the v8 stepping.
+* Pay: + up to 2.0 for the speed (mean over half a stride), drift counted against the asked speed, turning costs. Rest of the guide unchanged.
+* **Harness**: it damped all forward speed (fought walking); now it moves along at the asked speed. It fades / returns on falls while stepping or
+  walking only (§5.96), and fades only with > 60 % steps and > 50 % of the asked speed.
+* Before training (v8 policy; `diag/walk_exam.py`, `diag/walk_table_only.py`): it hardly moves forward (asimov 13 %, n1 0 % of the distance, harness 1), but
+  with the policy's corrections halved 73 % and 81 %: the table is right, the old policy resists. Pay per step at 0.1, harness 0.7: staying put 1.6 / 0.4,
+  moving 3.9 / 3.6 (asimov / n1). g1 does not go forward even at half.
+* No support, v8: walked 0 of 3 at 0.05 and 0.1 on asimov, n1, g1, apollo.
+* Run: `scripts/train_walk_v3.sh`, 2M from ppo_step_v8, robots asimov, n1, generated bodies; speeds up to 0.08 -> 0.15. Not done yet: fading out the table itself.
+
+**Result (2026-12-25), ppo_walk_v3 (2M).** No support, 5 starts, 8 s. **First forward walking**: metres gone at speed 0 / 0.05 / 0.1 (asked at 0.1):
+asimov +0.15 / 0.52 / 1.01 (1.98), op3 0.12 / 0.31 / 0.52 (1.32, never trained on), **n1 0.54 / 0.58 / 0.62 (2.09): drifts forward whatever the command, so
+its "walked 5/5" at 0.05 is not real walking**, t1 0.18 / 0.18 / 0.19: steps in place. g1, h1, h1_2, apollo, r1 fall after 2-4 s.
+Stood 50/55 (v8 52; h2 3/5), stepped in place 21/55 (v8 13): asimov, n1, t1, op3 5/5 each, r1 1/5.
+* `diag/why_slow.py`: **still improving at the end**: asimov at 0.1 went -0.27, -0.29, +0.52, +1.00 m at 0.5, 1, 1.5, 2M (up 1.8, 3.8, 8, 8 s).
+* The policy still works against the table's leg swing at 0.1 (-19 % t1, -21 % asimov); 61-73 % of the hip swing is reached. A longer stride in the table makes asimov fall.
+* **Speed pay has no pull from far away**: at 0.1 asked it pays 0.04 of 2 for 0 % of the speed, 0.21 for 25 %, 0.74 for 50 %. Robots that do not
+  move yet (t1, n1) hardly notice a small gain. A straight line (pay = share of the speed reached) would pull everywhere.
+
+## 5.98 The long walking run: ppo_walk_v4 (2026-12-25)
+
+* `--speed-line`: speed pay = share of the asked speed reached (max 2, too fast loses the same way), the same for every robot. Check (v3 policy, harness 0.4,
+  speed 0.1): t1 at 27 % of the speed earns 0.47 (was 0.19), asimov at 94 % 1.76 (was 1.65). With that harness n1 reaches 92 % of the speed, t1 27 %.
+* Run: `scripts/train_walk_v4.sh`, 20M from ppo_walk_v3 (~6 h), asimov, n1, generated bodies, harness starts 0.1 / 0.2 / 0.4, speeds up to 0.10 -> 0.16.
+  Look at the 5M checkpoint; stop if n1 still ignores the command.
+* **5M checkpoint, no support, 5 starts, 8 s** (metres at speed 0 / 0.05 / 0.1, asked at 0.1): asimov 0.26 / 0.85 / 1.24 (1.98), n1 0.83 / 1.13 / 1.40 (2.09),
+  t1 0.38 / 0.53 / 0.77 (2.05, never trained on). 45/45 stay up, 40/45 count as walked, all 40 then stood 3 s. All three now respond to the command
+  (v3: n1 and t1 did not), but all creep forward when told to step in place, n1 most and more than in v3 (0.54). Run continues.
+
+**Result (2026-12-26), ppo_walk_v4 final (20M).** No support, 5 starts, 8 s, metres at speed 0 / 0.05 / 0.1 (asked at 0.1). **Five robots walk at 0.05
+(25/25 starts), four of them at 0.1 (20/20), three of the five never trained on:**
+asimov 0.35 / 0.91 / 1.43 (1.98), n1 0.66 / 1.18 / 1.63 (2.09), t1 0.28 / 0.67 / 1.08 (2.05), r1 0.54 / 0.94 / 1.49 (2.16), op3 0.17 / 0.36 / 0.53 (1.32, 40 %: not passed).
+All that passed then stood 3 s. **g1, h1, h1_2 (0/15 each) and apollo (0/10 walking) still fall** after 1.5-5 s.
+* **Standing got worse: 42/55** (v3 50, v8 52): h1 0/5, h2 0/5, adam_lite 3/5. None of them is in this run. Checkpoints 5 / 10 / 15 / 20M: h1 3, 5, 0, 0 of 5;
+  h2 0 at all four. The standing guard only covers the robots being trained.
+* Gain slowed after 10M: metres at 0.1 at 5 / 10 / 20M: asimov 1.24, 1.56, 1.43; n1 1.40, 1.58, 1.63; t1 0.77, 1.04, 1.08. r1 keeps its balance better at 20M
+  (14/15 starts pass; 15M 5/9, 10M 7/9).
+* Still open: creeping forward at speed 0 (0.2-0.7 m in 8 s), about 40-80 % of the asked distance at 0.1, op3 misses steps when stepping in place (102/141).

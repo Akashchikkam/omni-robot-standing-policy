@@ -7,7 +7,7 @@ import time
 
 run = sys.argv[1]
 log, best, nxt, warned = f"logs/{run}.log", {}, 200_000, 0
-script = "scripts/train_step_" + run.split("_")[-1] + ".sh"
+script = "scripts/train_" + run.split("_", 1)[1] + ".sh"
 time.sleep(8)
 while True:
     try:
@@ -20,10 +20,10 @@ while True:
     per = [x for x in lines if "per robot" in x]
     if upd and per:
         n = int(re.search(r"\| +([\d,]+) steps", upd[-1])[1].replace(",", ""))
-        now = {r: (float(up), float(h), int(st) if st else None) for r, up, h, st in
-               re.findall(r"([a-z0-9_]+) +([\d.]+)\|[\d.]+\|\d+%\|harness ([\d.]+)(?:\|steps (\d+)%)?", per[-1])}
+        now = {r: (float(up), float(h), int(st) if st else None, sp, ok) for r, up, h, st, sp, ok in
+               re.findall(r"([a-z0-9_]+) +([\d.]+)\|[\d.]+\|\d+%\|harness ([\d.]+)(?:\|steps (\d+)%)?(?:\|speed (-?\d+)%)?(?:\|no fall (\d+)%)?", per[-1])}
         low = []
-        for r, (_, h, st) in now.items():
+        for r, (_, h, st, _, _) in now.items():
             if st is not None and n > 164_000:
                 best[r] = max(best.get(r, 0), st)
                 if st < best[r] - 30:
@@ -31,7 +31,7 @@ while True:
         if n >= nxt or (len(low) >= 3 and n > warned + 200_000):
             keep = re.search(r"keep [\d.]+", upd[-1])
             print(f"{'STEPS FALLING (' + ', '.join(low) + ') ' if len(low) >= 3 else ''}at {n} ({keep[0] if keep else ''}): "
-                  + "; ".join(f"{r} up {u:.0f}s harness {h:.2f} steps {s}%" for r, (u, h, s) in now.items()), flush=True)
+                  + "; ".join(f"{r} up {u:.0f}s harness {h:.2f} steps {s}%" + (f" speed {sp}%" if sp else "") + (f" no fall {ok}%" if ok else "") for r, (u, h, s, sp, ok) in now.items()), flush=True)
             if len(low) >= 3:
                 warned = n
             while nxt <= n:
