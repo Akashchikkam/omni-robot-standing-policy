@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png [--at 1.2,3.4] | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
 import sys
 import time
 
@@ -86,9 +86,16 @@ if "--picture" in args or "--video" in args:           # no window: one picture 
 
     if "--picture" in args:
         from PIL import Image
-        for _ in range(350):
+        out = args[args.index("--picture") + 1]
+        at = [float(x) for x in args[args.index("--at") + 1].split(",")] if "--at" in args else [5.0]      # seconds into the walk
+        for k in range(int((WAIT + max(at)) * 50)):
             tick()
-        Image.fromarray(shot()).save(args[args.index("--picture") + 1])
+            now = round((k + 1) / 50 - WAIT, 2)
+            if now in at:
+                tilt = [np.degrees(np.arccos(np.clip(e.data.xmat[1][8], -1, 1))) for e in envs]
+                lift = [abs(e.data.xpos[e.foot_bodies[0]][2] - e.data.xpos[e.foot_bodies[1]][2]) * 100 for e in envs]
+                print(f"{now:.2f} s  tilt deg " + " ".join(f"{x:4.0f}" for x in tilt) + "  foot lift cm " + " ".join(f"{x:4.1f}" for x in lift), flush=True)
+                Image.fromarray(shot()).save(out if len(at) == 1 else out.replace(".png", f"_{now:.2f}.png"))
         sys.exit("picture saved")
     import subprocess                                  # scripts/video_encoder.swift, compiled: swiftc -O scripts/video_encoder.swift -o post_kit/.enc
     out = args[args.index("--video") + 1]

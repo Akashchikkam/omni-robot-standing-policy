@@ -2153,3 +2153,11 @@ it stayed up 6 s in v5 and in the final v6).
 * `diag/speed_loop.py` (on the 6M checkpoint): stride + 0.2 x the summed speed error. At 0.05 it reaches the asked speed (asimov 0.033 -> 0.051, r1 0.043 -> 0.051, toddlerbot
   0.008 -> 0.049), but at 0.1 asimov, g1, h1, h2, r1 fall: the strides get longer than any in training. It would have to be trained in.
 * apollo and adam_lite still fall after ~2-3 s; apollo's support got down to 0.15-0.25, adam_lite's to 0.10. Causes not checked yet.
+
+## 5.105 Walk v6 best: new starts, and real-robot flaws (2026-12-26)
+
+* **New starts** (`diag/verify_walk.py`, seeds 1000+, 10 per speed, 8 s, no support), passed at 0.05 / 0.1: h2, h1_2, asimov, n1, r1 10/10 and 10/10 | t1 7 / 10 (never fell, too slow) |
+  g1 9 / 7 (4 falls). Total 133/140. A bit weaker than 5.104 says for g1 and t1. Policy off: 0/21 stay up (1.3-2.1 s). berkeley, op3 not run.
+* **Flaws it was not trained on** (`diag/walk_realgap.py`, speed 0.1, 5 new starts, same 7 robots), passed of 35: clean 35 | noisy sensors + estimated body speed / height 26 |
+  20 ms command delay 20 | both 18 | **40 ms delay 0 (all fall after 4-5 s)**. g1 0/5 in every flawed case; asimov 1/5 and t1 0/5 at 20 ms; n1, r1, h1_2 5/5 at 20 ms.
+* Not covered: the weight-first gate and the landing width use the simulator's exact CoM and foot positions; a real robot has to estimate them.
