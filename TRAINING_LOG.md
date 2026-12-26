@@ -2140,3 +2140,16 @@ Three starts, 6 s at 0.1: talos 0.53 of 1.95 m, berkeley 0.62 of 1.42, toddlerbo
 
 ppo_direct.py: the harness goes up not only when < 60 % of the last episodes are fall-free but also when a robot makes < 50 % of its steps or < 25 % of the asked
 speed (last 10-20 episodes; it fades at > 60 % and > 50 %). Same rule for every robot. `scripts/train_walk_v6.sh`: 10M (~3 h), all 8 robots + generated bodies.
+
+## 5.104 Walk v6 result: the 8M checkpoint is the best walker = runs/ppo_walk_v6_best (2026-12-26)
+
+No support. All 14 stand 10 s (3 starts). Walk exam, 5 starts, 8 s, passed at speed 0 / 0.05 / 0.1, metres at 0.1:
+asimov 5/5/5 1.51 | n1 5/5/5 1.72 | h1_2 5/5/5 1.51 | h2 5/5/5 1.72 | r1 5/5/5 1.68 | t1 5/5/5 1.24 | g1 3/5/5 1.67 | h1 5/0/0 1.09 (80/80 steps, 43 % of the asked
+distance, 50 % needed) | berkeley 5/4/2 0.95 | toddlerbot 5/0/5 0.75 | op3 5/0/0 0.32 (waits) | apollo 2/0/0 | adam_lite 0/0/0 | talos 0/0/0 (falls backward, went back 0.80 m;
+it stayed up 6 s in v5 and in the final v6).
+* **The final 10M policy is worse** (apollo stands only 7.1 s; asimov 1.02 m, t1 0.72, h2 1.05; most robots drift 0.2-0.4 m further back). The forward / backward drift
+  wanders from checkpoint to checkpoint (`diag/ckpt_walk.py`), so the best checkpoint has to be picked by test. 8M was picked with 3 of the same starts used here.
+* The support fix (5.103) worked: h1 makes 80/80 steps again (v5: 5/75 at 0.1).
+* `diag/speed_loop.py` (on the 6M checkpoint): stride + 0.2 x the summed speed error. At 0.05 it reaches the asked speed (asimov 0.033 -> 0.051, r1 0.043 -> 0.051, toddlerbot
+  0.008 -> 0.049), but at 0.1 asimov, g1, h1, h2, r1 fall: the strides get longer than any in training. It would have to be trained in.
+* apollo and adam_lite still fall after ~2-3 s; apollo's support got down to 0.15-0.25, adam_lite's to 0.10. Causes not checked yet.
