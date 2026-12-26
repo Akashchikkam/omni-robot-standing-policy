@@ -21,7 +21,7 @@
   .btn { display:inline-flex; align-items:center; gap:7px; padding:9px 18px; border-radius:999px; background:var(--ink);
          color:#fff; text-decoration:none; font-weight:600; font-size:.95rem; }
   .btn:hover { background:#333843; }
-  figure { margin:26px 0; } figure img { width:100%; border-radius:10px; border:1px solid var(--line); display:block; }
+  figure { margin:26px 0; } figure img, figure video { width:100%; border-radius:10px; border:1px solid var(--line); display:block; }
   figcaption { color:var(--muted); font-size:.92rem; margin-top:8px; text-align:center; }
   section { padding:18px 0 8px; border-top:1px solid var(--line); margin-top:28px; }
   h2 { font-size:1.5rem; margin:10px 0 12px; }
@@ -139,17 +139,17 @@
   </table>
 </section>
 
-<section>
+<section id="walking">
   <h2>New: walking (26 December 2026)</h2>
   <figure>
-    <img src="images/walking_8_robots.png" alt="Eight humanoid robots walking under one policy in MuJoCo">
-    <figcaption>One policy, no robot ID, no support, 5 s into the walk. Left to right: Unitree H2, H1-2 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1, Berkeley Humanoid.</figcaption>
+    <video src="videos/walking.mp4" poster="images/walking_video_poster.jpg" controls muted loop playsinline preload="metadata" aria-label="Eight humanoid robots walking under one policy in MuJoCo"></video>
+    <figcaption>Screen recording of the MuJoCo viewer, about 3.5&times; slower than real time. One policy, no robot ID. Left to right: Unitree H2, H1-2, H1 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1. H1 steps too, but too slowly to pass the walking test, so it is not one of the 7.</figcaption>
   </figure>
   <p>A later policy (<code>ppo_walk_v6_best</code>, not in the paper yet) walks 7 humanoids in 5 of 5 starts at both test speeds: Unitree H2,
   H1-2, G1 and R1, Asimov 1, Fourier N1 and Booster T1. R1 and T1 were never used in training. The Berkeley Humanoid
   walks in some starts (4/5 and 2/5).</p>
   <p>A built-in step pattern, the same formula for every robot, moves the legs, and the policy adds the balance. With the
-  policy switched off, all 8 robots in the picture fall within 1.2&ndash;2.6 s. The walk is slow (0.1&ndash;0.2 m/s) with quick,
+  policy switched off, the 7 walking robots and the Berkeley Humanoid all fall within 1.2&ndash;2.6 s. The walk is slow (0.1&ndash;0.2 m/s) with quick,
   short steps, and the robots drift sideways. Unitree H1 is too slow to pass, Robotis OP3 mostly waits, and Apptronik
   Apollo, PNDbotics Adam Lite and PAL TALOS still fall.</p>
   <p><b>Correction to the paper:</b> a unit mix-up left the knees of the generated training bodies almost locked in the standing

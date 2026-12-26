@@ -15,9 +15,9 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 
 ## Newest result (2026-12-26): one policy walks 7 humanoids
 
-![Eight humanoids walking under the same policy in MuJoCo](docs/images/walking_8_robots.png)
+[![Play the video: eight humanoids walking under the same policy in MuJoCo](docs/images/walking_video.jpg)](https://akashchikkam.github.io/omni-robot-standing-policy/#walking)
 
-*One policy, no robot ID, no support, 5 s into the walk. Left to right: Unitree H2, H1-2 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1, Berkeley Humanoid.*
+*Click to play the video (screen recording of the MuJoCo viewer, about 3.5x slower than real time). One policy, no robot ID. Left to right: Unitree H2, H1-2, H1 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1. H1 steps too, but too slowly to pass the walking test, so it is not one of the 7.*
 
 `runs/ppo_walk_v6_best` (the 8 M step checkpoint of walk v6). Test: 5 starts per robot, 8 s, no support. "Passed" = no
 fall, more than 60 % of the asked steps made and at least half of the asked distance covered. Speeds are in body units
@@ -42,7 +42,7 @@ fall, more than 60 % of the asked steps made and at least half of the asked dist
 | PAL TALOS | **never** | 0/5 | 0/5 | falls after 2–3 s |
 
 **How it walks.** A built-in step pattern, the same formula for every robot in body units, moves the legs; the policy
-adds its corrections on top and keeps the balance. With the policy switched off, the 8 robots in the picture all fall
+adds its corrections on top and keeps the balance. With the policy switched off, the 7 walking robots and the Berkeley Humanoid all fall
 within 1.2–2.6 s. In training a support harness holds the robot and fades out as it succeeds. It comes back when a robot
 falls, but also when it stops stepping or moving. Three setup rules (least motor stiffness, stance width, weight-shift
 limit) are the same for all robots.
