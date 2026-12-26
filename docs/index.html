@@ -54,7 +54,7 @@
 <header>
   <h1>One Angle Language for Many Humanoids</h1>
   <p class="subtitle">A single standing policy across 11 robots and 179,540 generated bodies</p>
-  <p class="author">Akash Chikkam</p>  <span class="status">Work in progress: standing works; shove recovery and walking do not yet</span>
+  <p class="author">Akash Chikkam</p>  <span class="status">Work in progress: standing works, 7 robots walk in simulation; shove recovery does not work yet</span>
   <div class="buttons">
     <a class="btn" href="https://github.com/Akashchikkam/omni-robot-standing-policy/blob/new-method-angle-language/docs/paper/paper_preview.pdf" target="_blank" rel="noopener">Paper (PDF)</a>
     <a class="btn" href="https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language" target="_blank" rel="noopener">Code</a>  </div>
@@ -86,9 +86,8 @@
     <p>Trained with PPO on a laptop CPU in MuJoCo simulation, the policy stands 52 of 55 trials (11 robots &times; 5
     starts &times; 10 s), including 15/15 on three robots whose models were never used in training (Unitree R1, Booster
     T1, Robotis OP3), across a 50 cm to 1.8 m size range. We also report what does <i>not</i> work yet: only 42 of 176
-    test shoves are recovered (none above 0.5 m/s), because the policy never takes a recovery step, and three walking and
-    stepping runs produced no steps at all. A reward breakdown shows why: under a walk command, standing still earned
-    more reward than attempting to walk. All results are in simulation only.</p>
+    test shoves are recovered (none above 0.5 m/s), because the policy never takes a recovery step. Newer than the paper: a later policy trained
+    on top of this one walks 7 humanoids. All results are in simulation only.</p>
   </div>
 </section>
 
@@ -141,16 +140,33 @@
 </section>
 
 <section>
+  <h2>New: walking (26 December 2026)</h2>
+  <figure>
+    <img src="images/walking_8_robots.png" alt="Eight humanoid robots walking under one policy in MuJoCo">
+    <figcaption>One policy, no robot ID, no support, 5 s into the walk. Left to right: Unitree H2, H1-2 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1, Berkeley Humanoid.</figcaption>
+  </figure>
+  <p>A later policy (<code>ppo_walk_v6_best</code>, not in the paper yet) walks 7 humanoids in 5 of 5 starts at both test speeds: Unitree H2,
+  H1-2, G1 and R1, Asimov 1, Fourier N1 and Booster T1. R1 and T1 were never used in training. The Berkeley Humanoid
+  walks in some starts (4/5 and 2/5).</p>
+  <p>A built-in step pattern, the same formula for every robot, moves the legs, and the policy adds the balance. With the
+  policy switched off, all 8 robots in the picture fall within 1.2&ndash;2.6 s. The walk is slow (0.1&ndash;0.2 m/s) with quick,
+  short steps, and the robots drift sideways. Unitree H1 is too slow to pass, Robotis OP3 mostly waits, and Apptronik
+  Apollo, PNDbotics Adam Lite and PAL TALOS still fall.</p>
+  <p><b>Correction to the paper:</b> a unit mix-up left the knees of the generated training bodies almost locked in the standing
+  runs. It is fixed since 22 December. The tests on real robot models never used those bodies, so their results stand.</p>
+</section>
+
+<section>
   <h2>What does not work yet</h2>
   <div class="neg">
     <h3>Shoves</h3>
     <p>42 of 176 test shoves are recovered: 35/44 at 0.3 m/s, 7/44 at 0.5 m/s, none at 0.7 or 1.0 m/s. The policy balances
     with its ankles and hips but never discovers a recovery step.</p>
-    <h3>Walking and stepping</h3>
-    <p>Three runs (walk_v1, walk_v2, step_v1) produced no steps at all. A per-term reward breakdown showed that under a walk
+    <h3>The first walking tries</h3>
+    <p>The first three runs (walk_v1, walk_v2, step_v1) produced no steps at all. A per-term reward breakdown showed that under a walk
     command, standing still earned <b>+2.73</b> reward per step, while trying to move earned only +1.20 and often fell.
-    The next attempt rewards the swing leg directly in the angle language, charges a swing foot that still carries weight,
-    and uses a support harness that fades out as the robots learn to step.</p>
+    What fixed it: a built-in step pattern that moves the legs, and a support harness that fades out as the robots
+    learn.</p>
   </div>
   <figure>
     <img src="images/shoves_by_speed.png" alt="Bar chart: shove recovery by push speed">

@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1]"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
 import sys
 import time
 
@@ -71,11 +71,33 @@ if "--test" in args:                                   # no window: 4 s of every
     for _ in range(200):
         tick()
     sys.exit("test ok")
-with mujoco.viewer.launch_passive(cm, cd) as v:
+if "--picture" in args:                                # no window: one picture 5 s into the walk
+    from PIL import Image
+    for _ in range(350):
+        tick()
+    mujoco.mj_comPos(cm, cd); mujoco.mj_camlight(cm, cd)
+    cm.vis.global_.offwidth, cm.vis.global_.offheight = 1920, 1080
+    cam, opt = mujoco.MjvCamera(), mujoco.MjvOption()
+    cam.lookat[:], cam.distance, cam.elevation, cam.azimuth = [0.6, (len(envs) - 1) * GAP / 2, 0.8], 1.0 * len(envs), -8, 180
+    opt.sitegroup[:] = 0
+    r = mujoco.Renderer(cm, 1080, 1920)
+    r.update_scene(cd, cam, opt)
+    Image.fromarray(r.render()[270:850]).save(args[args.index("--picture") + 1])
+    sys.exit("picture saved")
+CLEAN = "--clean" in args
+with mujoco.viewer.launch_passive(cm, cd, show_left_ui=not CLEAN, show_right_ui=not CLEAN) as v:
     v.cam.lookat[:] = [0, (len(envs) - 1) * GAP / 2, 0.7]
     v.cam.distance, v.cam.elevation, v.cam.azimuth = 1.1 * len(envs) * GAP + 2, -10, 135 if V else 180
+    if CLEAN or "--front" in args:
+        v.cam.lookat[0], v.cam.distance, v.cam.azimuth = 0.6, 1.25 * len(envs) + 0.5, 168
+        v.opt.sitegroup[:] = 0
+    v.sync()
+    n, busy = 0, 0.0
     while v.is_running():
         t0 = time.time()
         tick()
-        v.sync()
+        v.sync(state_only=True)                        # the model never changes: copying it every frame made many robots play in slow motion
+        n, busy = n + 1, busy + time.time() - t0
+        if n == 100:
+            print(f"speed check: {busy / n * 1000:.0f} ms per frame (real time needs 20 or less)", flush=True)
         time.sleep(max(0.0, 0.02 - (time.time() - t0)))

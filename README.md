@@ -13,6 +13,47 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 | [`main`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/main) | the **old method** (offsets from each robot's own stand pose, teacher → student → mode switch), unchanged |
 | [`new-method-angle-language`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language) | **this page: the new method** (one angle language, generated bodies, fair training), plus walking work |
 
+## Newest result (2026-12-26): one policy walks 7 humanoids
+
+![Eight humanoids walking under the same policy in MuJoCo](docs/images/walking_8_robots.png)
+
+*One policy, no robot ID, no support, 5 s into the walk. Left to right: Unitree H2, H1-2 and G1, Asimov 1, Fourier N1, Unitree R1, Booster T1, Berkeley Humanoid.*
+
+`runs/ppo_walk_v6_best` (the 8 M step checkpoint of walk v6). Test: 5 starts per robot, 8 s, no support. "Passed" = no
+fall, more than 60 % of the asked steps made and at least half of the asked distance covered. Speeds are in body units
+(0.1 ≈ 0.25–0.3 m/s asked, depending on leg length).
+
+| Robot | In training? | Passed at 0.05 | Passed at 0.1 | Distance in 8 s at 0.1 |
+|---|---|---|---|---|
+| Unitree H2 | yes | 5/5 | 5/5 | 1.72 m |
+| Fourier N1 | yes | 5/5 | 5/5 | 1.72 m |
+| Unitree R1 | **never** | 5/5 | 5/5 | 1.68 m |
+| Unitree G1 | yes | 5/5 | 5/5 | 1.67 m |
+| Asimov 1 | yes | 5/5 | 5/5 | 1.51 m |
+| Unitree H1-2 | yes | 5/5 | 5/5 | 1.51 m |
+| Booster T1 | **never** | 5/5 | 5/5 | 1.24 m |
+| Berkeley Humanoid | no, but used to choose the setup rules | 4/5 | 2/5 | 0.95 m |
+| ToddlerBot | **never** | 0/5 | 5/5 | 0.75 m |
+| Unitree H1 | yes | 0/5 (too slow) | 0/5 (too slow) | 1.09 m |
+| Robotis OP3 | **never** | 0/5 (mostly waits) | 0/5 (mostly waits) | 0.32 m |
+| Apptronik Apollo, PNDbotics Adam Lite | yes | 0/5 | 0/5 | falls |
+| PAL TALOS | **never** | 0/5 | 0/5 | falls after 2–3 s |
+
+**How it walks.** A built-in step pattern, the same formula for every robot in body units, moves the legs; the policy
+adds its corrections on top and keeps the balance. With the policy switched off, the 8 robots in the picture all fall
+within 1.2–2.6 s. In training a support harness holds the robot and fades out as it succeeds. It comes back when a robot
+falls, but also when it stops stepping or moving. Three setup rules (least motor stiffness, stance width, weight-shift
+limit) are the same for all robots.
+
+**Honest limits.** Simulation only. The steps are quick and short (2–2.6 per second, 4–10 cm each), the real speed is
+0.1–0.2 m/s, and the robots drift sideways. The 8 M checkpoint was picked using 3 of these same 5 starts, and it is
+better than the end of the run at 10 M. Shove recovery is still not solved.
+
+Watch it:
+```bash
+.venv/bin/mjpython scripts/play_steps.py runs/ppo_walk_v6_best h2,h1_2,g1fast,asimov,n1,r1,t1,berkeley --speed 0.1 --front
+```
+
 ## New method (2026-12-08 → 2026-12-18): what we built
 
 ![The new method in one picture: 4 ideas, one policy, results](docs/images/new_method_overview.png)
@@ -39,6 +80,11 @@ kept if it is at least as good as the best so far (no-regression rule). Plus a l
 
 **5. Test robots kept out of training.** Unitree R1, Booster T1 and Robotis OP3 were never trained on.
 
+> **Correction (found 2026-12-22):** a unit mix-up left the legs of the *generated* bodies almost locked (knee range
+> 0–2.4° instead of 0–136°) in every run before `ppo_step_v3`, including `ppo_grid_v6`. It is fixed when a body is loaded.
+> The tests on the real robots never used those bodies, so the numbers below stand. With free knees, `ppo_grid_v6_best`
+> still stands on 39 of 40 random generated bodies. The paper PDF does not include this correction or the walking yet.
+
 ## Results so far
 
 ![Standing test per robot](docs/images/standing_per_robot.png)
@@ -50,16 +96,16 @@ kept if it is at least as good as the best so far (no-regression rule). Plus a l
 * **Shoves: not solved** (`runs/ppo_shove_v1_best`, 42/176). Small shoves (0.3 m/s) are mostly recovered; bigger ones
   are not, because the policy leans and pushes with its ankles but never takes a recovery step. Three runs with
   stepping rewards (shove_v1–v3) did not teach it to step.
-* **Walking: not learned yet.** We added a walking command (forward, sideways, turn speeds in body units, the same
+* **Walking: learned on 7 robots since 2026-12-26** (see the top of this page). The first tries failed: we added a walking command (forward, sideways, turn speeds in body units, the same
   scale for every robot) and a step rhythm clock.
   * `ppo_walk_v1` (5 M steps) and `ppo_walk_v2` (1 M): standing kept, **0/44 walking commands followed**. A reward
     breakdown (`scripts/diag/walk_reward_breakdown.py`) showed why: standing still earned *more* reward under a walk
     command (+2.7 per step) than trying to walk.
   * `ppo_step_v1` (1 M, stepping in place only): **0 of 8 robots step.** Random exploration never makes a coordinated
     leg lift, so the lift reward was never found, and H1/H2 standing got worse.
-  * **Next:** a stepping reward that guides the swing leg (knee and hip follow a smooth bend curve in the common angle
-    language), charges a swing foot that still carries weight, and a support harness that fades out. The reward is
-    written (`stand_env.py`, `_step_reward`) but not trained yet.
+  * **What came next:** a stepping reward that guides the swing leg (knee and hip follow a smooth bend curve in the common angle
+    language), charges a swing foot that still carries weight, and a support harness that fades out. The built-in step
+    pattern was the change that made robots step (`TRAINING_LOG.md` §5.84 onward).
 
 **Training speed note:** on a fanless M1 MacBook Air, speed drops from ~2,400 to ~1,350 steps/s after ~2 minutes
 (the chip heats up and slows down), and to ~500 steps/s while checkpoint tests run alongside training.
@@ -77,6 +123,7 @@ kept if it is at least as good as the best so far (no-regression rule). Plus a l
 | `proc_bodies_grid.py`, `build_pool.py` | generate the training bodies into `bodies/` (not in git; rebuild locally) |
 | `check_robots.py` | standing test on all 11 robots |
 | `play.py` | watch a policy in the MuJoCo viewer (run with `mjpython`) |
+| `scripts/play_steps.py` | watch several robots walk side by side, no support |
 | `make_images.py` | the pictures on this page |
 | `scripts/train_*.sh` | one script per training run, with its exact settings |
 | `scripts/diag/` | tests and diagnostics: `shove_check`, `walk_check`, `walk_reward_breakdown`, `eval_ckpts`, … |
