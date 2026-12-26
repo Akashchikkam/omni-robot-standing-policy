@@ -171,6 +171,20 @@ def hbar_chart(path, title, sub, rows, xmax, unit_fmt, legend=None, color_of=Non
     print("->", path)
 
 
+def walking():
+    """Walk test of runs/ppo_walk_v6_best (TRAINING_LOG 5.104): starts passed at speed 0.05 + 0.1, 5 starts each, 8 s, no support."""
+    seen, never, rules = "seen", "never", "rules"
+    res = [("Unitree H2", 10, "10/10", seen), ("Fourier N1", 10, "10/10", seen), ("Unitree R1", 10, "10/10", never), ("Unitree G1", 10, "10/10", seen),
+           ("Asimov 1", 10, "10/10", seen), ("Unitree H1-2", 10, "10/10", seen), ("Booster T1", 10, "10/10", never),
+           ("Berkeley Humanoid", 6, "6/10", rules), ("ToddlerBot", 5, "5/10  (only the faster speed)", never),
+           ("Unitree H1", 0, "0/10  walks, but too slow", seen), ("Robotis OP3", 0, "0/10  mostly waits", never),
+           ("Apptronik Apollo", 0, "0/10  falls", seen), ("PNDbotics Adam Lite", 0, "0/10  falls", seen), ("PAL TALOS", 0, "0/10  falls", never)]
+    col = {seen: BLUE, never: ORANGE, rules: (0x8a, 0x8a, 0x86)}
+    hbar_chart(OUT / "walking_per_robot.png", "One policy, 14 humanoids: walking tests passed",
+               "5 starts at each of 2 speeds, 8 s, no support. MuJoCo simulation.", res, 10, lambda v: f"{v:g}",
+               [("trained on", BLUE), ("never seen in training", ORANGE), ("not trained on, used to choose setup rules", col[rules])], lambda k: col[k])
+
+
 def charts():
     stood = {}
     for ln in Path(RUN, "check.txt").read_text().splitlines():
@@ -182,10 +196,10 @@ def charts():
     rows = [("Standing still", 100 * tot[0] / tot[1], f"{tot[0]}/{tot[1]} starts ({100 * tot[0] / tot[1]:.0f} %)", 0),
             ("Recovering from shoves", 100 * sum(shoves) / (16 * len(shoves)),
              f"{sum(shoves)}/{16 * len(shoves)} shoves ({100 * sum(shoves) / (16 * len(shoves)):.0f} %)", 0),
-            ("Stepping in place", 0.0, "0/8 robots step (not learned yet)", 0),
-            ("Walking on command", 0.0, "0/44 commands (not learned yet)", 0)]
-    hbar_chart(OUT / "results_by_phase.png", "Where the one policy stands today (11 robots, simulation)",
-               "best run per phase: standing ppo_grid_v6_best, shoves ppo_shove_v1_best, stepping ppo_step_v1, walking ppo_walk_v1/v2",
+            ("Walking, first tries (18 Dec)", 0.0, "0/44 commands", 0),
+            ("Walking now (26 Dec)", 50.0, "7/14 robots, both speeds", 0)]
+    hbar_chart(OUT / "results_by_phase.png", "Best result per phase so far (simulation)",
+               "best run per phase: standing ppo_grid_v6_best, shoves ppo_shove_v1_best, walking ppo_walk_v1/v2, now ppo_walk_v6_best",
                rows, 100, lambda v: f"{v:.0f} %")
     rows = [(NICE[r], 100 * stood[r][0] / stood[r][1], f"{stood[r][0]}/{stood[r][1]}", r) for r in ROBOTS if r in stood]
     hbar_chart(OUT / "standing_per_robot.png", "Standing test per robot: 5 starts x 10 s, no shoves",
@@ -305,7 +319,7 @@ def method():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [a for a in sys.argv[1:] if not a.startswith("-")] or ["lineup", "bodies", "charts", "method"]
+    jobs = [a for a in sys.argv[1:] if not a.startswith("-")] or ["lineup", "bodies", "charts", "method", "walking"]
     for j in jobs:
         print(f"== {j}", flush=True)
-        dict(lineup=lineup, bodies=bodies, charts=charts, method=method)[j]()
+        dict(lineup=lineup, bodies=bodies, charts=charts, method=method, walking=walking)[j]()

@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
 import sys
 import time
 
@@ -19,7 +19,7 @@ H = float(args[args.index("--harness") + 1]) if "--harness" in args else 0.0
 V = float(args[args.index("--speed") + 1]) if "--speed" in args else 0.0      # forward speed, body units (walking runs, §5.97)
 names = args[1].split(",") if len(args) > 1 and not args[1].startswith("--") else ["asimov", "op3", "n1", "g1fast", "h1", "apollo"]
 play_all.robot_spec = lambda n: robots.build_holdout_spec(n) if n in robots.HOLDOUT else robots.build_extra_spec(n) if n in robots.EXTRA else robots.base_spec(n)[0]   # viewing only
-GAP, WAIT, SECS = 1.4, 2.0, 12.0
+GAP, WAIT, SECS = float(args[args.index("--gap") + 1]) if "--gap" in args else 1.4, 2.0, 12.0
 
 act, _, cfg = load_policy(args[0])
 envs = [make(r, cfg, H) for r in names]
@@ -71,19 +71,38 @@ if "--test" in args:                                   # no window: 4 s of every
     for _ in range(200):
         tick()
     sys.exit("test ok")
-if "--picture" in args:                                # no window: one picture 5 s into the walk
-    from PIL import Image
-    for _ in range(350):
-        tick()
-    mujoco.mj_comPos(cm, cd); mujoco.mj_camlight(cm, cd)
-    cm.vis.global_.offwidth, cm.vis.global_.offheight = 1920, 1080
-    cam, opt = mujoco.MjvCamera(), mujoco.MjvOption()
-    cam.lookat[:], cam.distance, cam.elevation, cam.azimuth = [0.6, (len(envs) - 1) * GAP / 2, 0.8], 1.0 * len(envs), -8, 180
+if "--picture" in args or "--video" in args:           # no window: one picture 5 s into the walk, or one round as a real-time mp4
+    W, HT = (int(x) for x in (args[args.index("--size") + 1] if "--size" in args else "1920x1080").split("x"))
+    dist, az, el, high = (float(x) for x in args[args.index("--cam") + 1].split(",")) if "--cam" in args else (1.0 * len(envs), 180, -8, 0.8)
+    cm.vis.global_.offwidth, cm.vis.global_.offheight, cm.vis.quality.shadowsize = W, HT, 8192
+    cam, opt, r = mujoco.MjvCamera(), mujoco.MjvOption(), mujoco.Renderer(cm, HT, W)
+    cam.lookat[:], cam.distance, cam.elevation, cam.azimuth = [0.6, (len(envs) - 1) * GAP / 2, high], dist, el, az
     opt.sitegroup[:] = 0
-    r = mujoco.Renderer(cm, 1080, 1920)
-    r.update_scene(cd, cam, opt)
-    Image.fromarray(r.render()[270:850]).save(args[args.index("--picture") + 1])
-    sys.exit("picture saved")
+
+    def shot():
+        mujoco.mj_comPos(cm, cd); mujoco.mj_camlight(cm, cd)
+        r.update_scene(cd, cam, opt)
+        return r.render()
+
+    if "--picture" in args:
+        from PIL import Image
+        for _ in range(350):
+            tick()
+        Image.fromarray(shot()).save(args[args.index("--picture") + 1])
+        sys.exit("picture saved")
+    import subprocess                                  # scripts/video_encoder.swift, compiled: swiftc -O scripts/video_encoder.swift -o post_kit/.enc
+    out = args[args.index("--video") + 1]
+    enc = subprocess.Popen(["post_kit/.enc", out, str(W), str(HT), "50", "12000000"], stdin=subprocess.PIPE)
+    for k in range(int((WAIT + SECS) * 50) - 1):
+        tick()
+        if k >= 50:                                    # 1 s of standing, then the whole walk
+            f = shot()
+            enc.stdin.write(np.dstack([f[:, :, 2], f[:, :, 1], f[:, :, 0], np.full(f.shape[:2], 255, np.uint8)]).tobytes())
+        if k % 100 == 99:
+            print(f"{out}: {k // 50 + 1} of 14 s", flush=True)
+    enc.stdin.close(); enc.wait()
+    print(f"{out} saved, falls: {[n for n, d in zip(names, down) if d] or 'none'}", flush=True)
+    sys.exit()
 CLEAN = "--clean" in args
 with mujoco.viewer.launch_passive(cm, cd, show_left_ui=not CLEAN, show_right_ui=not CLEAN) as v:
     v.cam.lookat[:] = [0, (len(envs) - 1) * GAP / 2, 0.7]

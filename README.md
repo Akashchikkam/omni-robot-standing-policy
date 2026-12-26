@@ -23,6 +23,8 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 fall, more than 60 % of the asked steps made and at least half of the asked distance covered. Speeds are in body units
 (0.1 ≈ 0.25–0.3 m/s asked, depending on leg length).
 
+![Walking tests passed per robot](docs/images/walking_per_robot.png)
+
 | Robot | In training? | Passed at 0.05 | Passed at 0.1 | Distance in 8 s at 0.1 |
 |---|---|---|---|---|
 | Unitree H2 | yes | 5/5 | 5/5 | 1.72 m |
