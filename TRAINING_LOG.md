@@ -2086,3 +2086,57 @@ All that passed then stood 3 s. **g1, h1, h1_2 (0/15 each) and apollo (0/10 walk
 * Gain slowed after 10M: metres at 0.1 at 5 / 10 / 20M: asimov 1.24, 1.56, 1.43; n1 1.40, 1.58, 1.63; t1 0.77, 1.04, 1.08. r1 keeps its balance better at 20M
   (14/15 starts pass; 15M 5/9, 10M 7/9).
 * Still open: creeping forward at speed 0 (0.2-0.7 m in 8 s), about 40-80 % of the asked distance at 0.1, op3 misses steps when stepping in place (102/141).
+
+## 5.99 Three more unseen robots on ppo_walk_v4 (2026-12-26)
+
+Connected in robots.py for tests only (UNSEEN): PAL TALOS (94 kg, pelvis 1.07 m; heavier than any training body) and ToddlerBot 2xc (3.5 kg, 0.31 m;
+about OP3's size). Berkeley Humanoid (16 kg, 0.56 m, no waist yaw) was already connected and is in none of the new-method runs. No support, 5 starts.
+* **Standing 10 s: 5/5 each, 15/15.**
+* **toddlerbot walks**: steps in place 5/5 (160/160 steps), speed 0.1: 0.70 of 1.40 m, 3/5 passed (all just around the 50 % line), 0.05: 0.07 of 0.70 m;
+  creeps backward at speed 0 (-0.40 m). Its model has no torque limits; peak torque used 0.20 M g L, and with that as the limit the result is the same.
+* **berkeley ignores the command**: stays up but makes 0 of 110 steps at every speed (cause not checked).
+* **talos falls** 1.9-2.1 s after it starts stepping, moving backward, like the other heavy robots.
+
+## 5.100 Why robots fall or do not walk (ppo_walk_v4, no training, 3 starts, stand 2 s + walk 6 s at 0.1, no support) (2026-12-26)
+
+`diag/why_not_walk.py` (one change at a time), `diag/same_stiffness.py` (one stiffness rule for all).
+* **Motors set too soft for the body.** The stiffness (PD gains) in robots.py is hand-picked (unitree-like for the h1 family, G1's x mass for the others) and
+  ignores height. In body units, kp / (M g L) at the hip: **every robot that walks has 0.42 or more** (n1 0.42, t1 0.44, r1 0.48, asimov 0.69, toddlerbot 0.93,
+  op3 1.06), **every robot that falls has 0.38 or less** (g1 0.38, adam_lite 0.32, h1 0.29, talos / apollo 0.27, h1_2 0.23, h2 0.21).
+* Not motor strength: 3x torque limits alone change nothing on the robots tested; almost no motor is at its limit, except adam_lite's sideways ankle (45 %).
+* **One rule, 0.7 x Asimov's stiffness in body units, no training:** h1_2 1.9 -> 6.0 s, 34/34 steps, 0.97 of 1.90 m; talos 2.0 -> 6.0 s, 33/33 steps but on the
+  spot (0.03 m); h1 2.0 -> 4.9 s (6.0 at x 1) but 6/26 steps; g1 1.5 -> 2.8. h2 1.8 -> 2.1, adam_lite 1.6 -> 1.8. **apollo worse, 2.5 -> 1.7.**
+  Robots already stiffer (op3, toddlerbot) step worse when softened to it, so it should be a minimum, not a fixed value.
+* **berkeley does not fall, it waits for ever**: its feet are 57 % of its pelvis height apart (others 14-39 %), so the weight only gets 54 % of the way over one foot (90 % needed).
+* **toddlerbot**: same creeping as the others, but backward (-0.40 m in 8 s at speed 0), which eats a slow command. Cause of the creeping not checked.
+* **berkeley, confirmed:** feet 38 % apart (hips in by 10 deg) AND a weight shift of up to 25 deg (was 12): 36/37 steps, 0.65 of 1.41 m, no fall, no training. Either
+  one alone: 3/46 and 0/48 steps. The bigger shift changed nothing on talos, h1, h1_2, h2, g1, adam_lite; not yet checked on the robots that walk.
+* Proposed before the all-8 run: a minimum stiffness in body units, a maximum stand width relative to height, shift up to 25 deg; the same rules for every robot.
+
+## 5.101 Three setup rules, the same for every robot; walk v5 = all 8 training robots (2026-12-26)
+
+`--body-setup` (stand_env.set_body_setup; saved in the run's config, so tests and viewers use it too): 1) policy joints at least 0.7 x Asimov's stiffness and
+the matching damping in body units, torque limits untouched; 2) feet at most 0.40 x pelvis height apart (hips roll in; only berkeley among the 14); 3) weight-shift
+limit 2.1 x the roll that puts the pelvis over one foot, 12-25 deg (25 for all made op3 fall 3/3). Berkeley set the 2.1 and the 0.40, so it is no longer a clean unseen test.
+* **ppo_walk_v4, no training, no support, 3 starts: 14 of 14 stand 10 s** (before: h1 5.8 s, h2 7.5, adam_lite 8.8). Walk 6 s at 0.1: h1 2.0 -> 6.0 s, h1_2 1.9 -> 6.0
+  (0.99 of 1.90 m, 34/34 steps), talos 2.0 -> 6.0 (on the spot), berkeley 0/48 -> 35/35 steps (0.57 of 1.42 m); g1 1.5 -> 2.7; still fall: g1, h2, apollo, adam_lite.
+* A little worse: op3 42/42 -> 33/56 steps, 2/3 up at the end; n1 1.20 -> 1.06 m, r1 1.12 -> 0.90 m. asimov, t1, toddlerbot unchanged (within 0.04 m).
+* `scripts/train_walk_v5.sh`: 2M test from v4, all 8 robots + generated bodies, harness 0.1 (asimov, n1, h1_2) / 0.4 (others), speeds up to 0.10.
+
+## 5.102 Walk v5 result (2M, all 8 robots, setup rules) (2026-12-26)
+
+No support. All 14 stand 10 s (3 starts). Walk exam (5 starts, 8 s; passed at speed 0 / 0.05 / 0.1; metres at 0.1, v4 in brackets):
+asimov 5/5/5, 1.63 (1.43) | n1 5/5/5, 1.75 (1.63) | h1_2 5/5/5, 1.69 (fell) | h2 2/5/5, 1.42 (not tested) | r1 5/5/5, 1.59 (1.49) | t1 5/5/5, 1.25 (1.08) |
+g1 1/3/2, 1.29 (0/15) | h1 5/0/0, 0.10 | op3 0/0/0, 0.32 (10/15 in v4) | apollo 0/0/0 | adam_lite 0/0/0.
+Three starts, 6 s at 0.1: talos 0.53 of 1.95 m, berkeley 0.62 of 1.42, toddlerbot 0.67 of 1.05; none fell.
+* **h1 lost its walking during the run:** 1M checkpoint 27/27 steps, 0.85 m; 1.5M 9/33; 2M 3/33. Its support reached 0 at ~1.3M, then its steps fell from 83 % to
+  ~40 %. The support comes back only on FALLS (ppo_direct.py, `m < 0.6`), and h1 stood waiting instead of falling. Fix to make: it also comes back when a robot stops stepping.
+* h1 waits because its balance point reaches 85 % of the way and 90 % is needed. `diag/gate_check.py`: 70 % for all gives h1 36/36 steps, 0.83 m, but g1 5.5 -> 3.3 s and
+  adam_lite 2.7 -> 1.8 s; 90 % relaxing to 70 % while waiting does not help h1 (3/33). Neither adopted.
+* op3 (unseen) also waits (64 % of the time). It got worse in two stages: the setup rules (42/42 -> 33/56 steps), then this training (25/58).
+* apollo's support never left 0.4 (too slow: 10-31 % of the asked speed); adam_lite and g1 still had 0.30 / 0.05 at the end: not finished learning.
+
+## 5.103 Walk v6: support also returns when a robot stops walking; 10M from v5 (2026-12-26)
+
+ppo_direct.py: the harness goes up not only when < 60 % of the last episodes are fall-free but also when a robot makes < 50 % of its steps or < 25 % of the asked
+speed (last 10-20 episodes; it fades at > 60 % and > 50 %). Same rule for every robot. `scripts/train_walk_v6.sh`: 10M (~3 h), all 8 robots + generated bodies.

@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, walk_table=False, walk_ramp="0:1", speed_line=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -149,6 +149,8 @@ def main():
                     "table (pitch only); the policy balances on top and is paid for the CoM's sway (§5.84)")
     ap.add_argument("--walk-table", action="store_true", help="§5.97 one task, forward speed (0 = step in place): the step table "
                     "swings the legs forward too, and the harness fades on falls while walking only")
+    ap.add_argument("--body-setup", action="store_true", help="§5.101 same setup rules for every robot: least motor stiffness and "
+                    "most stance width in body units, weight shift limit from the stance width")
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
@@ -235,6 +237,8 @@ def main():
     E = args.envs
     venv = SubprocVecEnv([make_env(i, args.seed, args.task, limit, "asimov", True, HISTORY, STRIDE, True, False, None)
                           for i in range(E)])
+    if args.body_setup:
+        venv.env_method("set_body_setup", True)
     venv.env_method("set_body_pool", args.pool, bases, args.cache)
     venv.env_method("set_beta", {b: args.beta0 for b in bases})
     venv.env_method("set_episode_seconds", args.episode_s)
@@ -544,7 +548,9 @@ def main():
                 m, small, new_h = float(np.mean(o)) if o else 1.0, harness[b] <= 0.3, harness[b]
                 if len(o) >= 20 and m > 0.8 and goes and len(step_score[b]) >= 10 and np.mean(step_score[b]) > 0.6:
                     new_h = round(max(0.0, harness[b] - (0.05 if small else args.harness_step)), 3)
-                elif len(o) >= 12 and m < 0.6:
+                elif (len(o) >= 12 and m < 0.6) or (args.walk_table and (      # §5.103 or it stopped stepping / going (h1 stood waiting)
+                        (len(step_score[b]) >= 10 and np.mean(step_score[b]) < 0.5)
+                        or (len(speed_score[b]) >= 10 and np.mean(speed_score[b]) < 0.25))):
                     new_h = round(min(h_max[b], harness[b] + (0.05 if small else args.harness_step / 2)), 3)
                 if new_h != harness[b]:
                     harness[b] = new_h

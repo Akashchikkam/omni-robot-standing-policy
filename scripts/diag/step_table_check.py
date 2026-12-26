@@ -18,6 +18,8 @@ def make(robot, cfg, harness):
     e = AsimovStandEnv(task="recover9", push_prob=0.0, init_noise=0.0, action_limit=cfg["action_limit"], robot=robot,
                        history=cfg["history"], history_stride=cfg["history_stride"], feel=cfg["feel"], priv=cfg["priv"],
                        joint_limits=cfg["joint_limits"])
+    if a.get("body_setup"):
+        e.set_body_setup(True)
     e.set_stance({robot: e.ideal_stance()})
     e.set_angle_language(True)
     e.set_foot_level(a["foot_level"], 0.5, bool(a.get("foot_level_roll")))

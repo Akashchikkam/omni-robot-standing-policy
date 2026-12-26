@@ -39,6 +39,8 @@ def build(bad=True, body=True):
     e.set_step_pay(a["wait_free"], a["fall_pen_step"])
     e.set_bad_start(a["bad_start"] if bad else 0.0, 0.4, True)
     e.set_angle_language(True)
+    if a.get("body_setup"):
+        e.set_body_setup(True)
     e.set_exact_share(a["exact_share"] if body else 1.0)
     if not body:
         e.randomize = {}

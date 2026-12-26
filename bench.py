@@ -45,6 +45,8 @@ def make_env(cfg, pool, base, name):
     env.set_beta({base: 1.0})
     env.set_episode_seconds(60.0)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
+        if cfg["args"].get("body_setup"):
+            env.set_body_setup(True)                # §5.101
         env.set_stance(json.loads(cfg["args"]["stance"]))
     if cfg.get("args", {}).get("cmd_scale"):                 # the run's stiffness-scaled command range (§5.64)
         env.set_cmd_scale(True)

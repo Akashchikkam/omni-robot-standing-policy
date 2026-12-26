@@ -305,9 +305,18 @@ EXTRA = {   # name: (scene file, joint map, foot bodies (left, right))
             _legs({_L: "l", _R: "r"}, ["{s}_hip_pitch", "{s}_hip_roll", "{s}_hip_yaw", "{s}_knee", "{s}_ank_pitch",
                                        "{s}_ank_roll"], None),
             ("l_ank_roll_link", "r_ank_roll_link")),
+    # §5.99 tests only, never trained on: one big (94 kg) and one small (3.5 kg)
+    "talos": ("pal_talos/scene_position.xml",
+              _legs({_L: "left", _R: "right"}, ["leg_{s}_3_joint", "leg_{s}_2_joint", "leg_{s}_1_joint", "leg_{s}_4_joint",
+                                                "leg_{s}_5_joint", "leg_{s}_6_joint"], "torso_1_joint"),
+              ("leg_left_6_link", "leg_right_6_link")),
+    "toddlerbot": ("toddlerbot_2xc/scene.xml",
+                   _legs({_L: "left", _R: "right"}, ["{s}_hip_pitch", "{s}_hip_roll", "{s}_hip_yaw_driven", "{s}_knee",
+                                                     "{s}_ankle_pitch", "{s}_ankle_roll"], "waist_yaw"),
+                   ("left_ankle_roll_link", "right_ankle_roll_link")),
 }
 # Split of the Menagerie robots (2026-12-04): these three are UNSEEN test robots, like H1-2 / H2 / R1 -- never trained on.
-UNSEEN_EXTRA = ("t1", "adam_lite", "op3")
+UNSEEN_EXTRA = ("t1", "adam_lite", "op3", "talos", "toddlerbot")
 UNSEEN = tuple(HOLDOUT) + UNSEEN_EXTRA
 # §5.72: by the user's decision (2026-12-16) some unseen robots may be trained on; name them in the environment
 # variable OMNI_TRAIN_ON (comma-separated), e.g. OMNI_TRAIN_ON=h1_2,h2,adam_lite. Everything else stays unseen.

@@ -22,6 +22,8 @@ def check(job):
     kw = dict(history=cfg["history"], history_stride=cfg["history_stride"], feel=cfg["feel"], priv=cfg["priv"],
               joint_limits=cfg["joint_limits"])
     e = AsimovStandEnv(task="recover9", push_prob=0.0, init_noise=0.0, action_limit=cfg["action_limit"], robot=robot, **kw)
+    if cfg.get("args", {}).get("body_setup"):
+        e.set_body_setup(True)                      # §5.101
     e.set_stance({robot: e.ideal_stance()})
     if a.get("angle_language"):
         e.set_angle_language(True)

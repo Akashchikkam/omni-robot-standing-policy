@@ -53,6 +53,8 @@ def main():
     env = AsimovStandEnv(push_prob=0.0 if (args.no_pushes or args.push_every) else 0.005,
                          push_speed=args.push_speed, init_noise=0.0, action_limit=limit, robot=robot,
                          **obs_kw)
+    if cfg.get("args", {}).get("body_setup"):                 # the run's setup rules (§5.101)
+        env.set_body_setup(True)
     if cfg.get("args", {}).get("stance"):                     # the run's own stand pose (§5.50)
         env.set_stance(json.loads(cfg["args"]["stance"]))
     if cfg.get("args", {}).get("angle_language") and robot not in json.loads(cfg["args"].get("stance") or "{}"):

@@ -162,12 +162,41 @@ class AsimovStandEnv(gym.Env):
             {m.geom(f"{s}_foot{i}_collision").id for i in range(1, 5)} for s in ("left", "right")
         ]
         self.foot_bodies = [m.body(b).id for b in foot_bodies]
+        if getattr(self, "body_setup", False):
+            self._stiff_floor()
         self._nominal = dict(mass=m.body_mass.copy(), inertia=m.body_inertia.copy(),
                              friction=m.geom_friction.copy(), gain=m.actuator_gainprm.copy(),
                              bias=m.actuator_biasprm.copy(), force=m.actuator_forcerange.copy(),
                              frictionloss=m.dof_frictionloss.copy(), ipos=m.body_ipos.copy(),
                              solref=m.geom_solref.copy(), opt=(m.opt.solver, m.opt.cone, m.opt.integrator))
         self._renderer = None
+
+    # §5.101 BODY SETUP, the same three rules for every robot (causes: §5.100). 1) MOTORS: no policy joint softer than 0.7 x
+    # Asimov's in body units (kp / (M g L), kd / (M g L sqrt(L / g))); stiffer ones and every torque limit stay as they are.
+    # 2) STANCE: feet at most 0.40 x the pelvis height apart sideways (hips roll in, ankles back, soles stay flat).
+    # 3) WEIGHT SHIFT: its limit follows the stance, 2.1 x the roll that puts the pelvis over one foot (half the feet's distance /
+    # a leg of 0.9 L), between 12 and 25 deg, instead of 12 for all; it still stops as soon as the weight is over the foot.
+    STIFF_FLOOR = 0.7
+    STIFF_REF = {"hip_pitch": (0.693, 0.0919), "hip_roll": (0.693, 0.0919), "hip_yaw": (0.370, 0.0551), "knee": (0.924, 0.1102),
+                 "ankle_pitch": (0.462, 0.0735), "ankle_roll": (0.231, 0.0367), "waist_yaw": (0.370, 0.0551)}
+    MAX_WIDTH = 0.40
+
+    def set_body_setup(self, on=True):
+        self.body_setup = bool(on)
+        if on:
+            self._stiff_floor()                # the body bound now; later ones get it when they are loaded
+            self._nominal["gain"], self._nominal["bias"] = self.model.actuator_gainprm.copy(), self.model.actuator_biasprm.copy()
+
+    def _stiff_floor(self):
+        m = self.model
+        MgL = m.body_mass[1:].sum() * 9.81 * self.pelvis_z0
+        T = np.sqrt(self.pelvis_z0 / 9.81)
+        for j, a, ok in zip(scene.POLICY_JOINTS, self.pol_act, self.valid):
+            if ok:
+                kp, kd = self.STIFF_REF[j.replace("left_", "").replace("right_", "").replace("_joint", "")]
+                k = max(m.actuator_gainprm[a, 0], self.STIFF_FLOOR * kp * MgL)
+                m.actuator_gainprm[a, 0], m.actuator_biasprm[a, 1] = k, -k
+                m.actuator_biasprm[a, 2] = -max(-m.actuator_biasprm[a, 2], np.sqrt(self.STIFF_FLOOR) * kd * MgL * T)
 
     def _randomize_body(self, rng):
         """New hidden body variation each episode (masses, friction, motor strength)."""
@@ -309,6 +338,8 @@ class AsimovStandEnv(gym.Env):
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         self._stand_w = self._foot_width()       # §5.95 feet this far apart sideways in the stand pose
+        if getattr(self, "body_setup", False):   # §5.101 rule 3
+            self.SHIFT_MAX = float(np.clip(2.1 * 0.5 * self._stand_w / (0.9 * self.pelvis_z0), np.radians(12.0), np.radians(25.0)))
         self._com_ref = self._com_offset()       # CoM vs feet in the stand pose (feet origins aren't sole centres)
         if self.bad_start:                       # proper-stance reference, before any perturbation
             stance_ref = self._stance()
@@ -648,6 +679,28 @@ class AsimovStandEnv(gym.Env):
         Moves the start pose, the action centre and the pose reference together. Robots not listed: unchanged."""
         self.stance = {b: dict(v) for b, v in offsets.items()}
 
+    def _roll_in(self, q0):
+        """Hip roll (rad, both legs inward) that brings the feet to MAX_WIDTH x pelvis height apart; 0 if they already are."""
+        m, k = self.model, (self.body_name, self.model.nq, self.model.nu)
+        c = self.__dict__.setdefault("_rolls", {})
+        if k not in c:
+            d = mujoco.MjData(m)
+            i = [scene.POLICY_JOINTS.index(f"{s}_hip_roll_joint") for s in ("left", "right")]
+
+            def width(r):
+                d.qpos[:] = q0
+                d.qpos[self.pol_qadr[i]] += self.sign[i] * np.array([-r, r])
+                mujoco.mj_kinematics(m, d)
+                return abs((d.xmat[1].reshape(3, 3).T @ (d.xpos[self.foot_bodies[0]] - d.xpos[self.foot_bodies[1]]))[1])
+            want, lo, hi = self.MAX_WIDTH * q0[2], 0.0, np.radians(20.0)
+            if width(0.0) <= want or not self.valid[i].all():
+                hi = 0.0
+            for _ in range(20 if hi else 0):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if width(mid) > want else (lo, mid)
+            c[k] = float(hi)
+        return c[k]
+
     def _apply_stance(self, base):
         """Rebuild this body's 'stand' keyframe from its original one plus the stance offsets of its robot."""
         m = self.model
@@ -658,6 +711,10 @@ class AsimovStandEnv(gym.Env):
                                        (m.key_qpos[self.key.id].copy(), m.key_ctrl[self.key.id].copy()))
         q, c = ko[0].copy(), ko[1].copy()
         st = getattr(self, "stance", {}).get(base, {})
+        if getattr(self, "body_setup", False):                       # §5.101 rule 2
+            r = self._roll_in(ko[0])
+            if r:
+                st = {**st, "hip_roll": st.get("hip_roll", 0.0) - r, "ankle_roll": st.get("ankle_roll", 0.0) + r}
         if st.get("_motors") == "playground":                        # Google's Apollo motor setup (§5.53)
             from robots import apply_playground_motors
             go = self._gain_orig.setdefault((self.body_name, m.nq, m.nu),
