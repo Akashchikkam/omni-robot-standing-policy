@@ -13,6 +13,23 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 | [`main`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/main) | the **old method** (offsets from each robot's own stand pose, teacher → student → mode switch), unchanged |
 | [`new-method-angle-language`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language) | **this page: the new method** (one angle language, generated bodies, fair training), plus walking work |
 
+## Update (2026-12-27): less formula, first backward steps, shoves while walking
+
+The built-in step pattern now moves the legs only half as much as before; the policy does the rest. No support, 5 starts per speed, 16 shoves per strength.
+
+| Robot | Forward 0.05 | Forward 0.1 | Backward 0.025 | Backward 0.05 | Shove 0.3 m/s | Shove 0.5 m/s |
+|---|---|---|---|---|---|---|
+| Unitree H2 | 5/5 | 0/5 (too slow) | 5/5 | 4/5 | 15/16 | 10/16 |
+| Unitree H1-2 | 5/5 | 5/5 | 0/5 | 0/5 | 16/16 | 10/16 |
+| Unitree G1 | 5/5 | 5/5 | 0/5 | 0/5 | 11/16 | 1/16 |
+| Asimov 1 | 5/5 | 5/5 | 4/5 | 5/5 | 15/16 | 6/16 |
+| Fourier N1 | 5/5 | 5/5 | 0/5 | 0/5 | 15/16 | 8/16 |
+| Unitree R1 (never trained on) | 5/5 | 5/5 | 0/5 | 0/5 | 13/16 | 0/16 |
+| Booster T1 (never trained on) | 5/5 | 5/5 | 0/5 | 0/5 | 16/16 | 10/16 |
+
+Forward and shoves: `runs/ppo_walk_v10`. Backward: `runs/ppo_walk_v11`, a different policy. The 0/5 backward robots mostly stay up but move
+back too slowly. Shoves of 1 m/s knock over all 7, and the robots do not walk straight yet. Details: `TRAINING_LOG.md` §5.106–5.112.
+
 ## Newest result (2026-12-26): one policy walks 7 humanoids
 
 [![Play the video: eight humanoids walking under the same policy in MuJoCo](docs/images/walking_video.jpg)](https://akashchikkam.github.io/omni-robot-standing-policy/#walking)
