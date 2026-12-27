@@ -2203,3 +2203,24 @@ asked speed. `scripts/train_walk_v8.sh`, 2M from v7, shoves up to 0.5 m/s.
   by themselves (1.0 / 0.36 / 0.33 m in 8 s), the others stand.
 * Checkpoints: 1M 36/42 passed, shoves 40/84; 1.5M 39/42 (h2 fine, g1 3 falls), 39/84. The final 2M is kept.
 * Worse in training: h1 and apollo went back to support 0.70 (h1 made 25 % of its steps). h1, apollo, adam_lite, op3, berkeley and standing not tested.
+
+## 5.109 Walk v9: backward too, 2M from v8 (2026-12-27)
+
+`--walk-back 0.4`: 40 % of the walking commands go backward, at most half the forward speed; same pay both ways. `scripts/train_walk_v9.sh`. No support, 5 starts,
+passed (stayed up):
+
+| robot | back 0.025 | back 0.05 | v8 back 0.05 | forward 0.05 | forward 0.1 | v8 forward 0.1 |
+|---|---|---|---|---|---|---|
+| asimov | 5 (5) | 2 (2) | 3 (3) | 5 (5) | 5 (5) | 5 (5) |
+| r1 (never trained on) | 5 (5) | 0 (0) | 0 (0) | 5 (5) | 5 (5) | 5 (5) |
+| t1 (never trained on) | 4 (4) | 0 (0) | 0 (5) | 5 (5) | 3 (5) | 5 (5) |
+| n1 | 0 (5) | 1 (4) | 0 (1) | 5 (5) | 5 (5) | 5 (5) |
+| h1_2 | 0 (5) | 0 (4) | 0 (4) | 5 (5) | 0 (5) | 5 (5) |
+| g1 | 0 (0) | 0 (0) | 0 (0) | 5 (5) | 5 (5) | 5 (5) |
+| h2 | 0 (0) | 0 (0) | 0 (0) | 0 (3) | 0 (5) | 5 (5) |
+
+* v8 stays the best for forward. Checkpoints 1M / 1.5M are not better overall.
+* **Why h2 and g1 fall** (`diag/back_falls.py`, 3 starts, back 0.025). h2: not the backward walking but the START from standing: it also falls stepping in place, always to the
+  left after 1.6-2.2 s while waiting for the left foot's lift; already walking forward and then told to go back, it stays up 3/3. g1: falls 3/3 from a start, mostly forward,
+  1/3 stay up after walking forward first; with the full formula 2/3. **With support 0.1 both stay up 3/3**: training ran them at 0.05-0.10, so the support hid it.
+* Next: part of the episodes with no support for every robot, starting from standing.
