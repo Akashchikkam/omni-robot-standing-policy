@@ -2268,3 +2268,9 @@ passed (stayed up):
 * Halfway (1M, 3 starts, distance back 0.05) -> end: h2 11 -> 61 % (fell 3/3 at 1M), t1 17 -> 43, h1_2 20 -> 31, g1 27 -> 37; asimov 73 -> 64, r1 53 -> 39, n1 38 -> 26.
 * 30 s walks with v11 (3 starts, no support, no shoves; training episodes are 20 s). Forward 0.1: all 7 robots 3/3 up, distance n1 76 %, r1 75, g1 70, asimov 62, t1 53, h2 44,
   h1_2 39 (2.2 m sideways). Backward 0.05: asimov 3/3 up 56 %, r1 3/3 43, t1 3/3 41, n1 3/3 8, h1_2 3/3 0; h2 2/3 (fell at 5.2 s), g1 2/3 (fell at 7.6 s).
+
+## 5.112 All robots in one physics world (2026-12-27)
+
+`scripts/play_world.py`: one floor, one simulation, robots push each other (before: 7 separate simulations drawn in one picture, so they passed through each other).
+7 robots, 6 s: no falls. Two face to face (`--face 1.5`, g1 against n1, v11, 40 s): they touch 3.5 s into the walk (195 N), both fall in round 1 (hardest push 1476 N), both stay up
+20 s in round 2 (384 N). Sinking into each other: typical 0.4 mm, most 8.3 mm. Not tested: 7 robots for longer, where neighbours meet.
