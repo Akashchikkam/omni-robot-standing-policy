@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--hold-speed", action="store_true", help="§5.111 speed pay also for asked speed 0, and below 0 when moving the wrong way")
     ap.add_argument("--alone", type=float, default=0.0, help="§5.110 share of the episodes with no support, started from standing")
     ap.add_argument("--walk-back", type=float, default=0.0, help="§5.109 share of the walking commands that go backward (at most half the forward speed)")
     ap.add_argument("--formula", type=float, default=1.0, help="§5.108 share of the step table's joint moves (and of the pay for its pose); "
@@ -261,6 +262,7 @@ def main():
         venv.env_method("set_formula", args.formula)
         venv.env_method("set_walk_back", args.walk_back)
         venv.env_method("set_alone", args.alone)
+        venv.env_method("set_hold_speed", args.hold_speed)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)

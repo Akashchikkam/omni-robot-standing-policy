@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.hold_speed = False   # §5.111 speed pay also for asked speed 0, and it keeps falling when moving the wrong way
         self.alone_p, self._alone, self._go_at = 0.0, False, -1   # §5.110 share of the episodes with no support that start from standing
         self.walk_back = 0.0      # §5.109 share of the walking commands that go backward (at most half the forward speed)
         self.formula = 1.0        # §5.108 share of the step table's joint moves that is applied; the policy does the rest
@@ -1227,6 +1228,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_hold_speed(self, on=False):
+        self.hold_speed = bool(on)
+
     def set_alone(self, share=0.0):
         self.alone_p = float(share)
 
@@ -1435,7 +1439,10 @@ class AsimovStandEnv(gym.Env):
         if self.walk_table:                        # §5.97 follow the speed: mean over half a stride, a body always sways within a step
             e = self._v_avg - self.cmd
             drift = (e[0] ** 2 + e[1] ** 2) / 0.01 + e[2] ** 2 / 0.04
-            if self.speed_line and self.cmd[0] != 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
+            if self.speed_line and self.hold_speed:     # §5.111 1 at the asked speed, straight down on both sides, below 0 when moving the wrong way
+                want, late = abs(self.cmd[0]), e[0] * np.sign(self.cmd[0]) < 0
+                speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(1.0 - abs(e[0]) / max(want, 0.025 if late else 0.05), -0.5, 1.0))
+            elif self.speed_line and self.cmd[0] != 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
                 share = self._v_avg[0] / self.cmd[0]
                 speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(share if share <= 1.0 else 1.0 - abs(e[0]) / max(abs(self.cmd[0]), 0.05), 0.0, 1.0))
             elif np.any(self.cmd):
