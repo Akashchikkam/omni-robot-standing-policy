@@ -2266,3 +2266,5 @@ passed (stayed up):
 * Backward falls nearly gone: 1 fall each for h2 and g1 at 0.05, none for the others. What is left is speed: g1, r1, n1 still do not move back at 0.025.
 * h1 went back to support 0.70 (v10: 0.40), apollo 0.70. Not tested: h1, apollo, adam_lite, op3, berkeley, standing.
 * Halfway (1M, 3 starts, distance back 0.05) -> end: h2 11 -> 61 % (fell 3/3 at 1M), t1 17 -> 43, h1_2 20 -> 31, g1 27 -> 37; asimov 73 -> 64, r1 53 -> 39, n1 38 -> 26.
+* 30 s walks with v11 (3 starts, no support, no shoves; training episodes are 20 s). Forward 0.1: all 7 robots 3/3 up, distance n1 76 %, r1 75, g1 70, asimov 62, t1 53, h2 44,
+  h1_2 39 (2.2 m sideways). Backward 0.05: asimov 3/3 up 56 %, r1 3/3 43, t1 3/3 41, n1 3/3 8, h1_2 3/3 0; h2 2/3 (fell at 5.2 s), g1 2/3 (fell at 7.6 s).
