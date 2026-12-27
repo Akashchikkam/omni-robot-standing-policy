@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--shove 0.5] [--picture out.png [--at 1.2,3.4] | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--shove 0.5] [--formula 0.1] [--picture out.png [--at 1.2,3.4] | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
 import sys
 import time
 
@@ -26,6 +26,8 @@ act, _, cfg = load_policy(args[0])
 envs = [make(r, cfg, H) for r in names]
 cm = play_all.combined_scene(names, GAP)
 cd = mujoco.MjData(cm)
+if "--formula" in args:                             # another share of the step formula than the policy was trained with
+    [e.set_formula(float(args[args.index("--formula") + 1])) for e in envs]
 links = [play_all.joint_links(e.model, cm, f"r{i}_") for i, e in enumerate(envs)]
 obs, t, down, tries = [], [0] * len(envs), [0] * len(envs), [0] * len(envs)
 

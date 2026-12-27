@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.walk_back = 0.0      # §5.109 share of the walking commands that go backward (at most half the forward speed)
         self.formula = 1.0        # §5.108 share of the step table's joint moves that is applied; the policy does the rest
         self.catch, self._cap, self._ve = 0.0, np.zeros(2), np.zeros(2)   # §5.107 step toward the fall
         self.wait_free = False    # §5.93 waiting earns (almost) nothing
@@ -1138,6 +1139,8 @@ class AsimovStandEnv(gym.Env):
             self._sw_prev = np.zeros(2, bool)
             if self.stepping and r.random() >= 0.2:
                 self.cmd[0] = r.uniform(0.2, 1.0) * w["scale"] * self.WALK_MAX[0]
+                if self.walk_back and r.random() < self.walk_back:
+                    self.cmd[0] *= -0.5
             return
         if w.get("step_only"):                       # §5.79 stage 1: stand still, or step in place to the rhythm
             self.cmd, self.stepping = np.zeros(3), bool(r.random() >= w["stand_p"])
@@ -1218,6 +1221,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_walk_back(self, share=0.0):
+        self.walk_back = float(share)
+
     def set_formula(self, share=1.0):
         self.formula = float(share)
 
@@ -1271,9 +1277,9 @@ class AsimovStandEnv(gym.Env):
         self._cmd_was = want
         if self._moving():
             self._mv_t += 1
-            if want > 0.02 and self._cmd_t * DT_CTRL > 1.0:          # score: speed reached / asked, after 1 s to get going
-                self._spd[0] += v[0]
-                self._spd[1] += want
+            if abs(want) > 0.02 and self._cmd_t * DT_CTRL > 1.0:     # score: speed reached / asked, after 1 s to get going
+                self._spd[0] += v[0] * np.sign(want)
+                self._spd[1] += abs(want)
 
     def stride(self):
         """Hip pitch of each leg now (left, right), rad, + = foot forward: -v -> +v while lifted, +v -> -v on the floor."""
@@ -1420,9 +1426,9 @@ class AsimovStandEnv(gym.Env):
         if self.walk_table:                        # §5.97 follow the speed: mean over half a stride, a body always sways within a step
             e = self._v_avg - self.cmd
             drift = (e[0] ** 2 + e[1] ** 2) / 0.01 + e[2] ** 2 / 0.04
-            if self.speed_line and self.cmd[0] > 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
+            if self.speed_line and self.cmd[0] != 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
                 share = self._v_avg[0] / self.cmd[0]
-                speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(share if share <= 1.0 else 1.0 - e[0] / max(self.cmd[0], 0.05), 0.0, 1.0))
+                speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(share if share <= 1.0 else 1.0 - abs(e[0]) / max(abs(self.cmd[0]), 0.05), 0.0, 1.0))
             elif np.any(self.cmd):
                 speed = 2.0 * up * np.exp(-(e[0] ** 2 + e[1] ** 2) / 0.0025)
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)
