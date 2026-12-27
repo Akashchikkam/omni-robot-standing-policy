@@ -2,7 +2,8 @@
 Each robot still gets only its own sensor data (the policy does not see the others). A fallen robot lies there 2 s, then starts
 again in its lane next to the others as soon as that place is free. The camera stands still and jumps ahead every 3 m.
     .venv/bin/mjpython scripts/play_world.py runs/ppo_walk_v11 h2,n1 [--speed 0.1] [--gap 1.4] [--seconds 30 (no window, prints the result)]
-    ... g1fast,n1 --face 1.5      two robots face to face, 1.5 m apart, walking into each other; both start again after a fall or 20 s"""
+    ... g1fast,n1 --face 1.5      pairs face to face (1st against 2nd, 3rd against 4th ...), 1.5 m apart, walking into each other;
+                                each pair starts again after a fall or 20 s; --gap = room between the pairs"""
 import sys
 import threading
 import time
@@ -23,7 +24,7 @@ args = sys.argv[1:]
 opt = lambda k, d: type(d)(args[args.index(k) + 1]) if k in args else d
 names, V, GAP, SECONDS, WAIT = args[1].split(","), opt("--speed", 0.1), opt("--gap", 1.4), opt("--seconds", 0.0), 2.0
 FACE = opt("--face", 0.0)
-assert not FACE or len(names) == 2, "--face needs exactly two robots"
+assert not FACE or len(names) % 2 == 0, "--face needs an even number of robots (a name may be used twice)"
 play_all.robot_spec = lambda n: robots.build_holdout_spec(n) if n in robots.HOLDOUT else robots.build_extra_spec(n) if n in robots.EXTRA else robots.base_spec(n)[0]   # viewing only
 
 act, _, cfg = load_policy(args[0])
@@ -63,7 +64,7 @@ class Link:
         assert len(own) == len(self.geoms), (names[i], len(own), len(self.geoms))
         for f in ("geom_friction", "geom_solref", "geom_solimp", "geom_condim", "geom_priority", "geom_margin", "geom_gap", "geom_contype", "geom_conaffinity"):
             getattr(W, f)[self.geoms] = getattr(m, f)[own]
-        self.x, self.y, self.turned = (FACE if i else 0.0), (0.0 if FACE else i * GAP), bool(FACE and i)      # turned: looks the other way
+        self.x, self.y, self.turned = (FACE if i % 2 else 0.0), (i // 2 if FACE else i) * GAP, bool(FACE and i % 2)      # turned: looks the other way
 
     def move(self, q, v, out):
         """The robot's own frame -> the world (out) or back: half a turn for the one that looks the other way."""
@@ -196,10 +197,13 @@ def tick():
                 continue
             if down[i] > 100 and all(np.linalg.norm(place(k) - [x, links[i].y]) > 0.9 for k in range(N) if k != i):
                 start(i, x)
-    if FACE and (max(down) > 150 or max(t) > (WAIT + 20) * 50):
-        print(f"{clock / 50:5.1f} s  both start again" + (f" (hardest push {max(force.values()):.0f} N)" if force else " (never touched)"), flush=True)
-        force.clear(); last_touch.clear()
-        [start(i, links[i].x) for i in range(N)]
+    for i in range(0, N if FACE else 0, 2):                       # a pair starts again together, once no other robot lies in the way
+        j = i + 1
+        free = all(np.linalg.norm(place(k) - [links[m].x, links[m].y]) > 0.8 for m in (i, j) for k in range(N) if k not in (i, j))
+        if (max(down[i], down[j]) > 150 or max(t[i], t[j]) > (WAIT + 20) * 50) and free:
+            print(f"{clock / 50:5.1f} s  {names[i]} and {names[j]} start again" + (f" (hardest push {force[(i, j)]:.0f} N)" if (i, j) in force else " (never touched)"), flush=True)
+            force.pop((i, j), None); last_touch.pop((i, j), None)
+            start(i, links[i].x); start(j, links[j].x)
     for i, e in enumerate(envs):
         if not down[i] and t[i] == int(WAIT * 50):
             e.set_command([V, 0, 0], stepping=True)
@@ -230,6 +234,17 @@ mujoco.mj_step = shared_step
 for i in range(N):
     start(i, links[i].x)
 print(f"{args[0]}, speed {V:g}, one world, " + (f"{FACE:g} m apart, face to face: " if FACE else f"{GAP:g} m apart: ") + ", ".join(names), flush=True)
+if "--picture" in args:                                         # no window: one picture, --seconds into the walk
+    from PIL import Image
+    for _ in range(int((WAIT + SECONDS) * 50)):
+        tick()
+    W.vis.global_.offwidth, W.vis.global_.offheight = 1600, 900
+    cam, o, r = mujoco.MjvCamera(), mujoco.MjvOption(), mujoco.Renderer(W, 900, 1600)
+    cam.lookat[:], cam.distance, cam.elevation, cam.azimuth = [FACE / 2, (N / 2 - 1) * GAP / 2, 0.6], 2.6 + 1.6 * N / 2, -10 - 2 * N, 90 if N == 2 else 125
+    o.sitegroup[:] = 0
+    r.update_scene(D, cam, o)
+    Image.fromarray(r.render()).save(args[args.index("--picture") + 1])
+    pool.shutdown(); sys.exit("picture saved")
 if SECONDS:                                                     # no window
     t0 = time.time()
     for _ in range(int((WAIT + SECONDS) * 50)):
@@ -244,7 +259,7 @@ import mujoco.viewer
 with mujoco.viewer.launch_passive(W, D) as v:
     v.cam.lookat[:], v.cam.distance, v.cam.elevation, v.cam.azimuth = [0.6, (N - 1) * GAP / 2, 0.7], 1.25 * N + 0.5, -10, 168
     if FACE:                                                    # from the side
-        v.cam.lookat[:], v.cam.distance, v.cam.elevation, v.cam.azimuth = [FACE / 2, 0, 0.7], 4.0, -10, 90
+        v.cam.lookat[:], v.cam.distance, v.cam.elevation, v.cam.azimuth = [FACE / 2, (N / 2 - 1) * GAP / 2, 0.6], 2.6 + 1.6 * N / 2, -10 - 2 * N, 90 if N == 2 else 125
     v.opt.sitegroup[:] = 0
     v.sync()
     was, n, busy = front(), 0, 0.0
