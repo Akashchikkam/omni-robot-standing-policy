@@ -2244,3 +2244,6 @@ passed (stayed up):
 * Backward: nobody passes; most step but stay nearly in place (at 0.025 they even drift forward). g1 and h2 still fall.
 * In training (with shoves) the no-support episodes without a fall: h2 0 -> 20 %, g1 0 -> 7 %, h1 0 -> 43 %, apollo 0 %, adam_lite 0 %, proc 0 %. h1's support went 0.70 -> 0.40.
 * Not tested: the 0.5M-1.5M checkpoints, h1, apollo, adam_lite, op3, berkeley, standing.
+* **Why backward fails** (2 starts each, speed reached in body units): v10 drifts forward by about the same amount whatever is asked. Stepping in place (asked 0): asimov +0.023,
+  n1 +0.024, r1 +0.023, t1 +0.005 (v9: -0.003, +0.012, +0.001, -0.003). Asked -0.025: +0.005, +0.004, +0.003, -0.005. Stepping in place has no speed pay and almost no
+  cost for this drift (0.023 -> 0.05), so nothing corrected it. Next: pay for keeping the asked speed also when it is 0.
