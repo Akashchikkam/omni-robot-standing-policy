@@ -29,6 +29,7 @@ def make(robot, cfg, harness):
     e.set_walk_table(a.get("walk_table", False), a.get("speed_line", False))
     if a.get("catch"):
         e.set_catch(a["catch"])
+    e.set_formula(a.get("formula", 1.0))
     e.set_harness({robot: harness})
     e.set_command([0, 0, 0], stepping=False)
     return e

@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.formula = 1.0        # §5.108 share of the step table's joint moves that is applied; the policy does the rest
         self.catch, self._cap, self._ve = 0.0, np.zeros(2), np.zeros(2)   # §5.107 step toward the fall
         self.wait_free = False    # §5.93 waiting earns (almost) nothing
         self.fall_pen_step = None # §5.93 cost of a fall while stepping (None = the same as standing)
@@ -1215,6 +1216,11 @@ class AsimovStandEnv(gym.Env):
     # (normal swaying) nothing changes. (Stepping faster, or lifting without waiting for the weight shift, did not help: §5.107.)
     CATCH_FREE, CATCH_MAX = 0.06, np.radians(30.0)
 
+    # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
+    # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_formula(self, share=1.0):
+        self.formula = float(share)
+
     def set_catch(self, gain=0.0):
         self.catch = float(gain)
 
@@ -1339,7 +1345,7 @@ class AsimovStandEnv(gym.Env):
             r = self._roll_idx()
             out[r[0]] += self._out[0]
             out[r[2]] -= self._out[1]
-        return out
+        return out * self.formula
 
     def _roll_idx(self):
         import scene
@@ -1372,7 +1378,7 @@ class AsimovStandEnv(gym.Env):
         flex = lambda q, j: side * self.sign[J[j]] * q[self.pol_qadr[J[j]]]
         err = float(np.sum((flex(d.qpos, "knee") - (flex(self.q_default, "knee") + bend)) ** 2)
                     + np.sum((flex(d.qpos, "hip_pitch") - (flex(self.q_default, "hip_pitch") - 0.5 * bend - (self.stride() if self.walk_table else 0.0))) ** 2))
-        pose = 1.5 * np.exp(-err / 0.05)
+        pose = 1.5 * self.formula * np.exp(-err / 0.05)
         load = self._foot_loads()
         loaded = float(sum(ld for ld, s in zip(load, swing) if s) / sum(load)) if swing.any() and sum(load) > 0 else 0.0
         lift = 0.0
@@ -1416,7 +1422,7 @@ class AsimovStandEnv(gym.Env):
             drift = (e[0] ** 2 + e[1] ** 2) / 0.01 + e[2] ** 2 / 0.04
             if self.speed_line and self.cmd[0] > 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)
                 share = self._v_avg[0] / self.cmd[0]
-                speed = 2.0 * up * float(np.clip(share if share <= 1.0 else 1.0 - e[0] / max(self.cmd[0], 0.05), 0.0, 1.0))
+                speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(share if share <= 1.0 else 1.0 - e[0] / max(self.cmd[0], 0.05), 0.0, 1.0))
             elif np.any(self.cmd):
                 speed = 2.0 * up * np.exp(-(e[0] ** 2 + e[1] ** 2) / 0.0025)
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)

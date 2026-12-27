@@ -1,6 +1,6 @@
 """§5.86 Watch a stepping policy on several robots side by side, NO support. Each robot stands 2 s, then steps in place;
 after a fall it lies for 1 s and starts again (also after 12 s). Close the window to stop.
-    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--picture out.png [--at 1.2,3.4] | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
+    .venv/bin/mjpython scripts/play_steps.py runs/ppo_step_v3 [robots] [--harness 1] [--speed 0.1] [--shove 0.5] [--picture out.png [--at 1.2,3.4] | --video out.mp4] [--gap 1.4] [--size 1920x1080] [--cam distance,azimuth,elevation,height] [--clean | --front]      (--front: front view; --clean: front view without the side panels)"""
 import sys
 import time
 
@@ -17,6 +17,7 @@ from step_table_check import make
 args = sys.argv[1:]
 H = float(args[args.index("--harness") + 1]) if "--harness" in args else 0.0
 V = float(args[args.index("--speed") + 1]) if "--speed" in args else 0.0      # forward speed, body units (walking runs, §5.97)
+SHOVE = float(args[args.index("--shove") + 1]) if "--shove" in args else 0.0      # m/s, 4 s into every walk: forward, back, left, right in turn
 names = args[1].split(",") if len(args) > 1 and not args[1].startswith("--") else ["asimov", "op3", "n1", "g1fast", "h1", "apollo"]
 play_all.robot_spec = lambda n: robots.build_holdout_spec(n) if n in robots.HOLDOUT else robots.build_extra_spec(n) if n in robots.EXTRA else robots.base_spec(n)[0]   # viewing only
 GAP, WAIT, SECS = float(args[args.index("--gap") + 1]) if "--gap" in args else 1.4, 2.0, 12.0
@@ -52,6 +53,10 @@ def tick(show=True):
         else:
             if t[i] == int(WAIT * 50):
                 e.set_command([V, 0, 0], stepping=True)
+            if SHOVE and t[i] == int((WAIT + 4) * 50):
+                k = (tries[i] - 1) % 4
+                e.data.qvel[:2] += SHOVE * np.array([(1, 0), (-1, 0), (0, 1), (0, -1)][k])
+                print(f"{names[i]:9s} shoved {('forward', 'back', 'left', 'right')[k]}", flush=True)
             obs[i], _, term, _, _ = e.step(act(obs[i]))
             t[i] += 1
             s = t[i] / 50 - WAIT

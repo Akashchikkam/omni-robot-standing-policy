@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -154,6 +154,8 @@ def main():
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--formula", type=float, default=1.0, help="§5.108 share of the step table's joint moves (and of the pay for its pose); "
+                    "the policy does the rest")
     ap.add_argument("--catch", type=float, default=0.0, help="§5.107 the lifted foot lands toward the fall: this x where a body moving "
                     "too fast comes to rest (0 = off)")
     ap.add_argument("--harness-gentle", action="store_true", help="§5.95 below 0.3 the harness fades by 0.05 at a time, and it "
@@ -254,6 +256,7 @@ def main():
         venv.env_method("set_step_pay", args.wait_free, args.fall_pen_step)
         venv.env_method("set_walk_table", args.walk_table, args.speed_line)
         venv.env_method("set_catch", args.catch)
+        venv.env_method("set_formula", args.formula)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
