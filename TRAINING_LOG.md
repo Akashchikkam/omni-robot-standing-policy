@@ -2184,3 +2184,22 @@ faster, or lifting without waiting for the weight shift, did not help and were r
 * v7 2M: 0.3 m/s 94/112 (v6 89), 1.0 m/s still 0/112. At 0.5: h1_2 13/16, n1 11, t1 9, asimov 8, r1 6, g1 4, h2 1.
 * **It got slower as it got steadier**: about 45 % of the asked speed at 2M (h2 35 %, t1 14-36 %). v6_best stays the best for speed, v7 for shoves.
 * apollo, adam_lite, h1, op3, berkeley and standing not tested. Next idea: correct the stride by the speed error (tried without training in 5.104), trained in.
+
+## 5.108 Walk v8: the formula only helps, 50 % (2026-12-27)
+
+User's direction: RL has to do the walking, the formula is only a help to learn fast. Before (v7, `diag/formula_share.py`): formula off -> all 7 robots stand and
+take no steps. New `--formula 0.5` (`set_formula`): the step table's joint moves are halved for every robot, the pay for its pose too, and that pay goes to the
+asked speed. `scripts/train_walk_v8.sh`, 2M from v7, shoves up to 0.5 m/s.
+
+| 7 robots, no support | v6 best | v7 | v8 |
+|---|---|---|---|
+| walks passed | 133/140 | 34/70 | **64/70** |
+| walks with no fall | 136/140 | 70/70 | 64/70 (h2 at 0.05 falls 5/5, g1 1) |
+| share of the asked distance at 0.05 / 0.1 | - | 47 / 46 % | **78 / 67 %** |
+| shove 0.3 / 0.5 / 1.0 m/s, of 112 | 89 / 22 / 0 | 94 / 52 / 0 | **103 / 55 / 2** |
+
+* Size of the policy's own joint moves next to the formula's: v7 0.077 vs 0.107 rad (42 %), v8 0.076 vs 0.054 (59 %).
+* Formula turned down further without training: at 25 % (half of now) 21/21 stay up and 361 of 386 steps are made; at 0 % still 21/21 up, and h2, h1_2, r1 start to move
+  by themselves (1.0 / 0.36 / 0.33 m in 8 s), the others stand.
+* Checkpoints: 1M 36/42 passed, shoves 40/84; 1.5M 39/42 (h2 fine, g1 3 falls), 39/84. The final 2M is kept.
+* Worse in training: h1 and apollo went back to support 0.70 (h1 made 25 % of its steps). h1, apollo, adam_lite, op3, berkeley and standing not tested.
