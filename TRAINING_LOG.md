@@ -2168,3 +2168,19 @@ it stayed up 6 s in v5 and in the final v6).
 Survived = up for 4 s and still stepping. 7 robots: no shove 28/28 | **0.3 m/s 89/112 | 0.5 m/s 22/112 | 1.0 m/s 0/112 (falls after 0.6-0.8 s)**.
 At 0.3: t1 16/16, n1 15, asimov 14, h1_2 14, h2 12, r1 12, g1 6. The walking runs had no shoves (push_calm 99 s in 20 s episodes).
 Catching 1 m/s in one step needs a step of about v x sqrt(L/g) = 0.3 m at L = 1 m; the steps now are 4-10 cm.
+
+## 5.107 Walk v7: step toward the fall + shoves in walking training, 2M from walk_v6_best (2026-12-27)
+
+New rule, the same for every robot (`set_catch`, `--catch 1`): the lifted foot lands where a body moving too fast would come to rest (hip pitch by v / 0.9 rad,
+hip roll further out on the side it falls to; nothing changes below 0.06 body units). On v6 without training, 4 robots, 0.5 m/s: 6 -> 12 of 48. Stepping
+faster, or lifting without waiting for the weight shift, did not help and were removed. Training: `scripts/train_walk_v7.sh`, shoves 0.4 -> 0.6 m/s top.
+
+| | v6 best | v7 0.5M | v7 1M | v7 1.5M | v7 2M |
+|---|---|---|---|---|---|
+| shove 0.5 m/s while walking | 22/112 | 32/84 | 29/84 | 36/84 | **52/112** |
+| walks with no fall | 136/140 (g1 4 falls) | 38/42 | 40/42 | 42/42 | **70/70** |
+| walks passed (also needs half the distance) | **133/140** | 36/42 | 31/42 | 26/42 | 34/70 |
+
+* v7 2M: 0.3 m/s 94/112 (v6 89), 1.0 m/s still 0/112. At 0.5: h1_2 13/16, n1 11, t1 9, asimov 8, r1 6, g1 4, h2 1.
+* **It got slower as it got steadier**: about 45 % of the asked speed at 2M (h2 35 %, t1 14-36 %). v6_best stays the best for speed, v7 for shoves.
+* apollo, adam_lite, h1, op3, berkeley and standing not tested. Next idea: correct the stride by the speed error (tried without training in 5.104), trained in.
