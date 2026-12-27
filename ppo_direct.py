@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--alone", type=float, default=0.0, help="§5.110 share of the episodes with no support, started from standing")
     ap.add_argument("--walk-back", type=float, default=0.0, help="§5.109 share of the walking commands that go backward (at most half the forward speed)")
     ap.add_argument("--formula", type=float, default=1.0, help="§5.108 share of the step table's joint moves (and of the pay for its pose); "
                     "the policy does the rest")
@@ -259,6 +260,7 @@ def main():
         venv.env_method("set_catch", args.catch)
         venv.env_method("set_formula", args.formula)
         venv.env_method("set_walk_back", args.walk_back)
+        venv.env_method("set_alone", args.alone)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -330,6 +332,7 @@ def main():
     harness = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in args.harness.split(",") if kv}
     h_max = {b: max(v, 0.7) for b, v in harness.items()} if args.harness_gentle else dict(harness)   # §5.95 it may come back up to 0.7
     walk_ok = {b: collections.deque(maxlen=30) for b in bases}        # §5.97 1 = episode without a fall while stepping / walking
+    alone_ok = collections.defaultdict(lambda: collections.deque(maxlen=30))   # §5.110 no-support episodes without a fall
     speed_score = {b: collections.deque(maxlen=20) for b in bases}    # speed reached / asked
     step_score = {b: collections.deque(maxlen=20) for b in bases}     # §5.81 steps made / asked, last episodes
     if args.resume:
@@ -440,6 +443,11 @@ def main():
                 secs = cur_len[i] * 0.02
                 surv = secs / args.episode_s
                 base = inf.get("base", "?")
+                helped = harness.get(base, 0.0) > 0 and inf.get("alone")     # §5.110 the support follows only the episodes that had it
+                if inf.get("alone"):
+                    alone_ok[base].append(float(not inf["fell"]))
+                if helped:
+                    base = "?"
                 if base in step_score and inf.get("step_score") is not None:
                     step_score[base].append(inf["step_score"])
                 if base in walk_ok and inf.get("walk_ok") is not None and not (inf["fell"] and inf["since_push"] * 0.02 < 3.0):   # §5.107 a fall from a shove does not bring the support back
@@ -450,6 +458,7 @@ def main():
                     outcomes[base].append(surv)
                     if base == args.until_stands and harness.get(base, 0.0) == 0.0 and ladder.get(base, 1.0) >= 1.0:
                         free.append(surv > 0.999)           # no-harness episodes of the --until-stands robot
+                base = inf.get("base", "?")
                 recent.append((base, secs, not inf.get("fell", False)))
                 if "behaviour" in inf:
                     behaviour[base].append(inf["behaviour"])
@@ -648,6 +657,8 @@ def main():
             per = collections.defaultdict(list)
             for b, s, _ in eps:
                 per[b].append(s)
+            if args.alone:
+                print("    no support, from standing, no fall: " + "  ".join(f"{b} {np.mean(alone_ok[b]):.0%}" for b in bases if alone_ok[b]), flush=True)
             print("    per robot (s survived | difficulty" + (" | data share" if args.need_sampling else "") + "): " + "  ".join(
                 f"{b} {np.mean(per[b]) if per[b] else float('nan'):4.1f}|{beta[b]:.1f}"
                 + (f"|{share[b]:.0%}" if args.need_sampling else "")

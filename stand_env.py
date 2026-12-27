@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.alone_p, self._alone, self._go_at = 0.0, False, -1   # §5.110 share of the episodes with no support that start from standing
         self.walk_back = 0.0      # §5.109 share of the walking commands that go backward (at most half the forward speed)
         self.formula = 1.0        # §5.108 share of the step table's joint moves that is applied; the policy does the rest
         self.catch, self._cap, self._ve = 0.0, np.zeros(2), np.zeros(2)   # §5.107 step toward the fall
@@ -338,6 +339,9 @@ class AsimovStandEnv(gym.Env):
         mujoco.mj_resetDataKeyframe(m, d, self.key.id)
         d.xfrc_applied[:] = 0.0
         self.h_s = float(self.harness.get(self.body_var.get("base", self.robot) if self.body_var else self.robot, 0.0))
+        self._alone, self._go_at = bool(self.alone_p) and rng.random() < self.alone_p, -1
+        if self._alone:                          # §5.110 no support: stand 1-2 s, then the first step (what the tests do)
+            self.h_s, self._go_at = 0.0, int(rng.integers(50, 101))
         mujoco.mj_kinematics(m, d)
         mujoco.mj_comPos(m, d)
         self._stand_w = self._foot_width()       # §5.95 feet this far apart sideways in the stand pose
@@ -378,6 +382,8 @@ class AsimovStandEnv(gym.Env):
         self._mv_t, self._cmd_t, self._cmd_was, self._spd = 0, 0, None, [0.0, 0.0]            # §5.97 ticks told to step / walk; speed reached, speed asked
         if getattr(self, "walk", None):
             self._sample_command()
+            if self._alone and not self.walk.get("fixed"):
+                self.cmd, self.stepping = np.zeros(3), False
             self._air_before = np.zeros(2)
             self._last_walk_act = np.zeros(13)
         self._foot_z0 = np.array([d.xpos[b][2] for b in self.foot_bodies])   # §5.79 feet on the floor (start)
@@ -440,8 +446,8 @@ class AsimovStandEnv(gym.Env):
             mujoco.mj_step(m, d, nstep=FRAME_SKIP)
         self.steps += 1
         if getattr(self, "walk", None):
-            if self.steps % self.walk["resample"] == 0:
-                self._sample_command()               # §5.77: a new command every resample_s
+            if self.steps % self.walk["resample"] == 0 or self.steps == self._go_at:
+                self._sample_command(go=self.steps == self._go_at)               # §5.77: a new command every resample_s
             if self._moving() and self.weight_first:
                 self._advance_phase()
             elif self._moving():                     # §5.78: the rhythm runs while walking
@@ -489,7 +495,7 @@ class AsimovStandEnv(gym.Env):
             obs = np.nan_to_num(obs, nan=0.0, posinf=0.0, neginf=0.0)
         return obs, float(reward), bool(fell), bool(truncated), {**info_bh, "fell": fell, "priv": self._priv,
                                                                        "since_push": self.steps - self.last_push_step,
-                                                                       "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s,
+                                                                       "body": self.body_name, "base": self.body_var.get("base", self.robot), "harness": self.h_s, "alone": self._alone,
                                                                        "step_score": self._steps_made / self._steps_asked if self._steps_asked >= 2 else None,
                                                                        "walk_ok": None if not self.walk_table or self._mv_t * DT_CTRL < 3.0 and not (fell and self._moving()) else float(not (fell and self._moving())),
                                                                        "speed_score": self._spd[0] / self._spd[1] if self._spd[1] > 0 else None,
@@ -1130,12 +1136,12 @@ class AsimovStandEnv(gym.Env):
         self.cmd, self.stepping = np.asarray(cmd, float), bool(stepping)
         self.walk["fixed"] = True
 
-    def _sample_command(self):
+    def _sample_command(self, go=False):
         w, r = self.walk, self.np_random
         if w.get("fixed"):
             return
         if self.walk_table:                          # §5.97 stand, step in place (20 % of the rest), or walk forward
-            self.cmd, self.stepping = np.zeros(3), bool(r.random() >= w["stand_p"])
+            self.cmd, self.stepping = np.zeros(3), bool(go or r.random() >= w["stand_p"])
             self._sw_prev = np.zeros(2, bool)
             if self.stepping and r.random() >= 0.2:
                 self.cmd[0] = r.uniform(0.2, 1.0) * w["scale"] * self.WALK_MAX[0]
@@ -1221,6 +1227,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_alone(self, share=0.0):
+        self.alone_p = float(share)
+
     def set_walk_back(self, share=0.0):
         self.walk_back = float(share)
 
