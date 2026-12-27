@@ -2247,3 +2247,22 @@ passed (stayed up):
 * **Why backward fails** (2 starts each, speed reached in body units): v10 drifts forward by about the same amount whatever is asked. Stepping in place (asked 0): asimov +0.023,
   n1 +0.024, r1 +0.023, t1 +0.005 (v9: -0.003, +0.012, +0.001, -0.003). Asked -0.025: +0.005, +0.004, +0.003, -0.005. Stepping in place has no speed pay and almost no
   cost for this drift (0.023 -> 0.05), so nothing corrected it. Next: pay for keeping the asked speed also when it is 0.
+
+## 5.111 Walk v11: backward, 2M from v10 (2026-12-27)
+
+`--hold-speed`: the speed pay also counts when the asked speed is 0, and goes below 0 when the robot moves the wrong way (before: flat 0, so creeping forward less earned nothing).
+`--walk-back 0.4`. `scripts/train_walk_v11.sh`. No support, 5 starts, passed (stayed up), share of the asked distance; shove 0.5 m/s survived of 16; v10 in brackets:
+
+| robot | back 0.025 | back 0.05 | distance back 0.05 | fwd 0.05 | fwd 0.1 | distance fwd 0.1 | shove |
+|---|---|---|---|---|---|---|---|
+| h2 | 5 (5) [0 (2)] | 4 (4) [0 (0)] | 61 % [4] | 0 (5) [5] | 0 (5) [0] | 44 % [46] | 6 [10] |
+| asimov | 4 (5) [0 (5)] | 5 (5) [0 (5)] | 64 % [30] | 5 (5) [5] | 5 (5) [5] | 65 % [78] | 8 [6] |
+| t1 (never trained on) | 0 (5) [0 (5)] | 0 (5) [0 (5)] | 43 % [22] | 5 (5) [5] | 5 (5) [5] | 54 % [54] | 8 [10] |
+| r1 (never trained on) | 0 (5) [0 (5)] | 0 (5) [0 (2)] | 39 % [42] | 5 (5) [5] | 5 (5) [5] | 74 % [77] | 2 [0] |
+| g1 | 0 (5) [0 (1)] | 0 (4) [0 (0)] | 37 % [23] | 5 (5) [5] | 5 (5) [5] | 70 % [73] | 2 [1] |
+| h1_2 | 0 (5) [0 (5)] | 0 (5) [0 (5)] | 31 % [18] | 5 (5) [5] | 0 (5) [5] | 49 % [60] | 11 [10] |
+| n1 | 0 (5) [0 (5)] | 0 (5) [0 (5)] | 26 % [16] | 5 (5) [5] | 5 (5) [5] | 74 % [74] | 6 [8] |
+
+* Backward falls nearly gone: 1 fall each for h2 and g1 at 0.05, none for the others. What is left is speed: g1, r1, n1 still do not move back at 0.025.
+* h1 went back to support 0.70 (v10: 0.40), apollo 0.70. Not tested: h1, apollo, adam_lite, op3, berkeley, standing.
+* Halfway (1M, 3 starts, distance back 0.05) -> end: h2 11 -> 61 % (fell 3/3 at 1M), t1 17 -> 43, h1_2 20 -> 31, g1 27 -> 37; asimov 73 -> 64, r1 53 -> 39, n1 38 -> 26.
