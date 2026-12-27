@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.catch, self._cap, self._ve = 0.0, np.zeros(2), np.zeros(2)   # §5.107 step toward the fall
         self.wait_free = False    # §5.93 waiting earns (almost) nothing
         self.fall_pen_step = None # §5.93 cost of a fall while stepping (None = the same as standing)
         self.own_shift = False    # §5.91 the harness does not push sideways while the robot waits for its weight shift
@@ -370,6 +371,7 @@ class AsimovStandEnv(gym.Env):
         if self.weight_first:                            # every episode starts with the weight shift
             self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
         self._roll, self._out = 0.0, np.zeros(2)
+        self._cap, self._ve = np.zeros(2), np.zeros(2)
         self._amp, self._v_avg = 0.0, np.zeros(3)
         self._mv_t, self._cmd_t, self._cmd_was, self._spd = 0, 0, None, [0.0, 0.0]            # §5.97 ticks told to step / walk; speed reached, speed asked
         if getattr(self, "walk", None):
@@ -1207,11 +1209,44 @@ class AsimovStandEnv(gym.Env):
         gap = d.xpos[self.foot_bodies[0]][:2] - d.xpos[self.foot_bodies[1]][:2]
         return float(-fy * gap[0] + fx * gap[1]) / (np.hypot(fx, fy) + 1e-9)
 
+    # §5.107 STEP TOWARD THE FALL, the same for every robot: a body moving at speed v (body units) too fast comes to rest v x L
+    # further on, so that is where the lifted foot has to land. Forward / back: that leg's hip pitch by v / 0.9 rad (leg = 0.9 L), the
+    # ankle the opposite; the leg eases back once the foot is down. Sideways: the hip roll of land-wide, further out. Below CATCH_FREE
+    # (normal swaying) nothing changes. (Stepping faster, or lifting without waiting for the weight shift, did not help: §5.107.)
+    CATCH_FREE, CATCH_MAX = 0.06, np.radians(30.0)
+
+    def set_catch(self, gain=0.0):
+        self.catch = float(gain)
+
+    def _update_catch(self):
+        L = max(self.pelvis_z0, 0.05)
+        e = np.zeros(2)
+        if self._moving():
+            v = self._com_velocity()
+            e = np.array([v[0] - self._amp, v[1] - self.sway()[1] / np.sqrt(9.81 * L)])
+        self._ve = np.sign(e) * np.maximum(np.abs(e) - self.CATCH_FREE, 0.0)
+        lifting = self._swing() if self._moving() and self._hold is None else np.zeros(2, bool)
+        want = np.clip(self.catch * self._ve[0] / 0.9, -self.CATCH_MAX, self.CATCH_MAX)
+        w0 = np.sqrt(9.81 / L)
+        up, down = 2.0 * w0 * DT_CTRL, 0.4 * w0 * DT_CTRL                          # rad per tick: quick while lifted, slow on the floor
+        self._cap = np.where(lifting, self._cap + np.clip(want - self._cap, -up, up), self._cap - np.clip(self._cap, -down, down))
+
+    def _com_velocity(self):
+        """Speed of the whole body's CoM in the heading frame, body units (forward, left)."""
+        d = self.data
+        mujoco.mj_subtreeVel(self.model, d)
+        fx, fy = d.xmat[1].reshape(3, 3)[:2, 0]
+        n, v = np.hypot(fx, fy) + 1e-9, d.subtree_linvel[1]
+        return np.array([fx * v[0] + fy * v[1], -fy * v[0] + fx * v[1]]) / n / np.sqrt(9.81 * max(self.pelvis_z0, 0.05))
+
     def _update_out(self):
         L = max(self.pelvis_z0, 0.05)
         lifting = self._swing() if self._moving() and self._hold is None else np.zeros(2, bool)
         miss = np.clip(self.land_wide * (self._stand_w - self._foot_width()) / (0.9 * L), 0.0, self.OUT_MAX)
         step = self.OUT_RATE * np.sqrt(9.81 / L) * DT_CTRL
+        if self.catch:                               # §5.107 the leg on the side it falls to lands further out
+            side = np.clip(self.catch * self._ve[1] * np.array([1.0, -1.0]) / 0.9, 0.0, None)
+            miss, step = np.clip(miss + side, 0.0, self.CATCH_MAX), step * (1.0 + 1.5 * (side > 0))
         self._out = self._out + np.clip(np.where(lifting, miss, 0.0) - self._out, -step, step)
 
     # §5.97 THE TABLE WALKS, the same for every robot: at speed v (body units) each foot, seen from the hip, goes back at speed v
@@ -1237,7 +1272,7 @@ class AsimovStandEnv(gym.Env):
     def stride(self):
         """Hip pitch of each leg now (left, right), rad, + = foot forward: -v -> +v while lifted, +v -> -v on the floor."""
         p = np.array([self.phase, (self.phase + 0.5) % 1.0])
-        return self._amp * np.where(p < self.SWING, -np.cos(np.pi * p / self.SWING), 1.0 - 2.0 * (p - self.SWING) / (1.0 - self.SWING))
+        return self._cap + self._amp * np.where(p < self.SWING, -np.cos(np.pi * p / self.SWING), 1.0 - 2.0 * (p - self.SWING) / (1.0 - self.SWING))
 
     def _half_width(self):
         if self.walk_table:                          # feet apart sideways only: while walking they are also apart fore / aft
@@ -1246,6 +1281,8 @@ class AsimovStandEnv(gym.Env):
         return 0.5 * float(np.linalg.norm(d.xpos[self.foot_bodies[1]][:2] - d.xpos[self.foot_bodies[0]][:2]))
 
     def _update_shift(self):
+        if self.catch:
+            self._update_catch()
         if self.land_wide:
             self._update_out()
         if not self.shift_roll:

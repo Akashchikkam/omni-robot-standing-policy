@@ -2161,3 +2161,10 @@ it stayed up 6 s in v5 and in the final v6).
 * **Flaws it was not trained on** (`diag/walk_realgap.py`, speed 0.1, 5 new starts, same 7 robots), passed of 35: clean 35 | noisy sensors + estimated body speed / height 26 |
   20 ms command delay 20 | both 18 | **40 ms delay 0 (all fall after 4-5 s)**. g1 0/5 in every flawed case; asimov 1/5 and t1 0/5 at 20 ms; n1, r1, h1_2 5/5 at 20 ms.
 * Not covered: the weight-first gate and the landing width use the simulator's exact CoM and foot positions; a real robot has to estimate them.
+
+## 5.106 Shoves while walking (2026-12-27)
+
+`diag/walk_shove.py` on ppo_walk_v6_best: walk at 0.1, one shove (whole-body speed kick) after 2.5-3.4 s, 4 directions x 4 starts per robot, no support.
+Survived = up for 4 s and still stepping. 7 robots: no shove 28/28 | **0.3 m/s 89/112 | 0.5 m/s 22/112 | 1.0 m/s 0/112 (falls after 0.6-0.8 s)**.
+At 0.3: t1 16/16, n1 15, asimov 14, h1_2 14, h2 12, r1 12, g1 6. The walking runs had no shoves (push_calm 99 s in 20 s episodes).
+Catching 1 m/s in one step needs a step of about v x sqrt(L/g) = 0.3 m at L = 1 m; the steps now are 4-10 cm.
