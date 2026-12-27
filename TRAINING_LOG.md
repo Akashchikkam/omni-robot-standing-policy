@@ -2224,3 +2224,23 @@ passed (stayed up):
   left after 1.6-2.2 s while waiting for the left foot's lift; already walking forward and then told to go back, it stays up 3/3. g1: falls 3/3 from a start, mostly forward,
   1/3 stay up after walking forward first; with the full formula 2/3. **With support 0.1 both stay up 3/3**: training ran them at 0.05-0.10, so the support hid it.
 * Next: part of the episodes with no support for every robot, starting from standing.
+
+## 5.110 Walk v10: the first step with no support, 2M from v8 (2026-12-27)
+
+`--alone 0.4`: 40 % of the episodes have no support, stand 1-2 s, then step or walk (their falls do not move the support of the other episodes). `--walk-back 0.25`.
+`scripts/train_walk_v10.sh`. No support, 5 starts, passed (stayed up); shove of 0.5 m/s while walking, survived of 16; share of the asked distance at 0.1:
+
+| robot | fwd 0.05 (v8) | fwd 0.1 (v8) | distance (v8) | back 0.025 (v9) | back 0.05 (v9) | shove (v8) |
+|---|---|---|---|---|---|---|
+| h2 | 5 (5) (v8 0) | 0 (5) (v8 5) | 46 % (62) | 0 (2) (v9 0) | 0 (0) (v9 0) | 10 (8) |
+| h1_2 | 5 (5) (v8 5) | 5 (5) (v8 5) | 60 % (64) | 0 (5) (v9 0) | 0 (5) (v9 0) | 10 (11) |
+| g1 | 5 (5) (v8 4) | 5 (5) (v8 5) | 73 % (66) | 0 (1) (v9 0) | 0 (0) (v9 0) | 1 (3) |
+| asimov | 5 (5) (v8 5) | 5 (5) (v8 5) | 78 % (65) | 0 (5) (v9 5) | 0 (5) (v9 2) | 6 (10) |
+| n1 | 5 (5) (v8 5) | 5 (5) (v8 5) | 74 % (77) | 0 (5) (v9 0) | 0 (5) (v9 1) | 8 (10) |
+| r1 (never trained on) | 5 (5) (v8 5) | 5 (5) (v8 5) | 77 % (79) | 0 (5) (v9 5) | 0 (2) (v9 0) | 0 (4) |
+| t1 (never trained on) | 5 (5) (v8 5) | 5 (5) (v8 5) | 54 % (58) | 0 (5) (v9 4) | 0 (5) (v9 0) | 10 (9) |
+
+* Forward: no robot falls any more, at either speed. h2 at 0.1 is only too slow.
+* Backward: nobody passes; most step but stay nearly in place (at 0.025 they even drift forward). g1 and h2 still fall.
+* In training (with shoves) the no-support episodes without a fall: h2 0 -> 20 %, g1 0 -> 7 %, h1 0 -> 43 %, apollo 0 %, adam_lite 0 %, proc 0 %. h1's support went 0.70 -> 0.40.
+* Not tested: the 0.5M-1.5M checkpoints, h1, apollo, adam_lite, op3, berkeley, standing.
