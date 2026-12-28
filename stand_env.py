@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.straight, self._v_slow = 0.0, np.zeros(3)   # §5.113 pay for keeping the heading (and not sliding sideways) while walking
         self.hold_speed = False   # §5.111 speed pay also for asked speed 0, and it keeps falling when moving the wrong way
         self.alone_p, self._alone, self._go_at = 0.0, False, -1   # §5.110 share of the episodes with no support that start from standing
         self.walk_back = 0.0      # §5.109 share of the walking commands that go backward (at most half the forward speed)
@@ -379,7 +380,7 @@ class AsimovStandEnv(gym.Env):
             self.phase, self._hold, self._hold_t = 0.0, 0, 0.0
         self._roll, self._out = 0.0, np.zeros(2)
         self._cap, self._ve = np.zeros(2), np.zeros(2)
-        self._amp, self._v_avg = 0.0, np.zeros(3)
+        self._amp, self._v_avg, self._v_slow = 0.0, np.zeros(3), np.zeros(3)
         self._mv_t, self._cmd_t, self._cmd_was, self._spd = 0, 0, None, [0.0, 0.0]            # §5.97 ticks told to step / walk; speed reached, speed asked
         if getattr(self, "walk", None):
             self._sample_command()
@@ -1228,6 +1229,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_straight(self, pay=0.0):
+        self.straight = float(pay)
+
     def set_hold_speed(self, on=False):
         self.hold_speed = bool(on)
 
@@ -1285,6 +1289,7 @@ class AsimovStandEnv(gym.Env):
         want = float(self.cmd[0]) if self._moving() else 0.0
         self._amp = self._amp + float(np.clip(want - self._amp, -0.1 * w0 * DT_CTRL, 0.1 * w0 * DT_CTRL)) if self._moving() else 0.0
         v = self._body_velocity()
+        self._v_slow = self._v_slow + (v - self._v_slow) * min(1.0, DT_CTRL * w0 / (2.0 * self.STRIDE_T))     # §5.113 over ~2 strides: the slow turn, without the sway of each step
         self._v_avg = self._v_avg + (v - self._v_avg) * min(1.0, DT_CTRL * w0 / (0.5 * self.STRIDE_T))     # mean over ~half a stride
         self._cmd_t = self._cmd_t + 1 if self._moving() and want == getattr(self, "_cmd_was", None) else 0
         self._cmd_was = want
@@ -1447,14 +1452,19 @@ class AsimovStandEnv(gym.Env):
                 speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(share if share <= 1.0 else 1.0 - abs(e[0]) / max(abs(self.cmd[0]), 0.05), 0.0, 1.0))
             elif np.any(self.cmd):
                 speed = 2.0 * up * np.exp(-(e[0] ** 2 + e[1] ** 2) / 0.0025)
+        straight = 0.0
+        if self.straight:                          # 1 when it keeps its heading, straight down to -0.5 (a turn of 0.03 = ~50 deg in 10 s); sideways counts half
+            off = np.abs(self._v_slow - self.cmd)
+            straight = self.straight * up * float(np.clip(1.0 - off[2] / 0.03, -0.5, 1.0) + 0.5 * np.clip(1.0 - off[1] / 0.03, -0.5, 1.0))
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)
         smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
         self._last_walk_act = np.array(action, copy=True)
         alive = 1.0
         if self.wait_free and self._hold is not None:     # §5.93 waiting earns only the shift's progress, for half a stride
             alive = pose = speed = 0.0
+            straight = min(straight, 0.0)
             com = com if self._hold_t < 0.5 * self.STRIDE_T * np.sqrt(L / 9.81) else 0.0
-        self._walk_terms = dict(alive=alive, speed=speed, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
+        self._walk_terms = dict(alive=alive, speed=speed, straight=straight, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
                                 tilt=-0.5 * tilt_cost, drift=-0.5 * min(drift, 2.0), slip=-2.0 * min(slip, 1.0),
                                 smooth=-0.02 * smooth, height=-2.0 * dz ** 2 / 0.01)
         return sum(self._walk_terms.values())
