@@ -2274,3 +2274,23 @@ passed (stayed up):
 `scripts/play_world.py`: one floor, one simulation, robots push each other (before: 7 separate simulations drawn in one picture, so they passed through each other).
 7 robots, 6 s: no falls. Two face to face (`--face 1.5`, g1 against n1, v11, 40 s): they touch 3.5 s into the walk (195 N), both fall in round 1 (hardest push 1476 N), both stay up
 20 s in round 2 (384 N). Sinking into each other: typical 0.4 mm, most 8.3 mm. Not tested: 7 robots for longer, where neighbours meet.
+
+## 5.113 Walk v12: pay for walking straight did not work; the turn is a left/right bias in the policy (2026-12-28)
+
+v11 drifts off its lane mostly by turning (`diag/straight.py`, 20 s, 2 starts, degrees per 10 s, + = left). `--straight 2.0` pays for keeping the heading; `scripts/train_walk_v12.sh`, 2M from v11.
+BOTH = the policy is asked for the robot and for its mirror image and the mean is used (no training):
+
+| robot | v11 fwd / back | v12 fwd / back | v11 BOTH fwd / back | speed at 0.1, v11 BOTH |
+|---|---|---|---|---|
+| h2 | -3 / -16 | -17 / -26 | +2 / fell 2 of 2 | 42 % |
+| h1_2 | +28 / +57 | -16 / -4 | 0 / -4 | 45 % |
+| g1 | -11 / +1 (fell 1 of 2) | -31 / -21 | +2 / fell 1 of 2 | 71 % |
+| asimov | +14 / +17 | -2 / -37 | 0 / +4 | 65 % |
+| n1 | +3 / +40 | -10 / -57 | +2 / 0 | 70 % |
+| r1 | +4 / -1 | -2 / fell 1 of 2 | -3 / 0 | 74 % |
+| t1 | +12 / +5 | -24 / -55 | 0 / +2 | 50 % |
+
+* With v12 every robot turns to the same side (right): one shared policy, one bias. The mirror loss makes it small, not zero. Averaging with the mirror image removes it on every robot.
+* v12 is also slower: forward 0.1 passed t1 0/5 (v11 5), others as v11; backward 0.05 passed asimov 5/5, r1 4, t1 3 (v11 0, 0), h2 0 (v11 4), g1, h1_2, n1 0.
+  Shove 0.5 m/s of 16: h1_2 9, asimov 7, n1 7, r1 4, t1 4, g1 3, h2 2. v11 stays the base.
+* Next: build the mirror average into the policy itself, so it also trains that way (h2 falls backward with it now, it never trained like that).
