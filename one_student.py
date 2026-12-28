@@ -56,6 +56,19 @@ def load_one_policy(run):
     norm = np.load(run / "hist_norm.npz")
     mean, std = torch.tensor(norm["mean"]), torch.tensor(norm["std"])
     lim = float(cfg["action_limit"])
+    a = cfg.get("args") or {}
+    if a.get("both_sides"):                     # §5.114 mean of the answer for the robot and for its mirror image: left = right exactly
+        from mirror import mirror_act_np, mirror_obs_np
+        frame, angle = cfg.get("frame_dim", 75), bool(a.get("angle_language"))
+
+        def act_both(obs):
+            o = np.asarray(obs, np.float32)
+            with torch.no_grad():
+                x = torch.tensor(np.stack([o, mirror_obs_np(o, angle, frame)]), dtype=torch.float32)
+                y = net(torch.clamp((x - mean) / std, -10, 10)).numpy()
+            return np.clip(0.5 * (y[0] + mirror_act_np(y[1])), -lim, lim)
+
+        return act_both, "policy.pt", cfg
 
     def act(obs):
         with torch.no_grad():

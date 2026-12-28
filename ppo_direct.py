@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, both_sides=False, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--both-sides", action="store_true", help="§5.114 the policy answers for the robot and for its mirror image, the mean is used (no left/right bias)")
     ap.add_argument("--straight", type=float, default=0.0, help="§5.113 pay for keeping the heading and not sliding sideways while walking")
     ap.add_argument("--hold-speed", action="store_true", help="§5.111 speed pay also for asked speed 0, and below 0 when moving the wrong way")
     ap.add_argument("--alone", type=float, default=0.0, help="§5.110 share of the episodes with no support, started from standing")
@@ -320,6 +321,7 @@ def main():
     log_std = nn.Parameter(torch.full((13,), float(np.log(args.std))))
     critic = Critic(HISTORY * FRAME)
     MIR = Mirror(HISTORY * FRAME, FRAME)
+    both = lambda a, b: 0.5 * (a + MIR.act(b))          # a = answer for the robot, b = for its mirror image
     NPROP = 9                                           # stand_env.BODY_PROPS
     body_head = nn.Linear(128, NPROP)                   # §5.65 body recognition: history encoder -> body properties
     if args.body_est and (init / "body_head.pt").exists():
@@ -421,7 +423,7 @@ def main():
         for t in range(T):
             with torch.no_grad():
                 on = nrm(obs)
-                mu = actor(on)
+                mu = both(actor(on), actor(nrm(mirror_obs_np(obs, args.angle_language, FRAME)))) if args.both_sides else actor(on)
                 sc = torch.tensor(env_scale)[:, None]
                 std = log_std.exp() * sc
                 a = mu + std * torch.randn_like(mu)
@@ -495,13 +497,13 @@ def main():
         ret = adv + B_val
 
         O = nrm(B_obs.reshape(T * E, -1))
-        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language, FRAME)) if args.mirror_w else None
+        OM = nrm(mirror_obs_np(B_obs.reshape(T * E, -1), args.angle_language, FRAME)) if args.mirror_w or args.both_sides else None
         P = pnorm(B_priv.reshape(T * E, -1))
         A = torch.tensor(B_act.reshape(T * E, -1))
         if args.stand_keep:                             # frames told to stand still: command (3) + clock (2) are all zero (frame 0 = the newest)
             STILL = torch.tensor((np.abs(B_obs.reshape(T * E, HISTORY, FRAME)[:, 0, 75:]).max(1) < 1e-6).astype(np.float32))
             with torch.no_grad():
-                A0 = torch.cat([stand0(O[i:i + 4096]) for i in range(0, T * E, 4096)])
+                A0 = torch.cat([both(stand0(O[i:i + 4096]), stand0(OM[i:i + 4096])) if args.both_sides else stand0(O[i:i + 4096]) for i in range(0, T * E, 4096)])
         LP = torch.tensor(B_logp.reshape(-1))
         SC = torch.tensor(B_sc.reshape(-1, 1))
         ADV = torch.tensor(adv.reshape(-1))
@@ -524,7 +526,11 @@ def main():
                 opt_c.zero_grad(); vl.backward(); nn.utils.clip_grad_norm_(critic.parameters(), 1.0); opt_c.step()
                 vls.append(vl.item())
                 if train_actor and not stop:
-                    mu = actor(O[idx])
+                    mu = one = actor(O[idx])
+                    if args.mirror_w or args.both_sides:
+                        other = actor(OM[idx])
+                    if args.both_sides:
+                        mu = both(one, other)
                     sd = log_std.exp() * SC[idx]
                     lp = (-0.5 * ((A[idx] - mu) / sd) ** 2 - torch.log(sd) - 0.5 * np.log(2 * np.pi)).sum(1)
                     ratio = (lp - LP[idx]).exp()
@@ -534,7 +540,7 @@ def main():
                         pl = pl + args.body_est * be
                         bes.append(be.item())
                     if args.mirror_w:
-                        sym = ((actor(OM[idx]) - MIR.act(mu)) ** 2).mean()
+                        sym = ((other - MIR.act(one)) ** 2).mean()
                         pl = pl + args.mirror_w * sym
                         syms.append(sym.item())
                     if args.stand_keep:
