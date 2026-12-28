@@ -2294,3 +2294,23 @@ BOTH = the policy is asked for the robot and for its mirror image and the mean i
 * v12 is also slower: forward 0.1 passed t1 0/5 (v11 5), others as v11; backward 0.05 passed asimov 5/5, r1 4, t1 3 (v11 0, 0), h2 0 (v11 4), g1, h1_2, n1 0.
   Shove 0.5 m/s of 16: h1_2 9, asimov 7, n1 7, r1 4, t1 4, g1 3, h2 2. v11 stays the base.
 * Next: build the mirror average into the policy itself, so it also trains that way (h2 falls backward with it now, it never trained like that).
+
+## 5.114 Walk v13: left = right built into the policy, 2M from v11 (2026-12-28)
+
+`--both-sides`: the policy answers for the robot and for its mirror image, the mean is used, in training and at run time (`one_student.py`). `scripts/train_walk_v13.sh`.
+No support, 5 starts, passed (all 140 walks stayed up); distance = share of the asked distance; turn in degrees per 10 s (2 starts, 20 s); v11 in brackets:
+
+| robot | fwd 0.05 | fwd 0.1 | distance 0.1 | back 0.025 | back 0.05 | distance back 0.05 | turn fwd / back | shove 0.3 | shove 0.5 |
+|---|---|---|---|---|---|---|---|---|---|
+| h2 | 0 [0] | 0 [0] | 37 % [44] | 0 [5] | 0 [4] | 41 % [61] | 2 / 0 [3 / 16] | 14 [15] | 5 [6] |
+| h1_2 | 0 [5] | 0 [0] | 42 % [49] | 0 [0] | 0 [0] | 27 % [31] | 7 / 7 [28 / 57] | 16 [14] | 13 [11] |
+| g1 | 5 [5] | 5 [5] | 79 % [70] | 0 [0] | 0 [0] | 8 % [37] | 10 / 5 [11 / fell] | 8 [13] | 0 [2] |
+| asimov | 5 [5] | 5 [5] | 65 % [65] | 0 [4] | 5 [5] | 52 % [64] | 2 / 4 [14 / 17] | 15 [15] | 7 [8] |
+| n1 | 5 [5] | 5 [5] | 76 % [74] | 0 [0] | 0 [0] | 14 % [26] | 8 / 0 [3 / 40] | 15 [14] | 8 [6] |
+| r1 | 5 [5] | 5 [5] | 76 % [74] | 0 [0] | 0 [0] | 23 % [39] | 2 / 4 [4 / 1] | 10 [11] | 5 [2] |
+| t1 | 5 [5] | 5 [5] | 55 % [54] | 0 [0] | 0 [0] | 43 % [43] | 6 / 4 [12 / 5] | 16 [16] | 6 [8] |
+
+* First run with no fall in any plain walk, both directions (v11: h2 and g1 fell backward).
+* What is left is speed. From -0.05 to 0.1 asked, the speed changes by 37-61 % of what is asked (h1_2 37, h2 38, t1 51, g1 55, n1 55, r1 59, asimov 61); g1, n1, r1 also creep forward at -0.025.
+* The policy does react to the asked speed (`diag/speed_sense.py`): hip moves 3.8-4.4 deg by the policy, 2.7 deg by the formula. So the steps are too small, the input is not the problem.
+* h1, apollo still at support 0.70. Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
