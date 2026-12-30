@@ -2341,3 +2341,6 @@ No support, passed of 5 (share of the asked speed). Asked, body units: forward 0
 * Forward speed is up on every robot that stays up. Turning reaches 30-55 % (v13 without training for it: 28-51 %). Sideways 0-34 %: not learned.
 * Shoves at 2M, survived of 16 at 0.3 / 0.5 m/s: h1_2 16/12, g1 12/7, asimov 15/10, n1 15/10, r1 14/10, t1 15/9, h2 2/2 (falls without a shove too).
 * Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
+
+**How the walk looks, v13 -> v14 (`diag/walk_look.py`, forward 0.1, 2 starts):** feet apart in % of leg length (stand pose): h1_2 33 -> 41 (32), g1 29 -> 40 (30), r1 23 -> 31 (22), h2 20 -> 44 while falling (14), n1 33 -> 36 (34), t1 31 -> 33 (32), asimov 36 -> 36 (35).
+Change of the commands from tick to tick (shaky), deg: g1 0.54 -> 1.22, t1 0.48 -> 0.70, n1 0.43 -> 0.59, r1 0.31 -> 0.48, asimov 0.43 -> 0.55, h1_2 0.36 -> 0.45, h2 0.29 -> 0.52. More side sway on all but h1_2.
