@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, both_sides=False, walk_dirs=False, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, both_sides=False, walk_dirs=False, feet_w=0.0, smooth_w=0.0, avg_policy=0.0, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -154,6 +154,9 @@ def main():
     ap.add_argument("--speed-line", action="store_true", help="§5.98 speed pay = share of the asked speed reached (straight line)")
     ap.add_argument("--land-wide", type=float, default=0.0, help="§5.95 the lifting leg's hip rolls outward by this x the "
                     "missing foot distance, so the foot lands near its stand width")
+    ap.add_argument("--feet-w", type=float, default=0.0, help="§5.116 cost for feet wider apart than the robot's own stand pose while walking")
+    ap.add_argument("--smooth-w", type=float, default=0.0, help="§5.116 smooth commands: the policy's own answer (without the exploration noise) should lie between its answers one tick before and after")
+    ap.add_argument("--avg-policy", type=float, default=0.0, help="§5.116 save the running average of the policy over the updates (0.99 = the last ~100)")
     ap.add_argument("--walk-dirs", action="store_true", help="§5.115 commands and pay in all directions: forward, back, sideways, turn")
     ap.add_argument("--both-sides", action="store_true", help="§5.114 the policy answers for the robot and for its mirror image, the mean is used (no left/right bias)")
     ap.add_argument("--straight", type=float, default=0.0, help="§5.113 pay for keeping the heading and not sliding sideways while walking")
@@ -268,6 +271,7 @@ def main():
         venv.env_method("set_hold_speed", args.hold_speed)
         venv.env_method("set_straight", args.straight)
         venv.env_method("set_walk_dirs", args.walk_dirs)
+        venv.env_method("set_feet_w", args.feet_w)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
     venv.env_method("set_posture_weights", 2.0, 2.0, 2.0)
@@ -311,6 +315,7 @@ def main():
             sd["mlp.0.weight"] = torch.cat([sd["mlp.0.weight"], torch.zeros(256, FRAME - old)], 1)
             print(f"policy grown from {old} to {FRAME} inputs per frame (new inputs start at zero weight)", flush=True)
         actor.load_state_dict(sd)
+    mean_actor = copy.deepcopy(actor).eval() if args.avg_policy else actor     # §5.116 what is saved and used afterwards
     stand0 = copy.deepcopy(actor).eval()            # §5.88 the starting policy, frozen: how it stood before this run
     if args.stand_from:                             # §5.93 or the standing of another run (same sensor normalisation)
         sd0 = torch.load(Path(args.stand_from) / "policy.pt", map_location="cpu")
@@ -418,6 +423,7 @@ def main():
         B_obs = np.zeros((T, E, obs.shape[1]), np.float32)
         B_priv = np.zeros((T, E, CPRIV_DIM), np.float32)
         B_act = np.zeros((T, E, 13), np.float32)
+        B_mu = np.zeros((T, E, 13), np.float32)
         B_logp, B_val, B_rew, B_done = (np.zeros((T, E), np.float32) for _ in range(4))
         B_sc = np.ones((T, E), np.float32)
         B_prop = np.zeros((T, E, NPROP), np.float32)
@@ -433,6 +439,7 @@ def main():
                 v = critic(on, pnorm(cpriv))
             B_sc[t] = env_scale
             B_prop[t] = props
+            B_mu[t] = mu.numpy()
             B_obs[t], B_priv[t], B_act[t], B_logp[t], B_val[t] = obs, cpriv, a.numpy(), logp.numpy(), v.numpy()
             obs2, r, dones, infos = venv.step(np.clip(a.numpy(), -limit, limit))
             raw_rew.append(r.mean())
@@ -506,6 +513,11 @@ def main():
             STILL = torch.tensor((np.abs(B_obs.reshape(T * E, HISTORY, FRAME)[:, 0, 75:]).max(1) < 1e-6).astype(np.float32))
             with torch.no_grad():
                 A0 = torch.cat([both(stand0(O[i:i + 4096]), stand0(OM[i:i + 4096])) if args.both_sides else stand0(O[i:i + 4096]) for i in range(0, T * E, 4096)])
+        if args.smooth_w:                               # §5.116 the middle of the answers one tick before and after, same episode only
+            MID, MOK = B_mu.copy(), np.zeros((T, E), np.float32)
+            MID[1:-1] = 0.5 * (B_mu[:-2] + B_mu[2:])
+            MOK[1:-1] = (1.0 - B_done[:-2]) * (1.0 - B_done[1:-1])
+            MID, MOK = torch.tensor(MID.reshape(T * E, 13)), torch.tensor(MOK.reshape(-1))
         LP = torch.tensor(B_logp.reshape(-1))
         SC = torch.tensor(B_sc.reshape(-1, 1))
         ADV = torch.tensor(adv.reshape(-1))
@@ -518,7 +530,7 @@ def main():
         PRm = torch.tensor(np.isfinite(PR).astype(np.float32)) if args.body_est else None
         train_actor = upd >= args.critic_warmup
         bes = []
-        kls, vls, syms, keeps = [], [], [], []
+        kls, vls, syms, keeps, jerks = [], [], [], [], []
         stop = False
         for _ in range(args.epochs):
             perm = torch.randperm(T * E)
@@ -549,6 +561,10 @@ def main():
                         keep = (((mu - A0[idx]) ** 2).mean(1) * STILL[idx]).sum() / (STILL[idx].sum() + 1e-6)
                         pl = pl + args.stand_keep * keep
                         keeps.append(keep.item())
+                    if args.smooth_w:
+                        jerk = (((mu - MID[idx]) ** 2).mean(1) * MOK[idx]).sum() / (MOK[idx].sum() + 1e-6)
+                        pl = pl + args.smooth_w * jerk
+                        jerks.append(jerk.item())
                     opt_a.zero_grad(); pl.backward()
                     nn.utils.clip_grad_norm_(list(actor.parameters()) + [log_std], 1.0); opt_a.step()
                     with torch.no_grad():
@@ -558,6 +574,10 @@ def main():
                     if kl > 1.5 * args.target_kl:
                         stop = True
         upd += 1
+        if args.avg_policy and train_actor:
+            with torch.no_grad():
+                for a, b in zip(mean_actor.parameters(), actor.parameters()):
+                    a.lerp_(b, 1.0 - args.avg_policy)
 
         # performance-based curriculum, per training robot
         changed = []
@@ -662,6 +682,7 @@ def main():
               f"vloss {np.mean(vls):.3f}  kl {np.mean(kls) if kls else 0:.4f}  "
               + (f"sym {np.mean(syms):.4f}  " if syms else "")
               + (f"keep {np.mean(keeps):.4f}  " if keeps else "")
+              + (f"jerk {np.mean(jerks):.4f}  " if jerks else "")
               + (f"body-est {np.mean(bes):.3f}  " if bes else "")
               + f"{'policy+critic' if train_actor else 'critic warm-up'}"
               f"{'  curriculum ' + ' '.join(changed) if changed else ''}", flush=True)
@@ -702,7 +723,7 @@ def main():
                           f"drift {avg(xs, 'drift_cm'):4.0f} cm, turn {avg(xs, 'turn_deg'):3.0f} deg, max tilt {avg(xs, 'max_tilt'):3.0f} deg, "
                           f"one foot {avg(xs, 'one_foot'):4.0%}, steps {avg(xs, 'steps_10s'):4.1f}/10s, jitter {avg(xs, 'jitter'):.3f}, "
                           f"d {avg(xs, 'd'):.2f}, bad start {sum(x.get('bad_start', False) for x in xs)}{extra}", flush=True)
-            torch.save(actor.state_dict(), out / "policy.pt")
+            torch.save(mean_actor.state_dict(), out / "policy.pt")
             torch.save(body_head.state_dict(), out / "body_head.pt")
             if args.ckpt_every and steps // args.ckpt_every > getattr(main, "_last_ckpt", 0):
                 main._last_ckpt = steps // args.ckpt_every             # §5.73: a copy to test while training runs
@@ -718,7 +739,7 @@ def main():
                 print(f"{args.until_stands} stands with no harness: {np.mean(free):.0%} of its last {len(free)} episodes "
                       f"stood 40 s - stopping", flush=True)
                 break
-    torch.save(actor.state_dict(), out / "policy.pt")
+    torch.save(mean_actor.state_dict(), out / "policy.pt")
     torch.save(body_head.state_dict(), out / "body_head.pt")
     if args.ckpt_every:                                     # the final policy is a checkpoint too (tested like the others)
         ck = out / f"ckpt_{args.steps:08d}"

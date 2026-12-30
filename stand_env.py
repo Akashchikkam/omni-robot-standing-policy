@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.feet_w = 0.0                                # §5.116 cost: feet wider apart than the stand pose while walking
         self.walk_dirs, self._amp2 = False, np.zeros(2)  # §5.115 commands and pay in all directions; sideways and turn speed of the step table now
         self.straight, self._v_slow = 0.0, np.zeros(3)   # §5.113 pay for keeping the heading (and not sliding sideways) while walking
         self.hold_speed = False   # §5.111 speed pay also for asked speed 0, and it keeps falling when moving the wrong way
@@ -1239,6 +1240,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_feet_w(self, feet=0.0):
+        self.feet_w = float(feet)
+
     def set_walk_dirs(self, on=False):
         self.walk_dirs = bool(on)
 
@@ -1498,6 +1502,12 @@ class AsimovStandEnv(gym.Env):
             straight = self.straight * up * float(np.clip(1.0 - off[2] / 0.03, -0.5, 1.0) + 0.5 * np.clip(1.0 - off[1] / 0.03, -0.5, 1.0))
         slip = float(np.sum(c * foot_speed2)) / (9.81 * L)
         smooth = float(np.sum((action - getattr(self, "_last_walk_act", action)) ** 2))
+        # §5.116 the look of the walk, the same for every robot. Feet: free up to 3 % of leg length wider than its own stand pose, plus the
+        # way a sideways step or a catching step needs; full cost 10 % further out.
+        wide = 0.0
+        if self.feet_w:
+            free = self._stand_w + (0.03 + 2.0 * 0.9 * abs(self._amp2[0])) * L + 0.9 * L * float(np.max(self._out)) * bool(np.any(self._ve))
+            wide = float(np.clip((abs(self._foot_width()) - free) / (0.10 * L), 0.0, 1.0))
         self._last_walk_act = np.array(action, copy=True)
         alive = 1.0
         if self.wait_free and self._hold is not None:     # §5.93 waiting earns only the shift's progress, for half a stride
@@ -1506,7 +1516,7 @@ class AsimovStandEnv(gym.Env):
             com = com if self._hold_t < 0.5 * self.STRIDE_T * np.sqrt(L / 9.81) else 0.0
         self._walk_terms = dict(alive=alive, speed=speed, straight=straight, pose=up * pose, loaded=-1.5 * loaded, lift=up * lift, com=up * com, both_up=-flight,
                                 tilt=-0.5 * tilt_cost, drift=-0.5 * min(drift, 2.0), slip=-2.0 * min(slip, 1.0),
-                                smooth=-0.02 * smooth, height=-2.0 * dz ** 2 / 0.01)
+                                smooth=-0.02 * smooth, height=-2.0 * dz ** 2 / 0.01, feet=-self.feet_w * wide)
         return sum(self._walk_terms.values())
 
     def _walk_reward(self, tilt2, dz, contact, first_contact, air_before, foot_speed2, action):
