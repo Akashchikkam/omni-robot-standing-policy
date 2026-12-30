@@ -2364,3 +2364,24 @@ No support, 5 starts per direction, passed (share of the asked speed); all 210 w
 * Clean and steady again, but slower than v14 forward on every robot that stays up; commands are smoother than v13 too, so the smoothness weight is probably too high (not tested on its own).
 * Trunk leans back 2-4 deg while walking (v13 ~1, g1 0.3 forward). Straight: 11 deg per 10 s or less, h2 backward 16.
 * Sideways still not learned. Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
+
+## 5.117 Walk v16: the other directions, 2M from v15 (2026-12-30)
+
+Formula fix: land-wide pushed the sideways step back to stand width (`diag/side_why.py`); now it knows the asked step (`--side-steps 2`: step twice as big = full size at formula 50 %). `--dir-mix 15 20 40 15 10`, `--smooth-w 1`. `scripts/train_walk_v16.sh`.
+No support, 5 starts, passed (share of the asked speed) [v15]; all 210 walks stayed up:
+
+| robot | fwd | back | left | right | turn left | turn right | shove 0.3 | shove 0.5 |
+|---|---|---|---|---|---|---|---|---|
+| h2 | 0 (20) [0 (32)] | 5 (63) [0 (45)] | 0 (26) [10] | 0 (18) [-8] | 0 (37) [27] | 0 (40) [35] | 15 [15] | 9 [8] |
+| h1_2 | 0 (28) [0 (47)] | 5 (59) [0 (35)] | 0 (23) [12] | 0 (16) [2] | 0 (40) [47] | 0 (42) [48] | 16 [15] | 13 [12] |
+| g1 | 0 (49) [5 (67)] | 0 (45) [0 (30)] | 0 (26) [15] | 0 (36) [18] | 0 (39) [32] | 0 (40) [34] | 13 [9] | 2 [0] |
+| asimov | 0 (45) [5 (64)] | 5 (89) [5 (61)] | 5 (54) [43] | 5 (57) [31] | 4 (51) [56] | 0 (48) [50] | 15 [15] | 13 [10] |
+| n1 | 5 (51) [5 (71)] | 5 (53) [0 (30)] | 0 (32) [20] | 0 (38) [12] | 0 (48) [51] | 0 (45) [48] | 16 [15] | 12 [11] |
+| r1 | 5 (51) [5 (69)] | 5 (56) [0 (28)] | 0 (27) [20] | 0 (24) [17] | 0 (40) [40] | 0 (42) [41] | 12 [12] | 4 [3] |
+| t1 | 0 (29) [0 (44)] | 5 (98) [5 (52)] | 0 (28) [7] | 0 (36) [5] | 0 (42) [43] | 0 (35) [40] | 16 [16] | 7 [8] |
+
+**The policy does not follow the command much; the formula does.**
+* Backward got better and forward worse by about the same speed on every robot: all shifted backward (more back than forward in the practice). The change of speed from -0.05 to +0.1 asked, share of what is asked, v14 / v15 / v16: h2 43/36/34, h1_2 51/43/38, g1 64/55/48, asimov 74/63/60, n1 69/57/52, r1 71/55/53, t1 78/47/52.
+* v16 with the formula at 25 / 50 / 100 %, mean of turn left and right, share of the asked turn (25 and 100 %: 1 start, 50 %: 5): h2 22/38/77, h1_2 20/41/92, g1 18/40/58, asimov 24/50/96, n1 24/46/104, r1 22/41/80, t1 24/38/94. Turning is the formula alone. Sideways also grows with the formula on every robot.
+* Not tested why. Guess: the pay looks at averages over 1/2 to 2 strides and the exploration noise is new every tick, so a try at a bigger step is never seen as the cause of more pay.
+* Look: feet at stand width, commands 0.19-0.34 deg, as clean as v15; lean back 1-3 deg.
