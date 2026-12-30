@@ -15,10 +15,10 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 
 ## Update (2026-12-30): walks forward, backward, left and right
 
-![Asimov 1 walking forward, backward, left and right under the same policy in MuJoCo](docs/images/walking_4_directions.png)
+![Seven humanoids walking forward, backward, left and right under the same policy in MuJoCo](docs/images/walking_4_directions.png)
 
-*Asimov 1, four separate walks with the same policy. Each picture shows one walk at three moments, from faint (start) to solid (end): 1.7 m forward in
-7 s, 1.7 m backward in 16 s, 1.1 m left in 15 s, 1.1 m right in 16 s. Left and right are seen from behind.*
+*Same policy on all 7 robots, one walk per robot and direction, from the simulation. Faint = start, solid = where the robot is after 5 s (forward) or
+10 s (the others). Forward and backward are seen from the side, left and right from behind.*
 
 Simulation only, flat floor, no support, no shoves: 5 starts of 8 s per direction. The numbers are the share of the asked speed that was reached;
 **bold** = passed (stayed up, really stepped, at least half of the asked speed). No robot fell in these 210 walks (turning included).
@@ -34,7 +34,7 @@ Simulation only, flat floor, no support, no shoves: 5 starts of 8 s per directio
 | Booster T1 (never trained on) | **67 %** | **111 %** | 46 % | 41 % |
 
 One policy for all: `runs/ppo_walk_v17`. The asked speeds are slow: about 0.25-0.3 m/s forward, half of that backward, 0.1-0.13 m/s sideways.
-Still open: sideways is slow (and N1 made almost no way to the left in one longer run), turning comes only from the built-in step pattern (still at 50 %), the feet slide part of the way, and shoves of
+Still open: sideways is slow and most robots turn while doing it (N1 most, about 110 degrees in 16 s), turning comes only from the built-in step pattern (still at 50 %), the feet slide part of the way, and shoves of
 0.5 m/s knock some robots over (G1 stayed up in 4 of 16, R1 in 2 of 16). Details: `TRAINING_LOG.md` §5.113-5.118.
 
 ## Update (2026-12-27): less formula, first backward steps, shoves while walking
