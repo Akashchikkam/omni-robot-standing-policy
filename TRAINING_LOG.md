@@ -2344,3 +2344,23 @@ No support, passed of 5 (share of the asked speed). Asked, body units: forward 0
 
 **How the walk looks, v13 -> v14 (`diag/walk_look.py`, forward 0.1, 2 starts):** feet apart in % of leg length (stand pose): h1_2 33 -> 41 (32), g1 29 -> 40 (30), r1 23 -> 31 (22), h2 20 -> 44 while falling (14), n1 33 -> 36 (34), t1 31 -> 33 (32), asimov 36 -> 36 (35).
 Change of the commands from tick to tick (shaky), deg: g1 0.54 -> 1.22, t1 0.48 -> 0.70, n1 0.43 -> 0.59, r1 0.31 -> 0.48, asimov 0.43 -> 0.55, h1_2 0.36 -> 0.45, h2 0.29 -> 0.52. More side sway on all but h1_2.
+
+## 5.116 Walk v15: clean walk, all directions, from v13 (2026-12-30)
+
+New: `--feet-w 1.5` (cost for feet more than 3 % of leg length wider than the stand pose; sideways and catching steps get their room), `--smooth-w 3` (the policy's own answer should lie between its answers one tick before and after; a cost on the noisy action measured mostly the exploration noise), `--avg-policy 0.99` (saved policy = running average over ~100 updates). `scripts/train_walk_v15.sh`.
+The laptop switched off at 1.99M of 2M steps (no DONE file); last save ~1.97M, files intact, used as final.
+No support, 5 starts per direction, passed (share of the asked speed); all 210 walks stayed up. Look at forward 0.1, 2 starts. Shoves survived of 16. v14 = its 2M policy, same starts:
+
+| robot | fwd [v14] | back | left / right | turn left / right | feet apart [v14] (stand) | shaky deg [v14] | shove 0.3 [v14] | shove 0.5 [v14] |
+|---|---|---|---|---|---|---|---|---|
+| h2 | 0 (32) [0 fell] | 0 (45) | 0 (10) / 0 (-8) | 0 (27) / 0 (35) | 20 [44] (14) | 0.21 [0.52] | 15 [2] | 8 [2] |
+| h1_2 | 0 (47) [5 (60)] | 0 (35) | 0 (12) / 0 (2) | 0 (47) / 0 (48) | 30 [41] (32) | 0.27 [0.45] | 15 [16] | 12 [12] |
+| g1 | 5 (67) [5 (87)] | 0 (30) | 0 (15) / 0 (18) | 0 (32) / 0 (34) | 29 [40] (30) | 0.36 [1.22] | 9 [12] | 0 [7] |
+| asimov | 5 (64) [5 (69)] | 5 (61) | 0 (43) / 0 (31) | 5 (56) / 3 (50) | 35 [36] (35) | 0.31 [0.55] | 15 [15] | 10 [10] |
+| n1 | 5 (71) [5 (88)] | 0 (30) | 0 (20) / 0 (12) | 5 (51) / 0 (48) | 32 [36] (34) | 0.30 [0.59] | 15 [15] | 11 [10] |
+| r1 | 5 (69) [5 (90)] | 0 (28) | 0 (20) / 0 (17) | 0 (40) / 0 (41) | 25 [31] (22) | 0.21 [0.48] | 12 [14] | 3 [10] |
+| t1 | 0 (44) [5 (77)] | 5 (52) | 0 (7) / 0 (5) | 0 (43) / 0 (40) | 33 [33] (32) | 0.26 [0.70] | 16 [15] | 8 [9] |
+
+* Clean and steady again, but slower than v14 forward on every robot that stays up; commands are smoother than v13 too, so the smoothness weight is probably too high (not tested on its own).
+* Trunk leans back 2-4 deg while walking (v13 ~1, g1 0.3 forward). Straight: 11 deg per 10 s or less, h2 backward 16.
+* Sideways still not learned. Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
