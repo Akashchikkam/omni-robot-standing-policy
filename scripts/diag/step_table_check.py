@@ -31,6 +31,8 @@ def make(robot, cfg, harness):
         e.set_catch(a["catch"])
     if a.get("side_steps"):
         e.set_side_steps(a["side_steps"])
+    if a.get("step_w"):
+        e.set_step_way(a["step_w"])
     e.set_formula(a.get("formula", 1.0))
     e.set_harness({robot: harness})
     e.set_command([0, 0, 0], stepping=False)

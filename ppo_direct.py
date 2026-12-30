@@ -66,7 +66,7 @@ VALUE_KEYS = dict(gamma=0.99, episode_s=40.0, bases=None, pool=None, stance="", 
                   exact_share=0.0, share_floor=0.0, ckpt_every=0,
                   push_speed_ramp="", push_ramp_steps=0, step_recovery=False, shove_explore=1.0,
                   step_recovery_v2=False, walk=False, walk_clock=False,
-                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, both_sides=False, walk_dirs=False, feet_w=0.0, smooth_w=0.0, avg_policy=0.0, side_steps=0.0, dir_mix=None, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
+                  step_only=False, step_motion=False, weight_first=False, own_shift=False, shift_roll=False, wait_free=False, fall_pen_step=None, stand_from="", land_wide=0.0, catch=0.0, formula=1.0, walk_back=0.0, alone=0.0, hold_speed=False, straight=0.0, both_sides=False, walk_dirs=False, feet_w=0.0, smooth_w=0.0, avg_policy=0.0, side_steps=0.0, step_w=0.0, noise_hold=0.0, dir_mix=None, walk_table=False, walk_ramp="0:1", speed_line=False, body_setup=False)
 
 
 def main():
@@ -158,6 +158,8 @@ def main():
     ap.add_argument("--smooth-w", type=float, default=0.0, help="§5.116 smooth commands: the policy's own answer (without the exploration noise) should lie between its answers one tick before and after")
     ap.add_argument("--avg-policy", type=float, default=0.0, help="§5.116 save the running average of the policy over the updates (0.99 = the last ~100)")
     ap.add_argument("--dir-mix", type=float, nargs=5, default=None, help="§5.117 shares of forward, back, sideways, turn, forward + turn commands")
+    ap.add_argument("--step-w", type=float, default=0.0, help="§5.118 pay for each step as the foot gets to the asked place (per step)")
+    ap.add_argument("--noise-hold", type=float, default=0.0, help="§5.118 half of the exploration noise lasts: its share kept per tick (0.93 = ~0.3 s); the size of the noise stays the same")
     ap.add_argument("--side-steps", type=float, default=0.0, help="§5.117 size of the step table's sideways step (1 = as asked, times --formula); above 0 land-wide also knows the asked step")
     ap.add_argument("--walk-dirs", action="store_true", help="§5.115 commands and pay in all directions: forward, back, sideways, turn")
     ap.add_argument("--both-sides", action="store_true", help="§5.114 the policy answers for the robot and for its mirror image, the mean is used (no left/right bias)")
@@ -274,6 +276,7 @@ def main():
         venv.env_method("set_straight", args.straight)
         venv.env_method("set_walk_dirs", args.walk_dirs, args.dir_mix)
         venv.env_method("set_side_steps", args.side_steps)
+        venv.env_method("set_step_way", args.step_w)
         venv.env_method("set_feet_w", args.feet_w)
     venv.env_method("set_bad_start", args.bad_start, 0.4, True)
     venv.env_method("set_feet_fix", args.slide_pen, args.spread_pen)
@@ -431,13 +434,18 @@ def main():
         B_sc = np.ones((T, E), np.float32)
         B_prop = np.zeros((T, E, NPROP), np.float32)
         raw_rew = []
+        t_noise = None
         for t in range(T):
             with torch.no_grad():
                 on = nrm(obs)
                 mu = both(actor(on), actor(nrm(mirror_obs_np(obs, args.angle_language, FRAME)))) if args.both_sides else actor(on)
                 sc = torch.tensor(env_scale)[:, None]
                 std = log_std.exp() * sc
-                a = mu + std * torch.randn_like(mu)
+                eps = torch.randn_like(mu)
+                if args.noise_hold:                     # still a standard normal at every tick, so the policy's probabilities stay right
+                    slow = eps.clone() if t_noise is None else args.noise_hold * t_noise + (1 - args.noise_hold ** 2) ** 0.5 * torch.randn_like(mu)
+                    t_noise, eps = slow, 0.5 ** 0.5 * (eps + slow) if t_noise is not None else eps
+                a = mu + std * eps
                 logp = (-0.5 * ((a - mu) / std) ** 2 - torch.log(std) - 0.5 * np.log(2 * np.pi)).sum(1)
                 v = critic(on, pnorm(cpriv))
             B_sc[t] = env_scale
