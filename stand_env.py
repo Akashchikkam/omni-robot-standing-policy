@@ -106,7 +106,9 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.side_land, self.side_gain = False, 1.0      # §5.117 sideways: land-wide knows the asked step; size of the formula's sideways step
         self.feet_w = 0.0                                # §5.116 cost: feet wider apart than the stand pose while walking
+        self.dir_mix = np.array([0.35, 0.55, 0.75, 0.9, 1.0])
         self.walk_dirs, self._amp2 = False, np.zeros(2)  # §5.115 commands and pay in all directions; sideways and turn speed of the step table now
         self.straight, self._v_slow = 0.0, np.zeros(3)   # §5.113 pay for keeping the heading (and not sliding sideways) while walking
         self.hold_speed = False   # §5.111 speed pay also for asked speed 0, and it keeps falling when moving the wrong way
@@ -1149,12 +1151,13 @@ class AsimovStandEnv(gym.Env):
         if self.walk_table:                          # §5.97 stand, step in place (20 % of the rest), or walk forward
             self.cmd, self.stepping = np.zeros(3), bool(go or r.random() >= w["stand_p"])
             self._sw_prev = np.zeros(2, bool)
-            if self.walk_dirs:                       # §5.115 forward 35 %, back 20, sideways 20, turn 15, forward + turn 10 (of the 80 % that walk)
+            if self.walk_dirs:                       # §5.115 shares: dir_mix (forward 35 %, back 20, sideways 20, turn 15, forward + turn 10; of the 80 % that walk)
                 if self.stepping and r.random() >= 0.2:
                     k, u, s = r.random(), r.uniform(0.3, 1.0, 2), r.choice([-1.0, 1.0])
                     fwd, back, side, turn = self.DIR_MAX
-                    self.cmd[:] = ([fwd * u[0], 0, 0] if k < 0.35 else [-back * u[0], 0, 0] if k < 0.55 else [0, s * side * u[0], 0] if k < 0.75
-                                   else [0, 0, s * turn * u[0]] if k < 0.9 else [fwd * u[0], 0, s * turn * u[1]])
+                    m = self.dir_mix
+                    self.cmd[:] = ([fwd * u[0], 0, 0] if k < m[0] else [-back * u[0], 0, 0] if k < m[1] else [0, s * side * u[0], 0] if k < m[2]
+                                   else [0, 0, s * turn * u[0]] if k < m[3] else [fwd * u[0], 0, s * turn * u[1]])
                 return
             if self.stepping and r.random() >= 0.2:
                 self.cmd[0] = r.uniform(0.2, 1.0) * w["scale"] * self.WALK_MAX[0]
@@ -1243,8 +1246,13 @@ class AsimovStandEnv(gym.Env):
     def set_feet_w(self, feet=0.0):
         self.feet_w = float(feet)
 
-    def set_walk_dirs(self, on=False):
+    def set_walk_dirs(self, on=False, mix=None):
         self.walk_dirs = bool(on)
+        if mix:                                      # shares of the walking commands: forward, back, sideways, turn, forward + turn
+            self.dir_mix = np.cumsum(mix) / np.sum(mix)
+
+    def set_side_steps(self, gain=0.0):
+        self.side_land, self.side_gain = bool(gain), float(gain) or 1.0
 
     def set_straight(self, pay=0.0):
         self.straight = float(pay)
@@ -1288,7 +1296,9 @@ class AsimovStandEnv(gym.Env):
     def _update_out(self):
         L = max(self.pelvis_z0, 0.05)
         lifting = self._swing() if self._moving() and self._hold is None else np.zeros(2, bool)
-        miss = np.clip(self.land_wide * (self._stand_w - self._foot_width()) / (0.9 * L), 0.0, self.OUT_MAX)
+        # §5.117 walking sideways at v the feet land in turn 1.5 v (body units) wider and closer than the stand width: (left, right) foot
+        want = self._stand_w + (1.5 * self._amp2[0] * L * np.array([1.0, -1.0]) if self.side_land else 0.0)
+        miss = np.clip(self.land_wide * (want - self._foot_width()) / (0.9 * L), 0.0, self.OUT_MAX)
         step = self.OUT_RATE * np.sqrt(9.81 / L) * DT_CTRL
         if self.catch:                               # §5.107 the leg on the side it falls to lands further out
             side = np.clip(self.catch * self._ve[1] * np.array([1.0, -1.0]) / 0.9, 0.0, None)
@@ -1402,7 +1412,7 @@ class AsimovStandEnv(gym.Env):
         if np.any(self._amp2):                     # §5.115 the same idea sideways (hip roll) and turning (hip yaw): + roll = foot to the left, + yaw = foot turned to the RIGHT, both legs, every robot
             import scene
             r, y = self._roll_idx(), [scene.POLICY_JOINTS.index(f"{s}_hip_yaw_joint") for s in ("left", "right")]
-            out[[r[0], r[2]]] += self._amp2[0] * self._wave()
+            out[[r[0], r[2]]] += self.side_gain * self._amp2[0] * self._wave()
             out[y] -= 0.9 * self._amp2[1] * self._wave()
         return out * self.formula
 
