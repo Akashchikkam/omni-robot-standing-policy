@@ -106,6 +106,7 @@ class AsimovStandEnv(gym.Env):
         self.walk_table, self._amp, self._v_avg = False, 0.0, np.zeros(3)   # §5.97 the table also walks
         self.land_wide, self._out, self._stand_w = 0.0, np.zeros(2), 0.0   # §5.95 land the lifted foot at stand width
         self.shift_roll, self._roll = False, 0.0   # §5.93 the step table also shifts the weight (roll)
+        self.walk_dirs, self._amp2 = False, np.zeros(2)  # §5.115 commands and pay in all directions; sideways and turn speed of the step table now
         self.straight, self._v_slow = 0.0, np.zeros(3)   # §5.113 pay for keeping the heading (and not sliding sideways) while walking
         self.hold_speed = False   # §5.111 speed pay also for asked speed 0, and it keeps falling when moving the wrong way
         self.alone_p, self._alone, self._go_at = 0.0, False, -1   # §5.110 share of the episodes with no support that start from standing
@@ -381,6 +382,7 @@ class AsimovStandEnv(gym.Env):
         self._roll, self._out = 0.0, np.zeros(2)
         self._cap, self._ve = np.zeros(2), np.zeros(2)
         self._amp, self._v_avg, self._v_slow = 0.0, np.zeros(3), np.zeros(3)
+        self._amp2 = np.zeros(2)
         self._mv_t, self._cmd_t, self._cmd_was, self._spd = 0, 0, None, [0.0, 0.0]            # §5.97 ticks told to step / walk; speed reached, speed asked
         if getattr(self, "walk", None):
             self._sample_command()
@@ -1127,6 +1129,7 @@ class AsimovStandEnv(gym.Env):
         """Which feet the rhythm says should be in the air now (left, right)."""
         return np.array([self.phase < self.SWING, 0.5 <= self.phase < 0.5 + self.SWING])
 
+    DIR_MAX = (0.10, 0.05, 0.04, 0.15)   # §5.115 body units: forward, back, sideways, turn (0.15 = ~28 deg/s at L = 0.8 m)
     WALK_MAX = (0.20, 0.08, 0.40)   # body units at full range: forward (backward = half), sideways, turn
 
     def set_walk_range(self, scale):
@@ -1145,6 +1148,13 @@ class AsimovStandEnv(gym.Env):
         if self.walk_table:                          # §5.97 stand, step in place (20 % of the rest), or walk forward
             self.cmd, self.stepping = np.zeros(3), bool(go or r.random() >= w["stand_p"])
             self._sw_prev = np.zeros(2, bool)
+            if self.walk_dirs:                       # §5.115 forward 35 %, back 20, sideways 20, turn 15, forward + turn 10 (of the 80 % that walk)
+                if self.stepping and r.random() >= 0.2:
+                    k, u, s = r.random(), r.uniform(0.3, 1.0, 2), r.choice([-1.0, 1.0])
+                    fwd, back, side, turn = self.DIR_MAX
+                    self.cmd[:] = ([fwd * u[0], 0, 0] if k < 0.35 else [-back * u[0], 0, 0] if k < 0.55 else [0, s * side * u[0], 0] if k < 0.75
+                                   else [0, 0, s * turn * u[0]] if k < 0.9 else [fwd * u[0], 0, s * turn * u[1]])
+                return
             if self.stepping and r.random() >= 0.2:
                 self.cmd[0] = r.uniform(0.2, 1.0) * w["scale"] * self.WALK_MAX[0]
                 if self.walk_back and r.random() < self.walk_back:
@@ -1229,6 +1239,9 @@ class AsimovStandEnv(gym.Env):
 
     # §5.108 THE FORMULA IS ONLY A HELP: this share of all its joint moves (lift, stride, weight shift, land wide, step toward the fall), the
     # same for every robot. The pay for matching its pose shrinks with it and goes to the asked speed, so RL has to find the rest itself.
+    def set_walk_dirs(self, on=False):
+        self.walk_dirs = bool(on)
+
     def set_straight(self, pay=0.0):
         self.straight = float(pay)
 
@@ -1252,7 +1265,7 @@ class AsimovStandEnv(gym.Env):
         e = np.zeros(2)
         if self._moving():
             v = self._com_velocity()
-            e = np.array([v[0] - self._amp, v[1] - self.sway()[1] / np.sqrt(9.81 * L)])
+            e = np.array([v[0] - self._amp, v[1] - self._amp2[0] - self.sway()[1] / np.sqrt(9.81 * L)])
         self._ve = np.sign(e) * np.maximum(np.abs(e) - self.CATCH_FREE, 0.0)
         lifting = self._swing() if self._moving() and self._hold is None else np.zeros(2, bool)
         want = np.clip(self.catch * self._ve[0] / 0.9, -self.CATCH_MAX, self.CATCH_MAX)
@@ -1288,21 +1301,34 @@ class AsimovStandEnv(gym.Env):
         w0 = np.sqrt(9.81 / max(self.pelvis_z0, 0.05))
         want = float(self.cmd[0]) if self._moving() else 0.0
         self._amp = self._amp + float(np.clip(want - self._amp, -0.1 * w0 * DT_CTRL, 0.1 * w0 * DT_CTRL)) if self._moving() else 0.0
+        want2 = self.cmd[1:3] if self._moving() else np.zeros(2)
+        self._amp2 = self._amp2 + np.clip(want2 - self._amp2, -w0 * DT_CTRL * np.array([0.04, 0.15]), w0 * DT_CTRL * np.array([0.04, 0.15])) if self._moving() else np.zeros(2)
         v = self._body_velocity()
         self._v_slow = self._v_slow + (v - self._v_slow) * min(1.0, DT_CTRL * w0 / (2.0 * self.STRIDE_T))     # §5.113 over ~2 strides: the slow turn, without the sway of each step
         self._v_avg = self._v_avg + (v - self._v_avg) * min(1.0, DT_CTRL * w0 / (0.5 * self.STRIDE_T))     # mean over ~half a stride
-        self._cmd_t = self._cmd_t + 1 if self._moving() and want == getattr(self, "_cmd_was", None) else 0
-        self._cmd_was = want
+        now = tuple(self.cmd) if self._moving() else None
+        self._cmd_t = self._cmd_t + 1 if self._moving() and now == getattr(self, "_cmd_was", None) else 0
+        self._cmd_was = now
         if self._moving():
             self._mv_t += 1
-            if abs(want) > 0.02 and self._cmd_t * DT_CTRL > 1.0:     # score: speed reached / asked, after 1 s to get going
+            if self.walk_dirs:
+                on = np.abs(self.cmd) > (0.02, 0.01, 0.03)
+                if on.any() and self._cmd_t * DT_CTRL > 1.0:         # the same score for any direction: mean share of the asked speeds
+                    self._spd[0] += float(np.mean(v[on] / self.cmd[on]))
+                    self._spd[1] += 1.0
+            elif abs(want) > 0.02 and self._cmd_t * DT_CTRL > 1.0:     # score: speed reached / asked, after 1 s to get going
                 self._spd[0] += v[0] * np.sign(want)
                 self._spd[1] += abs(want)
 
     def stride(self):
         """Hip pitch of each leg now (left, right), rad, + = foot forward: -v -> +v while lifted, +v -> -v on the floor."""
+        half = 0.5 * getattr(self, "_stand_w", 0.0) / max(self.pelvis_z0, 0.05)      # §5.115 in a left turn the right foot walks the longer way
+        return self._cap + (self._amp + self._amp2[1] * half * np.array([-1.0, 1.0])) * self._wave()
+
+    def _wave(self):
+        """Each foot (left, right) under its hip: -1 -> +1 while lifted, +1 -> -1 on the floor."""
         p = np.array([self.phase, (self.phase + 0.5) % 1.0])
-        return self._cap + self._amp * np.where(p < self.SWING, -np.cos(np.pi * p / self.SWING), 1.0 - 2.0 * (p - self.SWING) / (1.0 - self.SWING))
+        return np.where(p < self.SWING, -np.cos(np.pi * p / self.SWING), 1.0 - 2.0 * (p - self.SWING) / (1.0 - self.SWING))
 
     def _half_width(self):
         if self.walk_table:                          # feet apart sideways only: while walking they are also apart fore / aft
@@ -1369,6 +1395,11 @@ class AsimovStandEnv(gym.Env):
             r = self._roll_idx()
             out[r[0]] += self._out[0]
             out[r[2]] -= self._out[1]
+        if np.any(self._amp2):                     # §5.115 the same idea sideways (hip roll) and turning (hip yaw): + roll = foot to the left, + yaw = foot turned to the RIGHT, both legs, every robot
+            import scene
+            r, y = self._roll_idx(), [scene.POLICY_JOINTS.index(f"{s}_hip_yaw_joint") for s in ("left", "right")]
+            out[[r[0], r[2]]] += self._amp2[0] * self._wave()
+            out[y] -= 0.9 * self._amp2[1] * self._wave()
         return out * self.formula
 
     def _roll_idx(self):
@@ -1444,7 +1475,16 @@ class AsimovStandEnv(gym.Env):
         if self.walk_table:                        # §5.97 follow the speed: mean over half a stride, a body always sways within a step
             e = self._v_avg - self.cmd
             drift = (e[0] ** 2 + e[1] ** 2) / 0.01 + e[2] ** 2 / 0.04
-            if self.speed_line and self.hold_speed:     # §5.111 1 at the asked speed, straight down on both sides, below 0 when moving the wrong way
+            if self.walk_dirs:                         # §5.115 the pay of §5.111 for every asked direction; moving in a direction that was not asked costs
+                got = np.array([self._v_avg[0], self._v_slow[1], self._v_slow[2]])        # sideways and turn sway within a stride: slow mean
+                off, want = got - self.cmd, np.abs(self.cmd)
+                late = off * np.sign(self.cmd) < 0
+                share = np.clip(1.0 - np.abs(off) / np.maximum(want, np.where(late, (0.025, 0.015, 0.05), (0.05, 0.03, 0.08))), -0.5, 1.0)
+                on = want > 0
+                if not on.any():
+                    on[0] = True
+                speed = up * float((2.0 + 1.5 * (1.0 - self.formula)) * share[on].mean() + 0.5 * (share[~on] - 1.0).sum())
+            elif self.speed_line and self.hold_speed:     # §5.111 1 at the asked speed, straight down on both sides, below 0 when moving the wrong way
                 want, late = abs(self.cmd[0]), e[0] * np.sign(self.cmd[0]) < 0
                 speed = (2.0 + 1.5 * (1.0 - self.formula)) * up * float(np.clip(1.0 - abs(e[0]) / max(want, 0.025 if late else 0.05), -0.5, 1.0))
             elif self.speed_line and self.cmd[0] != 0:    # §5.98 a straight line: pay = share of the asked speed reached (too fast costs the same way)

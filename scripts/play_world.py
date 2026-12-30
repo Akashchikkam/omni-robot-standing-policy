@@ -1,7 +1,7 @@
 """§5.112 All robots in ONE physics world: one floor, one simulation, robots push each other when they touch. No support.
 Each robot still gets only its own sensor data (the policy does not see the others). A fallen robot lies there 2 s, then starts
 again in its lane next to the others as soon as that place is free. The camera stands still and jumps ahead every 3 m.
-    .venv/bin/mjpython scripts/play_world.py runs/ppo_walk_v11 h2,n1 [--speed 0.1] [--gap 1.4] [--seconds 30 (no window, prints the result)]
+    .venv/bin/mjpython scripts/play_world.py runs/ppo_walk_v11 h2,n1 [--speed 0.1] [--side 0.04] [--turn 0.15] [--gap 1.4] [--seconds 30 (no window, prints the result)]
     ... g1fast,n1 --face 1.5      pairs face to face (1st against 2nd, 3rd against 4th ...), 1.5 m apart, walking into each other;
                                 each pair starts again after a fall or 20 s; --gap = room between the pairs"""
 import sys
@@ -206,7 +206,7 @@ def tick():
             start(i, links[i].x); start(j, links[j].x)
     for i, e in enumerate(envs):
         if not down[i] and t[i] == int(WAIT * 50):
-            e.set_command([V, 0, 0], stepping=True)
+            e.set_command([V, opt("--side", 0.0), opt("--turn", 0.0)], stepping=True)
     up = [i for i in range(N) if not down[i]]
     touch.clear()
     if up:
