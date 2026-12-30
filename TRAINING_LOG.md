@@ -2385,3 +2385,24 @@ No support, 5 starts, passed (share of the asked speed) [v15]; all 210 walks sta
 * v16 with the formula at 25 / 50 / 100 %, mean of turn left and right, share of the asked turn (25 and 100 %: 1 start, 50 %: 5): h2 22/38/77, h1_2 20/41/92, g1 18/40/58, asimov 24/50/96, n1 24/46/104, r1 22/41/80, t1 24/38/94. Turning is the formula alone. Sideways also grows with the formula on every robot.
 * Not tested why. Guess: the pay looks at averages over 1/2 to 2 strides and the exploration noise is new every tick, so a try at a bigger step is never seen as the cause of more pay.
 * Look: feet at stand width, commands 0.19-0.34 deg, as clean as v15; lean back 1-3 deg.
+
+## 5.118 Walk v17: RL follows the command (forward, back), 2M from v16 (2026-12-30)
+
+New: `--step-w 20` (pay per step, tick by tick while the foot is in the air: 0 where it left, 1 at the place the asked speed needs), `--noise-hold 0.93` (half of the exploration noise lasts ~0.3 s), step-toward-the-fall no longer treats "slower than asked" as a fall, `--dir-mix 30 20 25 15 10`. `scripts/train_walk_v17.sh`.
+No support, 5 starts, passed (share of the asked speed) [v16]; all 210 walks stayed up:
+
+| robot | fwd | back | left | right | turn left | turn right | shove 0.3 | shove 0.5 |
+|---|---|---|---|---|---|---|---|---|
+| h2 | 5 (71) [0 (20)] | 5 (69) [63] | 0 (37) [26] | 0 (21) [18] | 0 (48) [37] | 0 (43) [40] | 15 [15] | 9 [9] |
+| h1_2 | 5 (76) [0 (28)] | 5 (69) [59] | 0 (42) [23] | 0 (32) [16] | 0 (39) [40] | 0 (41) [42] | 16 [16] | 13 [13] |
+| g1 | 5 (86) [0 (49)] | 5 (81) [45] | 0 (45) [26] | 0 (36) [36] | 0 (44) [39] | 0 (44) [40] | 12 [13] | 4 [2] |
+| asimov | 5 (94) [0 (45)] | 5 (93) [89] | 5 (71) [54] | 5 (71) [57] | 5 (51) [51] | 5 (55) [48] | 15 [15] | 7 [13] |
+| n1 | 5 (89) [5 (51)] | 5 (66) [53] | 5 (58) [32] | 0 (49) [38] | 5 (61) [48] | 5 (56) [45] | 15 [16] | 10 [12] |
+| r1 | 5 (95) [5 (51)] | 5 (73) [56] | 0 (46) [27] | 0 (41) [24] | 0 (45) [40] | 5 (52) [42] | 14 [12] | 2 [4] |
+| t1 | 5 (67) [0 (29)] | 5 (111) [98] | 0 (46) [28] | 0 (41) [36] | 0 (48) [42] | 0 (45) [35] | 16 [16] | 12 [7] |
+
+* Speed change from -0.05 to +0.1 asked, share of what is asked, v16 -> v17: h2 34->70, h1_2 38->74, g1 48->84, asimov 60->94, n1 52->81, r1 53->88, t1 52->82.
+* Formula weakened to 25 % (1 start), mean of the 7 robots fwd / back / left / right / turn left / turn right: v16 29/59/23/20/21/23, v17 68/82/37/31/23/23. Forward and back no longer hang on the formula, sideways partly, **turning still is the formula alone**.
+* Really stepped (feet in the air) vs body: forward 51-77 % vs 67-95 %, back 46-85 % vs 66-111 %: part of the way is still slid (g1, asimov, r1 most).
+* Look: feet at stand width except r1 (27, stand 22) and h2 (20, stand 14); foot lift up on all; lean back gone (-0.6 to +0.8 deg); more wobble on asimov, g1, r1; g1 commands 0.72 deg (v16 0.34). Straight: 10 deg per 10 s or less, h2 forward 22.
+* Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
