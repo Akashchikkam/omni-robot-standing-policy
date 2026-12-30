@@ -13,6 +13,25 @@ and later walk. Every robot is treated by the same rules; there are no per-robot
 | [`main`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/main) | the **old method** (offsets from each robot's own stand pose, teacher → student → mode switch), unchanged |
 | [`new-method-angle-language`](https://github.com/Akashchikkam/omni-robot-standing-policy/tree/new-method-angle-language) | **this page: the new method** (one angle language, generated bodies, fair training), plus walking work |
 
+## Update (2026-12-30): walks forward, backward, left and right
+
+Simulation only, flat floor, no support, no shoves: 5 starts of 8 s per direction. The numbers are the share of the asked speed that was reached;
+**bold** = passed (stayed up, really stepped, at least half of the asked speed). No robot fell in these 210 walks (turning included).
+
+| Robot | Forward | Backward | Left | Right |
+|---|---|---|---|---|
+| Unitree H2 | **71 %** | **69 %** | 37 % | 21 % |
+| Unitree H1-2 | **76 %** | **69 %** | 42 % | 32 % |
+| Unitree G1 | **86 %** | **81 %** | 45 % | 36 % |
+| Asimov 1 | **94 %** | **93 %** | **71 %** | **71 %** |
+| Fourier N1 | **89 %** | **66 %** | **58 %** | 49 % |
+| Unitree R1 (never trained on) | **95 %** | **73 %** | 46 % | 41 % |
+| Booster T1 (never trained on) | **67 %** | **111 %** | 46 % | 41 % |
+
+One policy for all: `runs/ppo_walk_v17`. The asked speeds are slow: about 0.25-0.3 m/s forward, half of that backward, 0.1-0.13 m/s sideways.
+Still open: sideways is slow, turning comes only from the built-in step pattern (still at 50 %), the feet slide part of the way, and shoves of
+0.5 m/s knock some robots over (G1 stayed up in 4 of 16, R1 in 2 of 16). Details: `TRAINING_LOG.md` §5.113-5.118.
+
 ## Update (2026-12-27): less formula, first backward steps, shoves while walking
 
 The built-in step pattern now moves the legs only half as much as before; the policy does the rest. No support, 5 starts per speed, 16 shoves per strength.
