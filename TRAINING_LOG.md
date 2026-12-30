@@ -2406,3 +2406,4 @@ No support, 5 starts, passed (share of the asked speed) [v16]; all 210 walks sta
 * Really stepped (feet in the air) vs body: forward 51-77 % vs 67-95 %, back 46-85 % vs 66-111 %: part of the way is still slid (g1, asimov, r1 most).
 * Look: feet at stand width except r1 (27, stand 22) and h2 (20, stand 14); foot lift up on all; lean back gone (-0.6 to +0.8 deg); more wobble on asimov, g1, r1; g1 commands 0.72 deg (v16 0.34). Straight: 10 deg per 10 s or less, h2 forward 22.
 * Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
+* Open, seen while rendering a poster: n1 asked to go left for up to 40 s ended only 0.15 m to the left of its start (seed 1000), although it passes the 8 s test. Cause not checked yet (maybe it turns while side-stepping); check path and heading of all robots over 30 s.
