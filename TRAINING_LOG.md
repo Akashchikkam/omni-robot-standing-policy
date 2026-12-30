@@ -2314,3 +2314,30 @@ No support, 5 starts, passed (all 140 walks stayed up); distance = share of the 
 * What is left is speed. From -0.05 to 0.1 asked, the speed changes by 37-61 % of what is asked (h1_2 37, h2 38, t1 51, g1 55, n1 55, r1 59, asimov 61); g1, n1, r1 also creep forward at -0.025.
 * The policy does react to the asked speed (`diag/speed_sense.py`): hip moves 3.8-4.4 deg by the policy, 2.7 deg by the formula. So the steps are too small, the input is not the problem.
 * h1, apollo still at support 0.70. Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.
+
+## 5.115 Walk v14: all directions (sideways, turning), 2M from v13 (2026-12-30)
+
+`--walk-dirs`: commands forward / back / sideways / turn / forward + turn, step formula also with hip roll and hip yaw, pay for every asked direction. `scripts/train_walk_v14.sh`, test `diag/directions.py`.
+No support, passed of 5 (share of the asked speed). Asked, body units: forward 0.1, back 0.05, sideways 0.04, turn 0.15. v13 had 2 starts (from 1000), v14 at 2M 5 starts (from 1000), the 1.5M save 5 other starts (from 5000), so small differences between columns mean little.
+
+| robot | run | forward | back | left | right | turn left | turn right |
+|---|---|---|---|---|---|---|---|
+| h2 | 2M | 0, all 5 fell (43 %) | 0 (44) | 0 (14) | 0 (34) | 0 (41) | 0 (37) |
+| h2 | 1.5M | 5 (76) | 5 (53) | 0 (7) | 0 (0) | 0 (46) | 0 (45) |
+| h1_2 | 2M | 5 (60) | 0 (33) | 0 (14) | 0 (17) | 0 (37) | 0 (38) |
+| h1_2 | 1.5M | 5 (71) | 0 (46) | 0 (14) | 0 (9) | 0 (44) | 0 (48) |
+| g1 | 2M | 5 (87) | 0 (17) | 0 (23) | 0 (16) | 0 (32) | 0 (30) |
+| g1 | 1.5M | 1, 4 fell (46) | 4, 1 fell (51) | 0 (13) | 0 (8) | 0 (40) | 0 (37) |
+| asimov | 2M | 5 (69) | 5 (85) | 0 (32) | 0 (25) | 5 (55) | 5 (53) |
+| asimov | 1.5M | 5 (77) | 5 (107) | 0 (24) | 0 (27) | 5 (53) | 5 (55) |
+| n1 | 2M | 5 (88) | 0 (32) | 0 (15) | 0 (7) | 4 (50) | 0 (46) |
+| n1 | 1.5M | 5 (102) | 5 (53) | 0 (16) | 0 (10) | 4 (51) | 1 (48) |
+| r1 | 2M | 5 (90) | 0 (33) | 0 (32) | 0 (33) | 0 (36) | 0 (37) |
+| r1 | 1.5M | 5 (103) | 2, 3 fell (42) | 0 (8) | 0 (4) | 0 (39) | 0 (43) |
+| t1 | 2M | 5 (77) | 5 (79) | 0 (16) | 0 (9) | 5 (53) | 0 (45) |
+| t1 | 1.5M | 5 (80) | 5 (56) | 0 (7) | 0 (3) | 0 (39) | 0 (41) |
+
+* h2 at 0.1 (`diag/fall_look.py`, 3 starts): no fall at 0.5M, 1.0M, 1.5M; falls after 3.5-3.9 s at 2M. At 0.03-0.075 the 2M policy does not fall. The robot that falls changes from save to save (h2 at 2M; g1 forward and r1 back at 1.5M).
+* Forward speed is up on every robot that stays up. Turning reaches 30-55 % (v13 without training for it: 28-51 %). Sideways 0-34 %: not learned.
+* Shoves at 2M, survived of 16 at 0.3 / 0.5 m/s: h1_2 16/12, g1 12/7, asimov 15/10, n1 15/10, r1 14/10, t1 15/9, h2 2/2 (falls without a shove too).
+* Not tested without support: h1, apollo, adam_lite, op3, berkeley, standing.

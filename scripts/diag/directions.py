@@ -1,5 +1,5 @@
 """§5.115 Every direction, no support: 2 s standing, 8 s walking, new starts (seeds 1000+). Share of the asked speed reached, seen from the robot's own body.
-Passed = no fall, more than 60 % of the steps, at least half of the asked way.   FORMULA=1 POLICY=0: other share of the formula, policy switched off
+Passed = no fall, more than 60 % of the steps, at least half of the asked way.   FORMULA=1 POLICY=0: other share of the formula, policy switched off   SEED=5000: other starts
     .venv/bin/python -u scripts/diag/directions.py runs/ppo_walk_v14 h2,n1 [starts]"""
 import os
 import sys
@@ -24,7 +24,7 @@ for r in sys.argv[2].split(","):
         k = int(np.argmax(np.abs(cmd)))
         for s in range(N):
             e.set_command([0, 0, 0], stepping=False)
-            o, e.max_steps, way = e.reset(seed=1000 + s)[0], 10 ** 6, np.zeros(3)
+            o, e.max_steps, way = e.reset(seed=int(os.environ.get("SEED", 1000)) + s)[0], 10 ** 6, np.zeros(3)
             for t in range(500):
                 if t == 100: e.set_command(cmd, stepping=True)
                 o, _, term, _, _ = e.step(np.array(act(o), np.float32) if os.environ.get("POLICY") != "0" else np.zeros(13, np.float32))
